@@ -52,17 +52,17 @@
 ## 6. Workflow assistant chatbot (spec: workflow-assistant)
 
 - [ ] 6.1 Build a persistent chatbot panel available from workflow management, the dashboard, the canvas, and the stage definition editor, backed by the LLM configured in `app-config.json`
-- [ ] 6.2 Give the chatbot read access to the workflow catalog (`workflows/**`), the selected workflow's `manifest.json`, step `SKILL.md` contents, `schema.json` (with node-to-step mappings), `layout.json`, `app-config.json` settings, and current run state across workflows to ground its answers and actions
-- [ ] 6.3 Implement drafting an entirely new workflow from a natural-language description (stages, steps, prompts, schema, suggested source root), creating it in the workflow catalog
-- [ ] 6.4 Implement direct-write actions for low-risk changes (step prompt edits, reorder stages/steps, add stage/step, per-step/per-stage/per-workflow model/temperature/timeout overrides, schema edits, create/clone workflow, start/pause/resume) routed through the same save/validation path as the structured editors — applied immediately, no confirmation step
-- [ ] 6.5 Implement a high-risk action classifier and confirmation gate that blocks execution until the operator explicitly confirms: removing a stage/step with existing completed state entries, deleting an entire workflow, resetting a workflow's entire queue, stopping/resetting a currently active run, changing the LLM connection away from a working one
-- [ ] 6.6 Ensure any chatbot-initiated write that fails validation (invalid schema, malformed manifest) is rejected outright regardless of risk tier, with the error surfaced to the operator
-- [ ] 6.7 Implement a chatbot action log recording every chatbot-initiated write (auto-applied or confirmed), including which workflow it affected, viewable by the operator and distinguishable from manual edits
-- [ ] 6.8 Persist chat history for the current session (not required to survive app restarts)
-- [ ] 6.9 Implement PowerShell script generation from chatbot requests, running the script as a child process and capturing stdout/stderr/exit code
-- [ ] 6.10 Implement the default execution scope (the selected workflow's managed directories — `workflows/<workflow-id>/`, `.analysis-state/<workflow-id>/` — plus `.analysis-state/app-config.json` and an app scratch directory; no network access, no access to any workflow's source root(s) or other workflows' directories) and detect when a drafted script would exceed it
-- [ ] 6.11 Route any script that exceeds the default scope, or that deletes/overwrites/performs a system-level change, through the same high-risk confirmation gate as task 6.5
-- [ ] 6.12 Extend the chatbot action log (task 6.7) to record executed scripts' content and captured output alongside other chatbot-initiated actions
+- [x] 6.2 Give the chatbot read access to the workflow catalog (`workflows/**`), the selected workflow's `manifest.json`, step `SKILL.md` contents, `schema.json` (with node-to-step mappings), `layout.json`, `app-config.json` settings, and current run state across workflows to ground its answers and actions
+- [x] 6.3 Implement drafting an entirely new workflow from a natural-language description (stages, steps, prompts, schema, suggested source root), creating it in the workflow catalog
+- [x] 6.4 Implement direct-write actions for low-risk changes (step prompt edits, reorder stages/steps, add stage/step, per-step/per-stage/per-workflow model/temperature/timeout overrides, schema edits, create/clone workflow, start/pause/resume) routed through the same save/validation path as the structured editors — applied immediately, no confirmation step
+- [x] 6.5 Implement a high-risk action classifier and confirmation gate that blocks execution until the operator explicitly confirms: removing a stage/step with existing completed state entries, deleting an entire workflow, resetting a workflow's entire queue, stopping/resetting a currently active run, changing the LLM connection away from a working one
+- [x] 6.6 Ensure any chatbot-initiated write that fails validation (invalid schema, malformed manifest) is rejected outright regardless of risk tier, with the error surfaced to the operator
+- [x] 6.7 Implement a chatbot action log recording every chatbot-initiated write (auto-applied or confirmed), including which workflow it affected, viewable by the operator and distinguishable from manual edits
+- [x] 6.8 Persist chat history for the current session (not required to survive app restarts)
+- [x] 6.9 Implement PowerShell script generation from chatbot requests, running the script as a child process and capturing stdout/stderr/exit code
+- [x] 6.10 Implement the default execution scope (the selected workflow's managed directories — `workflows/<workflow-id>/`, `.analysis-state/<workflow-id>/` — plus `.analysis-state/app-config.json` and an app scratch directory; no network access, no access to any workflow's source root(s) or other workflows' directories) and detect when a drafted script would exceed it
+- [x] 6.11 Route any script that exceeds the default scope, or that deletes/overwrites/performs a system-level change, through the same high-risk confirmation gate as task 6.5
+- [x] 6.12 Extend the chatbot action log (task 6.7) to record executed scripts' content and captured output alongside other chatbot-initiated actions
 
 ## 7. Pipeline engine: queue discovery (spec: pipeline-engine)
 
@@ -115,7 +115,7 @@
 - [ ] 12.4 Implement `SKILL.md` section parser (Role/Mission/Inputs/Responsibilities/Workflow/Expected output/Quality rules) and structured form editor with round-trip save, scoped per step
 - [ ] 12.5 Implement raw Markdown fallback editor for non-standard step files
 - [ ] 12.6 Implement per-step model/temperature/timeout override fields, falling back to the step's stage, then the workflow's, then the app-wide `app-config.json` defaults
-- [ ] 12.7 Expose a save/validation entry point that section 6's chatbot and the canvas (section 13) can call directly, so chatbot-initiated writes, canvas edits, and manual form edits share one save/validation path
+- [x] 12.7 Expose a save/validation entry point that section 6's chatbot and the canvas (section 13) can call directly, so chatbot-initiated writes, canvas edits, and manual form edits share one save/validation path
 
 ## 13. Workflow canvas (spec: workflow-canvas)
 
@@ -147,11 +147,11 @@
 
 - [ ] 16.1 Implement a headless/unattended launch mode: a command-line flag identifying a target workflow, which runs it to completion/stop/time-limit with no window shown, then exits
 - [ ] 16.2 Implement single-instance detection (named mutex) and a named-pipe handoff so a headless launch while the app is already open sends the run request to the running instance instead of starting a duplicate process
-- [ ] 16.3 Implement scheduled-run creation: build a Windows Scheduled Task via the Task Scheduler API with a trigger for the chosen start date/time and recurrence, and an action that launches the app in headless mode targeting the chosen workflow
-- [ ] 16.4 Map "max run time" directly to the scheduled task's `ExecutionTimeLimit`
-- [ ] 16.5 Map "retry count" / "retry interval" directly to the scheduled task's `RestartCount` / `RestartInterval`
+- [x] 16.3 Implement scheduled-run creation: build a Windows Scheduled Task via the Task Scheduler API with a trigger for the chosen start date/time and recurrence, and an action that launches the app in headless mode targeting the chosen workflow
+- [x] 16.4 Map "max run time" directly to the scheduled task's `ExecutionTimeLimit`
+- [x] 16.5 Map "retry count" / "retry interval" directly to the scheduled task's `RestartCount` / `RestartInterval`
 - [ ] 16.6 Build the scheduling UI: list/create/edit/delete scheduled runs, showing target workflow, next run time, recurrence, max run time, and retry settings, backed by the Task Scheduler API's own success/failure results
-- [ ] 16.7 Scope task creation to the current user's task folder (no elevated/"run whether user is logged on or not" mode) so scheduling doesn't require admin rights by default
+- [x] 16.7 Scope task creation to the current user's task folder (no elevated/"run whether user is logged on or not" mode) so scheduling doesn't require admin rights by default
 - [ ] 16.8 Record scheduled-run start/completion/outcome the same way a manually started run is recorded, so it appears in the dashboard (task 11.8) and, if applicable, the chatbot action log
 
 ## 17. Parity validation and migration sign-off
