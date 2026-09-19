@@ -1,30 +1,30 @@
-## 1. Project setup
+﻿## 1. Project setup
 
-- [ ] 1.1 Create the C# solution/project (WPF, .NET 8, MVVM via CommunityToolkit.Mvvm) named "Analysis Pipeline Studio" in `app/AnalysisPipelineStudio/`
-- [ ] 1.2 Add a shared library project for file-system/state access (workflow catalog, queue, state, checkpoint, lock, output JSON read/write) usable by both the engine and the UI
-- [ ] 1.3 Wire up an `IHostedService`/background worker host inside the app process, capable of running one worker pool per active workflow
-- [ ] 1.4 Add the Windows Task Scheduler managed API dependency (e.g. `TaskScheduler` NuGet package) for use by workflow-scheduling (section 16)
-- [ ] 1.5 Add project README covering how to build/run the app, that it supersedes `scripts/*.ps1`, that "workflow" is the app's core concept (the legacy analysis is one bundled workflow), and that first launch requires completing the LLM setup wizard
+- [x] 1.1 Create the C# solution/project (WPF, .NET 8, MVVM via CommunityToolkit.Mvvm) named "Analysis Pipeline Studio" in `app/AnalysisPipelineStudio/`
+- [x] 1.2 Add a shared library project for file-system/state access (workflow catalog, queue, state, checkpoint, lock, output JSON read/write) usable by both the engine and the UI
+- [x] 1.3 Wire up an `IHostedService`/background worker host inside the app process, capable of running one worker pool per active workflow
+- [x] 1.4 Add the Windows Task Scheduler managed API dependency (e.g. `TaskScheduler` NuGet package) for use by workflow-scheduling (section 16)
+- [x] 1.5 Add project README covering how to build/run the app, that it supersedes `scripts/*.ps1`, that "workflow" is the app's core concept (the legacy analysis is one bundled workflow), and that first launch requires completing the LLM setup wizard
 
 ## 2. Repository migration to the `workflows/` layout
 
-- [ ] 2.1 Write a one-time, idempotent migration tool that moves `skills/<id>/SKILL.md` → `workflows/legacy-source-analysis/skills/<id>/<id>/SKILL.md` (each existing stage becomes a stage with one step, reusing the stage id as its sole step's id)
-- [ ] 2.2 Move `templates/source-code-analysis-schema.json` → `workflows/legacy-source-analysis/schema.json`
-- [ ] 2.3 Generate `workflows/legacy-source-analysis/manifest.json` from the current 9-stage order documented in `documentation/diagram.md`, each stage wrapped around its single migrated step
-- [ ] 2.4 Generate `workflows/legacy-source-analysis/workflow.json` (display name, description, source roots `source code/` and `Processus affaires/`)
-- [ ] 2.5 Generate an initial `workflows/legacy-source-analysis/layout.json` with a simple auto-layout of the 9 single-step stages
-- [ ] 2.6 Move `.analysis-state/{queue,states,checkpoints,locks,outputs}` → `.analysis-state/legacy-source-analysis/{queue,states,checkpoints,locks,outputs}`, preserving every existing file (real checkpoint/state/output history already on disk)
-- [ ] 2.7 Verify the migration with a before/after file count and checksum comparison before removing the original `skills/`, `templates/source-code-analysis-schema.json`, and top-level `.analysis-state/{queue,states,checkpoints,locks,outputs}` paths
-- [ ] 2.8 Confirm the app reads the migrated `workflows/legacy-source-analysis/` and `.analysis-state/legacy-source-analysis/` content unmodified thereafter (no further schema changes needed for that data)
+- [x] 2.1 Write a one-time, idempotent migration tool that moves `skills/<id>/SKILL.md` → `workflows/legacy-source-analysis/skills/<id>/<id>/SKILL.md` (each existing stage becomes a stage with one step, reusing the stage id as its sole step's id)
+- [x] 2.2 Move `templates/source-code-analysis-schema.json` → `workflows/legacy-source-analysis/schema.json`
+- [x] 2.3 Generate `workflows/legacy-source-analysis/manifest.json` from the current 9-stage order documented in `documentation/diagram.md`, each stage wrapped around its single migrated step
+- [x] 2.4 Generate `workflows/legacy-source-analysis/workflow.json` (display name, description, source roots `source code/` and `Processus affaires/`)
+- [x] 2.5 Generate an initial `workflows/legacy-source-analysis/layout.json` with a simple auto-layout of the 9 single-step stages
+- [x] 2.6 Move `.analysis-state/{queue,states,checkpoints,locks,outputs}` → `.analysis-state/legacy-source-analysis/{queue,states,checkpoints,locks,outputs}`, preserving every existing file (real checkpoint/state/output history already on disk)
+- [x] 2.7 Verify the migration with a before/after file count and checksum comparison before removing the original `skills/`, `templates/source-code-analysis-schema.json`, and top-level `.analysis-state/{queue,states,checkpoints,locks,outputs}` paths
+- [x] 2.8 Confirm the app reads the migrated `workflows/legacy-source-analysis/` and `.analysis-state/legacy-source-analysis/` content unmodified thereafter (no further schema changes needed for that data)
 
 ## 3. Bootstrap app-wide config
 
-- [ ] 3.1 Define the `workflows/<workflow-id>/workflow.json` schema (id, display name, description, source root(s), optional workflow-level model/temperature/endpoint defaults)
-- [ ] 3.2 Define the `workflows/<workflow-id>/manifest.json` schema (stage id/display name/order; nested ordered `steps` list, each with id, display name, order, `skills/<stage-id>/<step-id>/SKILL.md` path, per-step model/temperature/timeout overrides)
-- [ ] 3.3 Define the `workflows/<workflow-id>/layout.json` schema (per-stage and per-step canvas x/y position, keyed by id)
-- [ ] 3.4 Define the `.analysis-state/app-config.json` schema (endpoint URL(s), model, worker count, timeouts, stall thresholds, GPU/auto-start settings) as app-wide defaults
-- [ ] 3.5 Write a one-time bootstrap that seeds `.analysis-state/app-config.json` from `run_analysis_pipeline.ps1`'s current default parameter values (used only to pre-fill the setup wizard, not to skip it)
-- [ ] 3.6 Implement the model/temperature/timeout resolution order: step override → stage override → workflow override → app-wide default
+- [x] 3.1 Define the `workflows/<workflow-id>/workflow.json` schema (id, display name, description, source root(s), optional workflow-level model/temperature/endpoint defaults)
+- [x] 3.2 Define the `workflows/<workflow-id>/manifest.json` schema (stage id/display name/order; nested ordered `steps` list, each with id, display name, order, `skills/<stage-id>/<step-id>/SKILL.md` path, per-step model/temperature/timeout overrides)
+- [x] 3.3 Define the `workflows/<workflow-id>/layout.json` schema (per-stage and per-step canvas x/y position, keyed by id)
+- [x] 3.4 Define the `.analysis-state/app-config.json` schema (endpoint URL(s), model, worker count, timeouts, stall thresholds, GPU/auto-start settings) as app-wide defaults
+- [x] 3.5 Write a one-time bootstrap that seeds `.analysis-state/app-config.json` from `run_analysis_pipeline.ps1`'s current default parameter values (used only to pre-fill the setup wizard, not to skip it)
+- [x] 3.6 Implement the model/temperature/timeout resolution order: step override → stage override → workflow override → app-wide default
 
 ## 4. Workflow management (spec: workflow-management)
 
@@ -66,35 +66,35 @@
 
 ## 7. Pipeline engine: queue discovery (spec: pipeline-engine)
 
-- [ ] 7.1 Port `generate_analysis_queue.ps1`'s file discovery/eligibility rules to C#, parameterized by a workflow's configured source root(s) instead of a hardcoded path
-- [ ] 7.2 Implement rescan: add queue/state entries for new files under a workflow's source root(s), leave in-progress/completed files untouched
-- [ ] 7.3 Implement queue/state JSON read-modify-write helpers matching `templates/queue-manifest-template.json` and `templates/state-file-template.json` shapes exactly, scoped under `.analysis-state/<workflow-id>/`
+- [x] 7.1 Port `generate_analysis_queue.ps1`'s file discovery/eligibility rules to C#, parameterized by a workflow's configured source root(s) instead of a hardcoded path
+- [x] 7.2 Implement rescan: add queue/state entries for new files under a workflow's source root(s), leave in-progress/completed files untouched
+- [x] 7.3 Implement queue/state JSON read-modify-write helpers matching `templates/queue-manifest-template.json` and `templates/state-file-template.json` shapes exactly, scoped under `.analysis-state/<workflow-id>/`
 
 ## 8. Pipeline engine: stage and step execution (spec: pipeline-engine)
 
-- [ ] 8.1 Implement an Ollama-compatible HTTP client (`/v1/chat/completions`) for step calls, resolving model/temperature/timeout via the step → stage → workflow → app-wide override chain (task 3.6)
-- [ ] 8.2 Implement sequential step execution within a stage: run a stage's steps one at a time in manifest order, persisting per-step progress to the file's state JSON after each step
-- [ ] 8.3 Implement one-file-at-a-time stage execution loop across stages, updating `last_completed_stage`, `updated_at`, `token_usage`, `output_references` after each stage completes (all its steps done)
-- [ ] 8.4 Implement error handling: on step failure, set `blocker_or_error` and status without advancing past that step or its stage
-- [ ] 8.5 Implement per-step output merging into one structured JSON result per file, per the workflow's `schema.json` node-to-step (`x-producedBy`) mapping
-- [ ] 8.6 Implement final merged-output validation against the workflow's `schema.json` and write results to `.analysis-state/<workflow-id>/outputs/`
+- [x] 8.1 Implement an Ollama-compatible HTTP client (`/v1/chat/completions`) for step calls, resolving model/temperature/timeout via the step → stage → workflow → app-wide override chain (task 3.6)
+- [x] 8.2 Implement sequential step execution within a stage: run a stage's steps one at a time in manifest order, persisting per-step progress to the file's state JSON after each step
+- [x] 8.3 Implement one-file-at-a-time stage execution loop across stages, updating `last_completed_stage`, `updated_at`, `token_usage`, `output_references` after each stage completes (all its steps done)
+- [x] 8.4 Implement error handling: on step failure, set `blocker_or_error` and status without advancing past that step or its stage
+- [x] 8.5 Implement per-step output merging into one structured JSON result per file, per the workflow's `schema.json` node-to-step (`x-producedBy`) mapping
+- [x] 8.6 Implement final merged-output validation against the workflow's `schema.json` and write results to `.analysis-state/<workflow-id>/outputs/`
 
 ## 9. Pipeline engine: workers, stalls, checkpoints, multi-workflow isolation (spec: pipeline-engine)
 
-- [ ] 9.1 Implement multi-worker partitioning within a workflow using `.analysis-state/<workflow-id>/locks` to prevent double-claiming a file
-- [ ] 9.2 Port stall-guard logic (per-worker average seconds/file, bootstrap default, stall multiplier) from `run_analysis_pipeline.ps1`, applied at the step level
-- [ ] 9.3 Implement stall retry-once-then-block behavior
-- [ ] 9.4 Implement checkpoint writing after each completed file, matching `templates/checkpoint-template.json`, under `.analysis-state/<workflow-id>/checkpoints/`
-- [ ] 9.5 Implement resume-from-latest-checkpoint per workflow on app start, including mid-stage resume at the correct step
-- [ ] 9.6 Implement optional per-endpoint `ollama serve` auto-start/GPU pinning, off by default, mirroring `-NoAutoStart`/`-CudaVisibleDevices`
-- [ ] 9.7 Implement isolation between concurrently running workflows: verify a running workflow's workers never read, claim, or write another workflow's `.analysis-state/<workflow-id>/` directory
-- [ ] 9.8 Support starting/running more than one workflow's worker pool at the same time within the same app process
+- [x] 9.1 Implement multi-worker partitioning within a workflow using `.analysis-state/<workflow-id>/locks` to prevent double-claiming a file
+- [x] 9.2 Port stall-guard logic (per-worker average seconds/file, bootstrap default, stall multiplier) from `run_analysis_pipeline.ps1`, applied at the step level
+- [x] 9.3 Implement stall retry-once-then-block behavior
+- [x] 9.4 Implement checkpoint writing after each completed file, matching `templates/checkpoint-template.json`, under `.analysis-state/<workflow-id>/checkpoints/`
+- [x] 9.5 Implement resume-from-latest-checkpoint per workflow on app start, including mid-stage resume at the correct step
+- [x] 9.6 Implement optional per-endpoint `ollama serve` auto-start/GPU pinning, off by default, mirroring `-NoAutoStart`/`-CudaVisibleDevices`
+- [x] 9.7 Implement isolation between concurrently running workflows: verify a running workflow's workers never read, claim, or write another workflow's `.analysis-state/<workflow-id>/` directory
+- [x] 9.8 Support starting/running more than one workflow's worker pool at the same time within the same app process
 
 ## 10. Pipeline engine: run control (spec: pipeline-engine)
 
-- [ ] 10.1 Implement start/pause/resume/stop actions per workflow on the worker host (finish in-flight step before pausing/stopping)
-- [ ] 10.2 Implement reset-single-file (clear `last_completed_stage`, `blocker_or_error`, `output_references`, status back to `queued`) within a workflow
-- [ ] 10.3 Implement reset-entire-queue for a workflow
+- [x] 10.1 Implement start/pause/resume/stop actions per workflow on the worker host (finish in-flight step before pausing/stopping)
+- [x] 10.2 Implement reset-single-file (clear `last_completed_stage`, `blocker_or_error`, `output_references`, status back to `queued`) within a workflow
+- [x] 10.3 Implement reset-entire-queue for a workflow
 
 ## 11. Dashboard UI (spec: pipeline-dashboard)
 

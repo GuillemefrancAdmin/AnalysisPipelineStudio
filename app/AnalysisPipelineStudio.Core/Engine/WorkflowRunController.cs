@@ -17,6 +17,7 @@ public sealed class WorkflowRunHandle
     internal List<Task> Workers { get; } = new();
     internal StallGuard[] StallGuards { get; init; } = Array.Empty<StallGuard>();
     internal int ActiveWorkerCount;
+    internal Task ReadyTask { get; set; } = Task.CompletedTask;
 
     public WorkflowRunHandle(string workflowId) => WorkflowId = workflowId;
 }
@@ -67,6 +68,13 @@ public sealed class WorkflowRunController
         var client = new OllamaClient();
         var runner = new PipelineRunner(_paths, _store, client, _appConfig);
         Directory.CreateDirectory(_paths.LocksDir(workflowId));
+
+        if (_appConfig.AutoStartOllama)
+        {
+            var defaults = ModelResolver.Resolve(_appConfig, workflow, null, null);
+            var processManager = new OllamaProcessManager(client);
+            handle.ReadyTask = processManager.EnsureRunningAsync(defaults.Endpoint, _appConfig.CudaVisibleDevices, _appConfig.OllamaModelsPath, defaults.Model, handle.Cts.Token);
+        }
 
         for (var workerIndex = 0; workerIndex < workerCount; workerIndex++)
         {
@@ -146,6 +154,8 @@ public sealed class WorkflowRunController
     private async Task WorkerLoopAsync(WorkflowRunHandle handle, string workflowId, WorkflowDefinition workflow, WorkflowManifest manifest, PipelineRunner runner, int workerIndex)
     {
         var stallGuard = handle.StallGuards[workerIndex];
+        try { await handle.ReadyTask.ConfigureAwait(false); } catch { /* logged by EnsureRunningAsync's own fallback; workers proceed and let the first real call fail/retry */ }
+
         while (!handle.Cts.IsCancellationRequested)
         {
             await handle.PauseGate.WaitAsync(handle.Cts.Token).ConfigureAwait(false);
