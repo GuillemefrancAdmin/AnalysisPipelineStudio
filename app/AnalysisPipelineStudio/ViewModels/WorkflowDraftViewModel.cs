@@ -72,9 +72,18 @@ public partial class WorkflowDraftViewModel : ObservableObject
     [RelayCommand]
     private async Task DiscardAsync() => await LoadAsync(WorkflowId);
 
+    // ChatbotActionLog.EntryAdded fires from inside WorkflowAssistantService, whose
+    // internal awaits use ConfigureAwait(false) (correct for Core library code) --
+    // by the time this callback runs, execution is very likely on a thread-pool
+    // thread rather than the UI thread, so touching an [ObservableProperty] here
+    // must be dispatched explicitly (same fix class as the ConfigureAwait(false)
+    // crash found live in SetupWizardViewModel).
     private void OnChatbotAction(ChatbotActionLogEntry entry)
     {
-        if (IsDirty && entry.Succeeded && entry.WorkflowId == WorkflowId)
-            ConflictWarning = $"The assistant just changed this workflow ({entry.Summary}) while you have unsaved edits open. Save or discard your draft, then reload to see its change.";
+        System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+        {
+            if (IsDirty && entry.Succeeded && entry.WorkflowId == WorkflowId)
+                ConflictWarning = $"The assistant just changed this workflow ({entry.Summary}) while you have unsaved edits open. Save or discard your draft, then reload to see its change.";
+        });
     }
 }

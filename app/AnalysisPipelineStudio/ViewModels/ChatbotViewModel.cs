@@ -25,9 +25,12 @@ public partial class ChatbotViewModel : ObservableObject
     public ObservableCollection<PendingConfirmation> PendingConfirmations { get; } = new();
     public ObservableCollection<ChatbotActionLogEntry> ActionLog { get; } = new();
 
-    public ChatbotViewModel(PipelineHostedService host)
+    public ChatbotViewModel(PipelineHostedService host, WorkflowEditorService editor, ChatbotActionLog actionLog)
     {
-        _assistant = new WorkflowAssistantService(host.Paths, host.AppConfig, host.Catalog, new WorkflowEditorService(host.Paths), host.RunController, host.Store, new Core.Assistant.ChatbotActionLog());
+        // actionLog must be the SAME instance WorkflowDraftViewModel watches --
+        // otherwise its conflict-warning check (task 4.12) never sees a real
+        // chatbot write, since the two logs would never be the same object.
+        _assistant = new WorkflowAssistantService(host.Paths, host.AppConfig, host.Catalog, editor, host.RunController, host.Store, actionLog);
         _assistant.ActionLog.EntryAdded += entry => System.Windows.Application.Current?.Dispatcher.Invoke(() => ActionLog.Insert(0, entry));
     }
 

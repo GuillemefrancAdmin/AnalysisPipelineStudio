@@ -37,7 +37,7 @@ public partial class MainViewModel : ObservableObject
         OutputBrowserVm = new OutputBrowserViewModel(host);
         DashboardVm = new DashboardViewModel(host);
         SchedulingVm = new SchedulingViewModel(host);
-        ChatbotVm = new ChatbotViewModel(host);
+        ChatbotVm = new ChatbotViewModel(host, editor, actionLog);
 
         currentView = CatalogVm;
         _ = CatalogVm.RefreshAsync();
