@@ -1,0 +1,99 @@
+<?
+/********************************************************************************
+crée le : 22/10/2009
+par : Samuel Tremblay
+
+Modifications:
+
+	2011-02-08 ST modification pour prendre en compte le fait que les 
+	admission ne seront plus faite à toutes les sessions pour 9983 et
+	que les étudaint de l'ELFCQ peuvent faire partie d'autres programmes
+	que 9983.  Ne plus prendre en compte les admission avec état = F,A,R,E
+
+ 	2010-06-03 SL -Les dates à blanc ne sont plus 31-12-9999
+
+Page accessible par l'ELFCQ pour voir le détail des paiement d'un étudiant
+*********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+/* on rend locales les variables globales   */
+$type=$_REQUEST["type"];
+
+//titre de la page
+
+$titrePage = "Détail des paiements de l'étudiant ".$_GET["cdperm"];
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+//include($c_menu);
+
+// **********************************************
+// *		Récupération des données	*
+// **********************************************
+
+//Sélection des sessions actives
+$sql = "select etf.mont_trans_fin, 
+	etf.date_trans_fin,
+	mp.desc_mode_paiement
+	from effectue_trans_fin etf, mode_paiement mp
+	where cdperm = '".$_GET["cdperm"]."' and
+	code_trans_fin = '03' and
+	mp.mode_paiement = etf.mode_paiement
+	order by etf.date_trans_fin";
+	
+$sigare->executeSql($sql);
+
+
+// **********************************************
+// *		Affichage de la page		*
+// **********************************************
+
+?>
+<h2 align="center"><?=$titrePage;?></h2>
+<?
+
+echo "<table border='1'><tr><th>Montant du paiement</th><th>Date du paiement</th><th>Type de paiement</th></tr>";
+
+while ($sigare->recordSuivant()) 
+{
+	echo "<tr><td>".$sigare->Record["mont_trans_fin"]."</td><td>".$sigare->Record["date_trans_fin"]."</td><td>".$sigare->Record["desc_mode_paiement"]."</td></tr>";
+}
+echo "</table>";
+
+// ******************************************************
+// *		Fin de l'affichage de la page		*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+?>

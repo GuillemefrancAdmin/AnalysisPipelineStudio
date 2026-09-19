@@ -1,0 +1,189 @@
+<?php
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+include("config/config.php");
+//$redirection_bd = false;
+//$echo_sql = true;
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinAxpchcMysql=false;
+
+
+//titre de la page
+$titrePage = "Statistiques d'utilisation du système d'entrée des résultats par le web";
+
+//lien version imprimable
+$page = 'stat_etud.html?version=imp&vide=' . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+// Include the class file
+include ($class_stattab);
+
+echo '
+<form name="laforme" method="get" action="stat_etud.html">
+Choisir un ou des trimestres puis faire "Actualiser"
+<select name="trimestres[]" size="5" multiple="multiple">';
+
+
+$sql = "select no_session from sessions s, parametres_divers p 
+		where no_session > '20000' 
+		and   no_session <= p.session_officielle
+		order by no_session desc";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) 
+{
+	$no_session = $sigare->Record["no_session"];
+	echo '<option value="' . $no_session . '">' . $no_session . '</option>';
+}
+echo '</select><br>';
+
+	
+echo '
+  <input type="submit" name="Submit" value="Actualiser">
+  </form>';
+
+$trimestres = $_GET["trimestres"];
+if ($trimestres == '')
+{
+	//fermer les bases de données
+	include ($ferme_base);
+		
+	// Pied de page
+	include ($footer);
+	
+	//inclure les fichiers importants apres le footer
+	include($fin_page);
+	
+	// Impression de l'output
+	ob_end_flush();
+	exit;
+}
+$trim=$trimestres[0];
+for ($i=1;$i<=(count($trimestres)-1);$i++)
+{
+	$trim .= ',' . $trimestres[$i];
+}
+$clauseSession = " d.no_session in (" . stripslashes($trim) . ")  ";
+
+//$tab_temp1 = "session.tt_t_1" . $maintenant;
+
+$tab_temp2 = "tt_t_2" . strtolower($matricule);
+$rcount = 0;
+$sql = "select rcount= count(*) from iitables where table_name = '$tab_temp2'";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) 
+{
+	$rcount = $sigare->Record["rcount"];
+}
+if ($rcount > 0) 
+{
+	$sql = "drop $tab_temp2";
+	$sigare->executeSql($sql);
+}
+	
+$sql = "create table $tab_temp2
+	     as
+	select distinct d.no_session, 
+		d.cdperm, d.code_prog, e.nom_etud, e.prenom_etud,
+		adresse_cour = '                                                            ',
+		active = ' ',
+		desc_active = 'Compte non créé             ',		               
+		d.ind_etat_prog
+		from est_admis d, etudiant e
+		where d.cdperm = e.cdperm
+		and $clauseSession
+		";
+	
+$sigare->executeSql($sql);
+
+$sql = "delete from $tab_temp2 where tid in
+	(select t1.tid from $tab_temp2 t1, $tab_temp2 t2
+		where t1.cdperm = t2.cdperm
+		and   t1.no_session = t2.no_session
+		and   t1.ind_etat_prog in ('R','A') 
+		and   t2.ind_etat_prog in ('I','O','M','N')
+		)
+	";
+$sigare->executeSql($sql);
+$sql = "delete from $tab_temp2 where tid in
+	(select t1.tid from $tab_temp2 t1, $tab_temp2 t2
+		where t1.cdperm = t2.cdperm
+		and   t1.no_session = t2.no_session
+		and   t1.ind_etat_prog = t2.ind_etat_prog
+		and   t1.tid < t2.tid
+		)
+	";
+$sigare->executeSql($sql);
+$sql = "delete from $tab_temp2 where tid in
+	(select t1.tid from $tab_temp2 t1, $tab_temp2 t2
+		where t1.cdperm = t2.cdperm
+		and   t1.no_session = t2.no_session
+		and   t1.ind_etat_prog > t2.ind_etat_prog
+		)
+	";
+$sigare->executeSql($sql);
+
+$sql = "update $tab_temp2 t from adresses_cour_etud a 
+	set adresse_cour = a.adresse_cour, active = a.active
+	where t.cdperm = a.cdperm";
+$sigare->executeSql($sql);
+
+$sql = "update $tab_temp2 set desc_active = 'Compte activé par l''étudiant' where active = '2'";
+$sigare->executeSql($sql);
+
+$sql = "update $tab_temp2 set desc_active = 'Compte créé' where active = '1'";
+$sigare->executeSql($sql);
+
+echo "<br><br>";
+$stat = new stattab ("no_session","active",$tab_temp2,"L","Nombre d'étudiants admis selon<br>l'activation de leur compte étudiant web");
+
+// Affiche le tableau statistique
+$stat->show();
+
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

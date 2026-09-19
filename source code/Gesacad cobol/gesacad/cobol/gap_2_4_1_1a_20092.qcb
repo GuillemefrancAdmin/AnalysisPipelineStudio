@@ -1,0 +1,1890 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. gap_2_4_1_1a_20092 initial.
+*>*
+*>* Auteur Francine Tremblay adaptation: Samuel Tremblay , Serge Lambert
+*>*
+*>*  Ce programme permet
+*>*    - d'imprimer la liste de pointage DES CHARGÉS DE COURS  (132 carac.)
+*>*    - et de créer la table A_UN_PNT et la table TT_T_EQE pour la liste
+*>*      des EQE,
+*>*    à partir du fichier FMSESS trie et cree par le programme GAP_2_4_1_1
+*>*
+*>*  FICHIERS D'ENTREE : PARAMETRE (CRDFILE)
+*>*                      FICHIER DES COURS-SESSIONS TRIEES (FMSESS)
+*>*                      FICHIER DES MATRICULES (2 DEPT.ET PLUS ) (FMATR)
+*>*
+*>*		       TABLE ACTIVITES_CC du systeme GESACAD
+*>*
+*>*  RAPPORTS DE SORTIE :  - LISTE DE POINTAGE (GAR_2_4_1_1A.LIS)
+*>*
+*>*  NOTE: Verification dans la table ACTIVITES_CC du systeme GESACAD
+*>*	 pour les activites autres que charge de cours.
+*>*	1. Les activites syndicales "ACTSYN" doivent etre calculées
+*>*           comme un cours:
+*>*            - ADDITIONNER AU POINT-TACHE ET AU POINT-SESSION
+*>*
+*>*        2. Les observations syndicales "OBSSYN" doivent etre :
+*>*            - ADDITIONNÉES AU POINT-TACHE
+*>*            - NON ADDITIONNÉES AU POINT-SESSION
+*>*
+*>*	 3. La clause 8.05 de la convention dont les sigles "CL8.05"
+*>*            - NON ADDITIONNER AU POINT-SESSION
+*>*            - NON ADDITIONNER AU POINT-TACHE
+*>*            - METTRE 0 DANS POURCENTAGE DE TACHE
+*>*
+*>*        4. Les charges de cours qui donnent des cours dans seulement
+*>*	    1 departement, le calcul se fait sur 7 dernieres sessions.
+*>*
+*>*        5. Les chargees de cours qui donnent des cours dans 2 departe-
+*>*           ments et plus, le calcul se fait sur 8 dernieres sessions.
+*>*
+*>*	6. A partir de 20092, les bris de séquences sont calculés pour
+*>* 	   l'ensemble des département d'un enseignant
+*>*
+*>*******************************************************************
+*>* MODIFIER:	
+*>* 2011-03-24 (ST) On ne saute pas le traitement des transfert même
+*>*		  si les sessions de ceux-ci ne sont pas dans les 
+*>*		  archives.
+*>*  2010-09-22 (ST) Modification pour que le programme vérifie 
+*>*		   l'existence de certaine occurences dans 
+*>*		   "donne_transfert" et "supervise_transfert" comme il
+*>*		   le faisait déjà pour "archive_a_un_pnt"
+*>*  2010-08-30 (ST) Modification pour le transfert de pointage des CC/SS 
+*>*  		   entre département dans le cas d'un cours qui chage de 
+*>*		   département.
+*>*******************************************************************
+*>*******************************************************************
+*>*
+DATE-COMPILED.
+ENVIRONMENT DIVISION.
+INPUT-OUTPUT SECTION.
+FILE-CONTROL.
+	SELECT CRDFILE ASSIGN  TO EXTERNAL DISK "param.out".
+        SELECT FMSES-FICH ASSIGN TO EXTERNAL DISK "fmsest.dat" line sequential.
+        SELECT PRTFILE ASSIGN TO EXTERNAL DISK "aer_4_5_3_19.lis".
+        SELECT SEL-FICH ASSIGN TO EXTERNAL DISK "fmatr_cc.dat"
+               ORGANIZATION IS INDEXED
+               ACCESS IS DYNAMIC
+               FILE STATUS IS ERR-SEL-FICH
+               RECORD KEY IS SEL-CLE.
+DATA DIVISION.
+FILE SECTION.
+	FD CRDFILE.
+	01 CRDREC.
+	          03 CRDDATE.
+	             05 CRD-AN PIC 9999.
+	             05 CRD-MS PIC 9.
+	          03 CRDSES-R REDEFINES CRDDATE PIC 99999.
+	          03 f_nom_table_1 pic x(20).
+	FD PRTFILE.
+	01 PRTREC.
+	          03 PRTSAUT PIC X.
+	          03 PRTLIGN PIC X(131).
+
+	FD FMSES-FICH.
+##01 REC-FMSES.
+##	   03 FMSES-NO-DEPT PIC X.
+##           03 FMSES-MAT PIC X(6).
+##           03 FMSES-IDENT.
+##              05 FMSES-NOM PIC X(25).
+##              05 FMSES-PREN PIC X(15).
+##           03 FMSES-SESSION.
+##              05 FMSES-SES1 PIC 9(4).
+##              05 FMSES-SES2 PIC 9.
+##           03 FMSES-SESSION-R REDEFINES FMSES-SESSION PIC 99999.
+##     	   03 FMSES-POURC-TACH1.
+##                 05 FMSES-PRC-T1 PIC 9999.
+##	   03 FMSES-SIGLE.
+##                 05 FMSES-SIG-DEP PIC 9.
+##                 05 FMSES-SIG1    PIC X(7).
+##                 05 FMSES-SIG2    PIC X.
+##           03 FMSES-SIGLE-RED REDEFINES FMSES-SIGLE.
+##                 05 FILLER PIC 9.
+##                 05 FMSES-SIG1-R PIC X(6).
+##                 05 FILLER PIC XX.
+##           03 FMSES-GROUPE PIC XXX.
+##           03 FMSES-ETAT PIC 9.
+##           03 FMSES-ST-EMP PIC X.
+##           03 FMSES-TRANSFERT PIC X.
+	FD SEL-FICH.
+	01 REC-SEL.
+	          02 SEL-CLE PIC X(6).
+WORKING-STORAGE SECTION.
+## DECLARE.
+##	01 f_no_dept_2 pic x.
+##	01 f_no_emp pic x(6).
+##	01 f_nom_emp pic x(20).
+##	01 f_prenom_emp pic x(20).
+##	01 f_no_dept pic x.
+##	01 f_desc_dept pic x(31).
+##	01 f_etat_cours pic x.
+##	01 f_desc_etat_cs pic x(25).
+##      01 f_pnt pic 999v99 comp.
+##      01 f_pourc pic 9v999 usage is comp value 0.
+##      01 ff_pourc pic 9999 usage is comp value 0.
+##      01 f_nbhres pic 999V99 usage is comp value 0.
+##      01 f_nbhres2 pic 999V99 usage is comp value 0.
+##	01 f_no_session pic xxxxx.
+##	01 f_sigle_cours pic x(9).
+##	01 f_sigle_act_cc pic x(9).
+##	01 f_sta_act_cc pic x.
+##	01 f_point_ses pic x.
+##	01 f_point_tach pic x.
+## 	01 rcount pic s9(9) comp value 0.
+##	01 str_message pic x(100).
+##	01 f_nom_table_2 pic x(20) value spaces.
+##	01 f_session_archive pic xxxxx.
+##	01 fmses-no-dept-arch pic x.
+## 	01 fmses-mat-arch pic x(6).
+##	01 fmses-session-r-arch pic x(5).
+##	01 fmses-sigle-arch pic x(9).
+##	01 fmses-groupe-arch pic x(3).
+*>*!!!! ces variables servent à la mécanique "interliste CC/SS"
+##	01 sauve_cc_ss pic x.
+##	01 no_emp_sauve_cc_ss PIC X(6).
+##	01 courant_no_session pic 9(5).
+##	01 precedent_no_session pic 9(5).
+##	01 limite_max_cc_ss pic 99999.
+*>*!!!!
+*>*!!!! ces variables servent à la mécanique d'ajustement des pointages à partir de 20183
+*>* variables de la table fmsess_tab
+##	01 fmsess_tab_no_dept PIC X.
+##	01 fmsess_tab_no_emp PIC X(6).
+##  01 fmsess_tab_nom_emp PIC X(25).
+##	01 fmsess_tab_sta_emp PIC X(3).
+##	01 fmsess_tab_trim_cours PIC X(8).
+##	01 fmsess_tab_sigle_cours PIC X(9).
+##	01 fmsess_tab_grp_cours PIC X(3).
+##	01 fmsess_tab_etat_cours PIC X.
+##	01 fmsess_tab_desc_etat_cours PIC X(19).
+##	01 fmsess_tab_nb_heures pic 999V99.
+##	01 fmsess_tab_comptabilise PIC X(3).
+##	01 fmsess_tab_pourc_tache PIC 9v999.
+##	01 fmsess_tab_transfert PIC X.
+*>* variables pour le traitement des ajustements de pointage
+##	01 fmsess_tab_credit_cours PIC 999v99.
+##	01 fmsess_tab_corection PIC 9.
+##	01 fmsess_tab_ajustement PIC 9v999.
+##	01 fmsess_tab_trim_cours_limite PIC X(8).
+##	01 fmsess_tab_annee_limite PIC X(4).
+##	01 fmsess_tab_etat_cours_maternite PIC X.
+##	01 fmsess_tab_etat_cours_maladie PIC X.
+##	01 fmsess_tab_ind_ratio_c PIC X.
+##	01 fmsess_tab_code_ens_cc PIC X.
+*>*!!!!
+	77 ERR-SEL-FICH PIC XX VALUE "00".
+*>*
+*>****** C-AUNPNT --> compteur de charges qui a un pointage
+*>****** C-LIGN	--> compteur de lignes
+*>****** C-PERS	--> compteur de charges de cours sur la liste de pointage
+*>****** C-TACH 	--> compteur total de taches
+*>****** C-SES  	--> compteur de sessions
+*>****** C-SES-TOT--> compteur total de sessions
+*>****** C-TOT 	--> compteur total de points-sessions et points-taches
+*>*
+	01 ANNUL-MATR PIC 9 VALUE 0.
+	01 C-AUNPNT PIC 9(5) value 0.
+	01 C-LIGN PIC 999 VALUE 0.
+	01 C-PERS PIC 9999 VALUE 0.
+	01 C-TACH PIC 999V99 VALUE 0.
+	01 C-SES-TOT PIC 99V99 VALUE 0.
+	01 C-SES PIC 99 VALUE 0.
+	01 C-TOT PIC 9999V99 VALUE 0.
+	01 DATEN.
+	          03 DAT-A PIC 9999.
+	          03 DAT-M PIC 99.
+	          03 DAT-J PIC 99.
+	01 DEB PIC 9 VALUE 0.
+	01 FLAG-SES PIC 9 VALUE 0.
+*>*
+	01 ICOM PIC 9 VALUE 0.
+	01 IDEPT PIC 9 VALUE 0.
+	01 IFIN PIC 9 VALUE 0.
+	01 IFLAG PIC 9 VALUE 0.
+	01 ILIGN PIC 9 VALUE 0.
+	01 IND PIC 99 VALUE 0.
+	01 INDP PIC 99 VALUE ZERO.
+*>*
+	01 TAB-NOM.
+	          03 T-NOM OCCURS 25 TIMES PIC X.
+	01 TAB-PREN.
+	          03 T-PREN OCCURS 15 TIMES PIC X.
+	01 WC-SES PIC 99999  VALUE 0.
+	01 W-DEPT PIC X  VALUE SPACES.
+	01 W-CRDSES PIC 99999.
+##	01 W-CRDSES-EXCLUS-ETE PIC 99999.
+	01 WMA PIC X(6).
+	01 WSI PIC 9.
+
+	01 WSE PIC XXXXX.
+	01 WSESS.
+	          03 WSESSI PIC XXXX.
+	          03 WSESSIO PIC 9999.
+
+	01 W-PG PIC 99.
+	01 WENT-SES.
+	          03 WENT-S1 PIC XXXX.
+	          03 WENT-S2 PIC 9999.
+
+	01 T-PERS PIC 9999 VALUE 0.
+*>*
+##01 WW-POURC PIC 9999v999.
+##	01 W-REC.
+##	   03 W-NO-DEPT PIC X.
+##           03 W-MATR PIC X(6).
+##           03 W-IDENT.
+##              05 W-NOM PIC X(25).
+##              05 W-PREN PIC X(15).
+##           03 W-SESSION.
+##              05 W-SES1 PIC 9(4).
+##              05 W-SES2 PIC 9.
+##           03 W-RED-SESSION REDEFINES W-SESSION PIC 99999.
+##           03 W-POURC-TACH1.
+##                 05 W-POURC PIC 9999.
+##           03 W-RED-POURC REDEFINES W-POURC-TACH1 PIC 9V999.
+##           03 W-SIGLE.
+##                 05 W-SIG-DEP PIC 9.
+##                 05 W-SIG1 PIC X(7).
+##                 05 W-SIG1-RED REDEFINES W-SIG1.
+##                    07 W-SIG1-R PIC X(6).
+##                    07 FILLER PIC X.
+##                 05 W-SIG2 PIC X.
+##           03 W-RED-SIGLE REDEFINES W-SIGLE.
+##                 05 W-RED-SI PIC X(9).
+##           03 W-GROUPE PIC XXX.
+##           03 W-ETAT PIC X.
+##           03 W-ST-EMP PIC X.
+##           03 W-TRANSFERT PIC X.
+*>*
+	01 ENTETE1.
+             03 FILLER PIC X(33) VALUE "UNIVERSITÉ DU QUEBEC A CHICOUTIMI".
+	             03 FILLER PIC X(89) VALUE SPACES.
+	             03 FILLER PIC X(6) VALUE "PAGE: ".
+	             03 IMP-PG PIC Z9.
+	             03 FILLER PIC X VALUE SPACES.
+	01 ENTETE11.
+	             03 FILLER PIC X(45) VALUE SPACES.
+             03 FILLER PIC X(41) VALUE "SYNDICAT DES CHARGEES ET CHARGES DE COURS".
+	01 ENTETE2.
+	             03 FILLER PIC X(15) VALUE " (GAR_2_4_1_1A)".
+	             03 FILLER PIC X(30) VALUE SPACES.
+	             03 FILLER PIC X(21) VALUE "LISTE DE POINTAGE AU ".
+	             03 IMP-AN PIC 9999.
+	             03 FILLER PIC X VALUE "/".
+	             03 IMP-MS PIC 99.
+	             03 FILLER PIC X VALUE "/".
+	             03 IMP-JR PIC 99.
+	             03 FILLER PIC X VALUE SPACES.
+	             03 FILLER PIC X VALUE "(".
+	             03 IMP-WENT-SES PIC X(8).
+	             03 FILLER PIC X VALUE ")".
+	             03 FILLER PIC X(28) VALUE SPACES.
+	             03 FILLER PIC X(6) VALUE "DATE: ".
+	             03 DATEA  PIC 9999.
+	             03 FILLER PIC X VALUE "/".
+	             03 DATEM  PIC 99.
+	             03 FILLER PIC X VALUE "/".
+	             03 DATEJ  PIC 99.
+	01 ENTETE21.
+	             03 FILLER PIC X(15) VALUE " (GAR_2_4_1_1A)".
+	             03 FILLER PIC X(24) VALUE SPACES.
+             03 FILLER PIC X(35) VALUE "SOMMAIRE DES POINTS DE PRIORITE AU ".
+	             03 IMP2-AN PIC 9999.
+	             03 FILLER PIC X VALUE "/".
+	             03 IMP2-MS PIC 99.
+	             03 FILLER PIC X VALUE "/".
+	             03 IMP2-JR PIC 99.
+	             03 FILLER PIC X VALUE SPACES.
+	             03 FILLER PIC X VALUE "(".
+	             03 IMP2-WENT-SES PIC X(8).
+	             03 FILLER PIC X VALUE ")".
+	             03 FILLER PIC X(20) VALUE SPACES.
+	             03 FILLER PIC X(6) VALUE "DATE: ".
+	             03 DATEAA  PIC 9999.
+	             03 FILLER PIC X VALUE "/".
+	             03 DATEMM  PIC 99.
+	             03 FILLER PIC X VALUE "/".
+	             03 DATEJJ  PIC 99.
+	01 ENTETE3.
+	             03 FILLER PIC X(14) VALUE " DEPARTEMENT: ".
+	             03 IMP-DESC-DEPT PIC X(31).
+	01 ENTETE4.
+	             03 FILLER PIC X VALUE SPACES.
+	             03 FILLER PIC X(11) VALUE "MATR    NOM".
+	             03 FILLER PIC X(22) VALUE SPACES.
+	             03 FILLER PIC X(23) VALUE "ST-EMP TRIMESTRE  COURS".
+	             03 FILLER PIC X(6) VALUE SPACES.       
+	             03 FILLER PIC X(20) VALUE "HEURES  STATUT-COURS".
+	             03 FILLER PIC X(11) VALUE SPACES.
+	             03 FILLER PIC X(21) VALUE "COMP.  TACHE  P-TACHE".
+	             03 FILLER PIC X(17) VALUE "  P-TRIM.  TOTAL ".
+	01 ENTETE41.
+             03 FILLER PIC X(19) VALUE " POINTS DE PRIORITE".
+	             03 FILLER PIC X(10) VALUE SPACES.
+	             03 FILLER PIC XXXX VALUE "MATR".
+	             03 FILLER PIC X(12) VALUE SPACES.
+	             03 FILLER PIC XXX VALUE "NOM".
+##	01 LIGN-D1.
+##	02 LIGN-TOT1.
+##             03 FILLER PIC X VALUE SPACES.
+##             03 IMP-MATR PIC X(6).
+##             03 FILLER PIC XX VALUE SPACES.
+##             03 IMP-NOM PIC X(25).
+##             03 FILLER PIC XX VALUE SPACES.
+##             03 IMP-ST-EMP PIC XXX VALUE SPACES.
+##             03 FILLER PIC XX VALUE SPACES.
+##             03 IMP-WSESS PIC X(8).
+##             03 FILLER PIC XX VALUE SPACES.
+##             03 IMP-RED-SI PIC X(9).
+##             03 FILLER PIC X VALUE "-".
+##             03 IMP-GR PIC XXX.
+##             03 FILLER PIC X VALUE SPACES.
+##             03 IMP-HEUR PIC 999v999.
+##             03 FILLER PIC XX VALUE SPACES.
+##             03 FILLER PIC X VALUE "(".
+##             03 W-ETAT-COURS PIC X.
+##             03 FILLER PIC X VALUE ")".
+##             03 IMP-DESC-ETAT PIC X(19).
+##             03 FILLER PIC XX VALUE SPACES.
+##             03 IMP-COMP PIC XXX VALUE "OUI".
+##             03 FILLER PIC XXX VALUE SPACES.
+##             03 IMP-POURC PIC 9V999.
+##             03 FILLER PIC XXX VALUE SPACES.
+##	02 LIGN-TOT.
+##             03 IMP-TACH PIC ZZ9.99.
+##             03 FILLER PIC XX VALUE SPACES.
+##             03 IMP-SES PIC Z9.99.
+##             03 FILLER PIC XX VALUE SPACES.
+##             03 IMP-TOT PIC ZZZ9.99.
+##             03 FILLER PIC X VALUE SPACES.
+	01 LIGN-D2.
+	          03 FILLER PIC X(6) VALUE SPACES.
+	          03 TRI-POINT PIC ZZZ9.99.
+	          03 FILLER PIC X(16) VALUE SPACES.
+	          03 TRI-MATR PIC X(6).
+	          03 FILLER PIC X(10) VALUE SPACES.
+	          03 TRI-NOM PIC X(20).
+	          03 FILLER PIC X VALUE SPACES.
+	          03 TRI-PRENOM PIC X(20).
+	01 LIGN-F1.
+	02 FILLER PIC X(29) VALUE " NOMBRE DE CHARGES DE COURS: ".
+		02 IMP-C-PERS PIC ZZZ9.
+	01 LIGN-F2.
+	02 FILLER PIC X(35) VALUE " NOMBRE TOTAL DE CHARGES DE COURS: ".
+		02 IMP-T-PERS PIC ZZZZ9.
+	01 LIGN-F3.
+	02 FILLER PIC X(52) VALUE " NOMBRE DE CHARGES DE COURS DANS LA TABLE A_UN_PNT: ".
+		02 IMP-C-AUNPNT PIC ZZZZ9.
+
+## include "/ln/__ENV__/sources/includes/cobol/global_working_storage.cbl".
+
+
+PROCEDURE DIVISION.
+
+TIMESTAMP SECTION.
+	call "SYSTEM" USING "/ln/current/bin/system/timestamp.sh gap_2_4_1_1a_20092.qcb".
+END-TIMESTAMP.
+
+
+DEPART_PROG SECTION.
+DEBUT.
+
+##  include "/ln/__ENV__/sources/includes/cobol/global_procedure_division.cbl".
+
+##	INGRES userflag vnode.
+
+	PERFORM 10_TRAITEMENT_LISTE THRU 10_EXIT.
+
+*>* ce traitement sert à la mécanique d'ajustement des pointages à partir de 20183
+	PERFORM AJUSTEMENT_POINTAGE THRU AJUSTEMENT_POINTAGE_EXIT.
+
+##	EXIT
+	STOP RUN.
+
+*>*!!!! ce traitement sert à la mécanique d'ajustement des pointages à partir de 20183
+AJUSTEMENT_POINTAGE.
+
+*>* initialisation des flags de contrôle du traitement
+	move 0 to fmsess_tab_corection
+	move 0 to fmsess_tab_ajustement
+	move "AUT.2018" to fmsess_tab_trim_cours_limite
+	move "2018" to fmsess_tab_annee_limite
+	move "5" to fmsess_tab_etat_cours_maternite
+	move "4" to fmsess_tab_etat_cours_maladie
+	move "N" to fmsess_tab_ind_ratio_c
+	move "4" to fmsess_tab_code_ens_cc
+
+*>*	sélection+loop sur les occurrences de la liste de pointage qui répondent à ces critères :
+*>*	le trimestre est >= 20183
+*>*	le cours est un cours de la banque de cours et il n'est pas à ratio (pas une supervision)
+*>*	l'employé est le seul à avoir du pointage sur ce cours/groupe/trimestre ou l'employé a du pointage contratcé-maladie ou contracté-maternité sur ce cours/groupe/trimestre
+*>*	le nombre de crédit du cours / 3 est > que la somme du pointage de l'employé pour ce cours/groupe/trimestre
+##	retrieve (
+##		fmsess_tab_no_dept=fmsess_tab.no_dept,
+##	    fmsess_tab_no_emp=fmsess_tab.no_emp,
+##		fmsess_tab_nom_emp = fmsess_tab.nom_emp,
+##		fmsess_tab_sta_emp = fmsess_tab.sta_emp,
+##	    fmsess_tab_trim_cours=fmsess_tab.trim_cours,
+##	    fmsess_tab_sigle_cours=fmsess_tab.sigle_cours,
+##	    fmsess_tab_grp_cours=fmsess_tab.grp_cours,
+##	    fmsess_tab_etat_cours=fmsess_tab.etat_cours,
+##		fmsess_tab_desc_etat_cours = fmsess_tab.desc_etat_cours,
+##		fmsess_tab_nb_heures = fmsess_tab.nb_heures,
+##		fmsess_tab_comptabilise = fmsess_tab.comptabilise,
+##	    fmsess_tab_pourc_tache=sum(fmsess_tab.pourc_tache by fmsess_tab.no_dept,fmsess_tab.no_emp,fmsess_tab.trim_cours,fmsess_tab.sigle_cours,fmsess_tab.grp_cours),
+##	    fmsess_tab_transfert=fmsess_tab.transfert,
+##		fmsess_tab_credit_cours=cours.nb_credits)
+##		where ((
+##		        	fmsess_tab.trim_cours = fmsess_tab_trim_cours_limite or 
+##					right(fmsess_tab.trim_cours,4) > fmsess_tab_annee_limite
+##		        ) and
+##		        (
+##			        (
+##			        	count(fmsess_tab.all 
+##						by fmsess_tab.no_dept,
+##						fmsess_tab.trim_cours, 
+##						fmsess_tab.sigle_cours,
+##						fmsess_tab.grp_cours) = 1 and
+##			        	count
+##	        			(
+##	        				fmsess_tab.all by fmsess_tab.no_dept,fmsess_tab.trim_cours, fmsess_tab.sigle_cours,fmsess_tab.grp_cours where
+##		        			(
+##		        				(
+##		        					left(fmsess_tab.trim_cours,3) = "AUT" and
+##		        					right(fmsess_tab.trim_cours,4) + "3" = donne.no_session
+##		        				) or
+##		        				(
+##		        					left(fmsess_tab.trim_cours,3) = "HIV" and
+##		        					right(fmsess_tab.trim_cours,4) + "1" = donne.no_session
+##		        				) or
+##		        				(
+##		        					left(fmsess_tab.trim_cours,3) = "ETE" and
+##		        					right(fmsess_tab.trim_cours,4) + "2" = donne.no_session
+##		        				)       	
+##		        			)and
+##		        			fmsess_tab.sigle_cours = donne.sigle_cours and
+##		        			fmsess_tab.grp_cours  = donne.grp_cours and
+
+##		        			fmsess_tab.no_emp != donne.no_emp
+##	        			) = 0 
+##		        	) or
+##		        	fmsess_tab.etat_cours = fmsess_tab_etat_cours_maladie or 
+##					fmsess_tab.etat_cours = fmsess_tab_etat_cours_maternite
+##		        ) and
+##		        cours.nb_credits/3 > 
+##				sum(fmsess_tab.pourc_tache 
+##				by fmsess_tab.no_dept,
+##				fmsess_tab.no_emp,
+##				fmsess_tab.trim_cours,
+##				fmsess_tab.sigle_cours,
+##				fmsess_tab.grp_cours) and
+##		        fmsess_tab.sigle_cours = cours.sigle_cours and
+##		        cours.ind_ratio_c = fmsess_tab_ind_ratio_c
+##		      )
+##		sort by
+##		        fmsess_tab.trim_cours,
+##		        fmsess_tab.no_dept,
+##		        fmsess_tab.sigle_cours,
+##		        fmsess_tab.grp_cours,
+##		        fmsess_tab.no_emp
+##		{
+*>*		initialisation des flags de contrôle du traitement
+		move 0 to fmsess_tab_corection
+		move 0 to fmsess_tab_ajustement
+
+*>*		calcul de l'ajustement
+		compute fmsess_tab_ajustement = (fmsess_tab_credit_cours / 3) - fmsess_tab_pourc_tache
+		compute fmsess_tab_nb_heures = 45 * fmsess_tab_ajustement
+
+*>*		affichage pour debug
+		display "LIGNE : " fmsess_tab_no_dept "	" fmsess_tab_no_emp "	" fmsess_tab_trim_cours "	" fmsess_tab_sigle_cours "	" fmsess_tab_grp_cours "	" fmsess_tab_etat_cours "	" fmsess_tab_credit_cours "	" fmsess_tab_transfert "	" fmsess_tab_pourc_tache
+		display "	ajustement : " fmsess_tab_ajustement " = (" fmsess_tab_credit_cours " / 3) - " fmsess_tab_pourc_tache
+
+*>*		sortir de la loop pour faire le append dans fmsess_tab (on ne peut faire de transaction dans un retrieve loop)
+		move 1 to fmsess_tab_corection
+##		endloop
+##	}
+
+*>*	si on doit enregistrer un ajustement
+	if fmsess_tab_corection = 1
+	then
+*>*		append de l'ajustement dans fmsess_tab
+##		append to fmsess_tab (
+##		no_dept=fmsess_tab_no_dept,
+##	    no_emp=fmsess_tab_no_emp,
+##		nom_emp = fmsess_tab_nom_emp,
+##		sta_emp = fmsess_tab_sta_emp,
+##	    trim_cours=fmsess_tab_trim_cours,
+##	    sigle_cours=fmsess_tab_sigle_cours,
+##	    grp_cours=fmsess_tab_grp_cours,
+##	    etat_cours=fmsess_tab_etat_cours,
+##		desc_etat_cours = fmsess_tab_desc_etat_cours,
+##		nb_heures = fmsess_tab_nb_heures,
+##		comptabilise = fmsess_tab_comptabilise,
+##	    transfert=fmsess_tab_transfert,
+##		pourc_tache=fmsess_tab_ajustement)
+
+*>*		append de l'ajustement dans tt_t_ajustement_pointage pour aer_4_5_3_19c
+##		append to tt_t_ajustement_pointage (
+##		no_dept=fmsess_tab_no_dept,
+##		no_emp=fmsess_tab_no_emp,
+##		trim_cours=fmsess_tab_trim_cours,
+##		sigle_cours=fmsess_tab_sigle_cours,
+##		grp_cours=fmsess_tab_grp_cours,
+##		etat_cours=fmsess_tab_etat_cours,
+##		credit_cours=fmsess_tab_credit_cours,
+##		pourc_tache=fmsess_tab_pourc_tache,
+##		ajustement=fmsess_tab_ajustement,
+##		type_ens = 'c')
+
+*>*		on rappel la "procédure" pour continuer le traitement
+		PERFORM AJUSTEMENT_POINTAGE THRU AJUSTEMENT_POINTAGE_EXIT
+	else
+*>*		si on ne doit plus faiure d'ajustement on quitte le programme
+##		EXIT
+		STOP RUN
+	end-if.
+
+AJUSTEMENT_POINTAGE_EXIT.     EXIT.
+
+10_TRAITEMENT_LISTE.
+
+	OPEN INPUT CRDFILE.
+         OPEN OUTPUT PRTFILE.
+	move function current-date to daten.
+	MOVE DAT-A TO DATEA  DATEAA.
+	MOVE DAT-M TO DATEM  DATEMM.
+	MOVE DAT-J TO DATEJ  DATEJJ.
+
+*>*
+*>***	Lecture et validation du fichier contenant le trimestre paramètre
+*>*
+	READ CRDFILE AT END
+		MOVE " ** PAS DE PARAMETRES D ENTREE" TO PRTLIGN
+		WRITE PRTREC AFTER ADVANCING PAGE
+	      	CLOSE CRDFILE  PRTFILE    GO TO 10_EXIT.
+	move spaces to f_nom_table_2.
+	move f_nom_table_1 to f_nom_table_2.
+	
+##	destroy fmsess_tab.
+
+##       create fmsess_tab (no_dept = c not null with default,
+##		no_emp = c6 not null with default,
+##		nom_emp = c25 not null with default,
+##		sta_emp = c3 not null with default,
+##		trim_cours = c8 not null with default,
+##		sigle_cours = c9 not null with default,
+##		grp_cours = c3 not null with default,
+##		etat_cours = c1 not null with default,
+##		desc_etat_cours = c19 not null with default,
+##		nb_heures = decimal(6,3) not null with default,
+##		comptabilise = c3 not null with default,
+##		pourc_tache = decimal(4,3) not null with default,
+##		transfert = c1 not null with default)
+##              with location = (ii_database).
+
+	
+	IF CRDDATE = SPACES
+		MOVE " ** PAS DE PARAMETRES D ENTREE" TO PRTLIGN
+		WRITE PRTREC AFTER ADVANCING PAGE
+		CLOSE CRDFILE  PRTFILE    GO TO 10_EXIT.
+
+	IF CRD-AN IS NUMERIC AND CRDDATE > "19831" AND
+             CRD-MS = 1 OR CRD-MS = 2 OR CRD-MS = 3
+             NEXT SENTENCE
+	ELSE
+		MOVE " ** PARAMETRES EN ERREUR"  TO PRTLIGN
+		WRITE PRTREC AFTER ADVANCING PAGE
+		CLOSE CRDFILE  PRTFILE    GO TO 10_EXIT.
+
+*>*
+*>***	On détermine la borne inférieure pour le trimestre auquel un chargé
+*>***	de cours peut avoir donné des cours pour pouvoir les conserver sur la 
+*>***	liste de pointage. Cette borne est trouvée en soustrayant du trimestre
+*>***	paramêtre 7 trimestres (excluant les trimestres d'été si le trimestre
+*>***	paramètre est >= 20051.
+*>***	W-CRDSES constitue la borne inférieure en comptant les trimestres d'été
+*>***	W-CRDSES-EXCLU-ETE constitue la borne inférieure en ne comptant pas 
+*>***	les trimestres d'été.
+*>*
+
+
+*>*** 	On définit la différence maximale pouvant exister entre 2 trimestres
+*>***	subséquents pour que le chargé de cours puisse conserver les cours du
+*>***	trimestre antérieur. Cette différence correspond à 7 trimestres. Si on 
+*>***	examine des trimestres ultérieurs ou égaux à 20051, on ne tiendra pas
+*>***	compte des trimestres d'été. W-CRDSES et W-CRDSES-EXCLU-ETE sont ces
+*>***	différences. La différence varie selon que l'on examine un trimestre
+*>***	d'hiver, d'automne ou d'été par rapport à un autre trimestre.
+*>*
+	IF CRD-MS = 1
+              COMPUTE W-CRDSES = CRDSES-R - 28
+              COMPUTE W-CRDSES-EXCLUS-ETE = CRDSES-R - 38
+	END-IF.
+	IF CRD-MS = 2
+	      COMPUTE W-CRDSES = CRDSES-R - 21
+              COMPUTE W-CRDSES-EXCLUS-ETE = CRDSES-R - 31
+	END-IF.
+	IF CRD-MS = 3
+	      COMPUTE W-CRDSES = CRDSES-R - 21
+              COMPUTE W-CRDSES-EXCLUS-ETE = CRDSES-R - 32
+	END-IF.
+
+*>*
+*>***	On initialise différentes variables
+*>*
+        MOVE CRD-AN TO WENT-S2  IMP-AN  IMP2-AN.
+        MOVE 01 TO IMP-JR  IMP2-JR.
+
+	IF CRD-MS = 2 MOVE "ETE " TO WENT-S1
+              MOVE 03 TO IMP-MS  IMP2-MS   GO TO OUVRIR-FICH.
+	IF CRD-MS = 3 MOVE "AUT." TO WENT-S1
+              MOVE 06 TO IMP-MS  IMP2-MS   GO TO OUVRIR-FICH.
+	MOVE "HIV." TO WENT-S1.
+	MOVE 10 TO IMP-MS  IMP2-MS.
+	MOVE DAT-A TO IMP-AN  IMP2-AN.
+*>*
+*>*********************** PARTIE 1 ************************************
+*>*
+OUVRIR-FICH.
+           CLOSE CRDFILE.
+           OPEN INPUT FMSES-FICH .
+           MOVE SPACES TO W-REC.
+           MOVE 0 TO DEB  C-PERS  T-PERS  IFIN.
+
+LIRE-FMSES.
+*>*
+*>***	Lecture du fichier contenant les cours donnés par les chargés de cours.
+*>***	À la fin I-FIN = 1
+*>*
+           READ FMSES-FICH AT END
+		MOVE 1 TO IFIN
+            	MOVE WSI TO FMSES-NO-DEPT
+            	MOVE WMA TO FMSES-MAT
+            	MOVE WSE TO FMSES-SESSION
+            	GO TO TRAITEMENT.
+	   IF FMSES-MAT = "      "
+                 GO TO LIRE-FMSES.
+*>*
+*>*** 	On traite quelques exceptions
+*>*
+*>* Pour ne pas inclure ceux qui avait été exclus de la liste de pointage avant 20092 
+*>*
+
+	   if fmses-session-r < 20091 then
+	   	move fmses-no-dept to fmses-no-dept-arch
+	   	move fmses-mat to fmses-mat-arch
+	   	move fmses-session-r to fmses-session-r-arch
+	   	move fmses-sigle to fmses-sigle-arch
+	   	move fmses-groupe to fmses-groupe-arch
+	   	
+	   	move SPACES to f_session_archive 
+
+	   	perform retrieve_session_archive thru retrieve_session_exit
+
+		if f_session_archive = SPACES 
+*>*2011-03-24 (ST) Début modif
+*>*on ne saute pas les transfert s'il ne sont pas dans les archives
+		and FMSES-TRANSFERT not = "O"
+*>*2011-03-24 (ST) Fin modif
+		then
+			GO TO LIRE-FMSES
+		end-if.
+	
+			
+
+	   IF FMSES-MAT = "760003" OR = "830061"
+               IF FMSES-SESSION-R < 19871 AND NOT = 19871
+                 GO TO LIRE-FMSES.
+
+	   IF FMSES-MAT = "A10183"
+               IF FMSES-SESSION-R < 20041
+                 GO TO LIRE-FMSES.
+
+	   IF FMSES-MAT = "900187"
+               IF FMSES-SESSION-R < 20071
+                 GO TO LIRE-FMSES.
+
+	   IF FMSES-MAT = "A10064"
+               IF FMSES-SESSION-R < 20041
+                 GO TO LIRE-FMSES.
+
+
+
+*>*!!!! ce traitement sert à la mécanique "interliste CC/SS"
+
+	move "N" to sauve_cc_ss.
+	move 0 to precedent_no_session.
+
+##	retrieve (no_emp_sauve_cc_ss=tt_t_tache_cc_ss.no_emp,
+##	courant_no_session = tt_t_tache_cc_ss.no_session)
+##	where
+##	(tt_t_tache_cc_ss.no_emp = FMSES-MAT and
+##	tt_t_tache_cc_ss.no_session >= FMSES-SESSION-R)
+##	sort by tt_t_tache_cc_ss.no_session
+##	{
+*>*		Si on est pas à la première occurence de la boucle
+		if precedent_no_session NOT = 0
+		then
+*>*			calcul le trimestre après quoi le cc doit avoir donnée un cours pour que le cours actuel soit conservé
+*>*			Si c'est un trimestre d'été - 39 sinon - 40
+			if FUNCTION MOD(courant_no_session 2) NOT = 0 
+			then
+				compute limite_max_cc_ss = courant_no_session - 39
+			else
+				compute limite_max_cc_ss = courant_no_session - 40
+			end-if
+
+			if precedent_no_session > limite_max_cc_ss
+			then
+				move "O" to sauve_cc_ss
+
+				if courant_no_session >= W-CRDSES-EXCLUS-ETE
+				then
+##					endloop
+				end-if
+			else
+				move "N" to sauve_cc_ss
+##				endloop
+			end-if
+
+			if precedent_no_session >= W-CRDSES-EXCLUS-ETE
+			then
+				move "O" to sauve_cc_ss
+##				endloop
+			end-if
+
+		end-if.
+		move courant_no_session to precedent_no_session.
+##	}
+
+	if courant_no_session < W-CRDSES-EXCLUS-ETE
+	then
+		move "N" to sauve_cc_ss
+	end-if.
+	
+*>*!!!! Fin Modif
+
+
+*>*
+*>***	Si DEB = 0 => c'est le début du rapport
+*>*
+           IF DEB = 0
+              MOVE SPACES TO W-REC
+*>*
+*>***		W-REC contient le record antérieur
+*>***		Le record courant devient le record antérieur
+*>*
+              MOVE REC-FMSES TO W-REC
+                move w-pourc to ff_pourc
+*>*	      add .005 to w-red-pourc
+*>***
+              MOVE 0 TO FLAG-SES
+*>***
+*>***		On va chercher le nom du département, on imprime l'entête
+*>***		on réinitialise certains compteurs
+*>***		DEB = 1
+*>***		ANNUL-MATR = 0
+*>*
+	     PERFORM 20_CHERCHE_DESC_DEPT THRU 20_EXIT
+              MOVE 1 TO W-PG
+*>********              PERFORM IMPRIM-ENTETE THRU TRAIT-NOM-EXIT
+*>********              MOVE SPACES TO PRTREC WRITE PRTREC
+*>********              ADD 1 TO C-LIGN
+              MOVE 0 TO C-TACH C-TOT IDEPT
+              MOVE 1 TO ICOM ILIGN C-SES-TOT DEB C-TOT C-SES
+              MOVE 0 TO ANNUL-MATR
+*>*
+*>***		On vérifie si le chargé de cours est dans 2 départements,
+*>***		si oui W-DEPT = '*'
+*>*
+              PERFORM LIRE-SEL-FICH
+
+*>***2004-09-16(ft)********
+*>*              IF W-RED-SESSION < W-CRDSES
+*>*************************
+*>***		On va vérifier s'il faut exclure le chargé de cours parce qu'absent 
+*>***		depuis trop longtemps
+*>*
+*>***		Si le trimestre lu < borne inférieure avec trim. été inclus ET 
+*>***		trim. paramètre < 20051
+
+              IF (W-RED-SESSION < W-CRDSES  and CRDSES-R < "20051")
+                 OR
+
+*>***		Si le trim. lu < 20022 et trim paramètre ENTRE 20051 et 20053
+
+                 (W-RED-SESSION < "20022"
+                  and (CRDSES-R >= "20051" and CRDSES-R <= "20053"))
+                 OR
+
+*>***		Si le trim. lu < borne inférieure excluant l'été ET 
+*>***		trim. paramêtre > 20051
+*>*
+                 (W-RED-SESSION < W-CRDSES-EXCLUS-ETE
+                  and CRDSES-R > "20053" 
+*>*!!!! debut modif                  
+                  and W-RED-SESSION < "20081" )
+                  
+                  or
+                  
+				 (W-RED-SESSION < W-CRDSES-EXCLUS-ETE and
+                 W-RED-SESSION >= "20081" and 
+                 sauve_cc_ss = "N" and 
+                 CRDSES-R >= "20121")
+
+*>*!!!! fin modif
+              then
+*>*
+*>***		On EXCLUT le chargé de cours parce qu'il a dépassé la borne inférieure
+*>***		d'absence.
+*>*
+
+                         MOVE 1 TO ANNUL-MATR GO TO LIRE-FMSES
+	      else
+*>*
+*>******	verifier le sigle dans la table activites autres que charges de cours
+*>******						(ACTIVITES_CC)
+*>*
+		  move w-sigle to f_sigle_act_cc
+		  perform 65_verif_activites_cc thru 65_exit
+		  if (f_sta_act_cc = "O" or "C") and  f_point_ses = "N"   then
+*>*
+*>***	On ne traite pas les observations syndicales et les clauses dont les
+*>***	points sessions ne comptent pas
+*>*
+                     	MOVE 0 TO C-SES-TOT C-TOT C-SES
+                     	ADD W-RED-POURC TO C-TACH C-TOT
+                     	GO TO LIRE-FMSES
+                   ELSE 
+*>*
+*>***	On additionne le pourcentage de tâche et on va lire le suivant.
+*>*
+                   	ADD W-RED-POURC TO C-TACH C-TOT
+                     	GO TO LIRE-FMSES.
+*>*************  FIN IF DEB = 0 ********************************
+
+
+TRAITEMENT.
+*>********           IF FMSES-NO-DEPT NOT = W-NO-DEPT
+*>***	On change de département
+*>********	     MOVE 0 TO ICOM  FLAG-SES
+*>********              MOVE 1 TO IDEPT
+*>********              GO TO TRAIT-POURC.
+
+           IF FMSES-MAT  NOT = W-MATR
+*>*** 	On change de matricule
+                MOVE 0 TO ICOM  FLAG-SES
+                GO TO TRAIT-POURC.
+
+*>***	Si IFIN = 1 => fin de lecture du fichier des cours donnés
+           IF IFIN = 1 GO TO TRAIT-POURC.
+
+*>*	Traitement d'exception
+	   IF (fmses-mat = "830560"  and  fmses-no-dept = "1"  and
+	       FMSES-SESSION-R < 19953 )
+	   then
+		move 0 to ANNUL-MATR
+		GO TO TRAITEMENT-1
+	   end-if.
+
+           IF ANNUL-MATR = 1  
+*>***	ANNUL-MATR = 1 => le chargé de cours est exclus on ne va pas plus loin
+           	GO TO LIRE-FMSES.
+*>*
+           IF FLAG-SES = 2   
+*>* 	Le chargé de cours a été exclus à cause d'un bris de séquence           
+           	GO TO LIRE-FMSES.
+
+           IF FLAG-SES = 1   GO TO TRAITEMENT-1.
+
+*>*
+*>*** 	WC-SES = la différence entre le trimestre lu avant et le trim lu.
+*>***	Il servira pour vérifier les bris de séquence trop long. (absence
+*>***	de la liste de pointage trop longue entre 2 cours donnés)
+*>*
+           COMPUTE WC-SES = W-RED-SESSION - FMSES-SESSION-R .
+*>*
+*>**** Calcul des charges de cours qui donnent des cours a un ou plusieurs ****
+*>**** departement(s)
+*>*
+*>*
+*>*
+
+*>*!!!! ce traitement sert à la mécanique "interliste CC/SS"
+	move "N" to sauve_cc_ss.
+	move 0 to precedent_no_session.
+
+##	retrieve (no_emp_sauve_cc_ss=tt_t_tache_cc_ss.no_emp,
+##	courant_no_session = tt_t_tache_cc_ss.no_session)
+##	where
+##	(tt_t_tache_cc_ss.no_emp = FMSES-MAT and
+##	tt_t_tache_cc_ss.no_session >= FMSES-SESSION-R)
+##	sort by tt_t_tache_cc_ss.no_session
+##	{
+
+
+*>*		Si on est pas à la première occurence de la boucle
+		if precedent_no_session NOT = 0
+		then
+*>*			calcul le trimestre après quoi le cc doit avoir donnée un cours pour que le cours actuel soit conservé
+*>*			Si c'est un trimestre d'été - 39 sinon - 40
+			if FUNCTION MOD(courant_no_session 2) NOT = 0 
+			then
+				compute limite_max_cc_ss = courant_no_session - 39
+			else
+				compute limite_max_cc_ss = courant_no_session - 40
+			end-if
+
+			if precedent_no_session > limite_max_cc_ss
+			then
+				move "O" to sauve_cc_ss
+
+				if courant_no_session >= W-CRDSES-EXCLUS-ETE
+				then
+##					endloop
+				end-if
+			else
+				move "N" to sauve_cc_ss
+##				endloop
+			end-if
+
+			if precedent_no_session >= W-CRDSES-EXCLUS-ETE
+			then
+				move "O" to sauve_cc_ss
+##				endloop
+			end-if
+
+		end-if.
+		move courant_no_session to precedent_no_session.
+##	}
+
+	if courant_no_session < W-CRDSES-EXCLUS-ETE
+	then
+		move "N" to sauve_cc_ss
+	end-if.
+*>*!!!! Fin Modif
+
+	IF W-RED-SESSION <= "20022" OR FMSES-SESSION-R < "20022"
+*>*
+*>****	Aussitôt qu'un des 2 trimestres examinés (trim avant et trim lu) 
+*>****	est antérieur à 20022, on utilise la règle de bris de séquence
+*>****	des liste de pointage inférieures à 20051
+*>*
+	         	IF W-DEPT = "*"
+*>*
+*>****	   Si le chargé de cours est dans 2 départements
+*>*
+	             		IF WC-SES = 29    
+*>*
+*>****	WC-SES = 29 (différence maximale entre 2 trimestres pour ne pas dépasser
+*>****	la limite de 8 trimestres d'absence) donc on continue le traitement
+*>*
+ 	            			GO TO TRAITEMENT-1
+ 	            		ELSE 
+*>*
+*>****	WC-SES != 29 et doit être < 23 pour éviter un bris de séquence
+*>*
+	        			if wc-ses >= 23 
+		    				
+						IF W-RED-SESSION < 19873
+*>****	Si trim. avant < 19873 le bris de séquence ne compte pas
+		                       			MOVE 1 TO FLAG-SES  
+		                       			GO TO TRAITEMENT-1
+	                 			ELSE  
+*>****	sinon bris de séquence => FLAG-SES = 2 et on retourne lire
+		                    			MOVE 2 TO FLAG-SES   
+		                    			GO TO LIRE-FMSES
+		                    		END-IF
+					else
+						GO TO TRAITEMENT-1
+					END-IF
+		             	END-IF
+			ELSE  
+*>*
+*>***	Le chargé de cours n'est pas dans 2 départements
+*>*
+				IF WC-SES = 28
+*>*
+*>****	WC-SES = 28 (différence maximale entre 2 trimestres pour ne pas dépasser
+*>****	la limite de 7 trimestres d'absence) donc on continue le traitement
+*>*
+	           			GO TO TRAITEMENT-1
+	                  	ELSE  
+*>****	WC-SES != 28 et doit être < 22 pour éviter un bris de séquence
+					if wc-ses >= 22
+
+						IF W-RED-SESSION < 19873 AND NOT = 19873
+*>****	Si trim. avant < 19873 le bris de séquence ne compte pas. On continue
+*>****	le traitement.
+		                             		MOVE 1 TO FLAG-SES	
+	                        		ELSE 
+*>****	sinon bris de séquence => FLAG-SES = 2 et on retourne lire
+	        	               			MOVE 2 TO FLAG-SES  
+	                          			GO TO LIRE-FMSES
+	                        		END-IF
+	                 		END-IF
+				END-IF
+	   		end-if
+		ELSE
+*>*
+*>****	Les deux trimestres examinés ne sont pas < 20022  => on va utiliser
+*>****	les règles des liste de pointage >= 20051 i.e. on exclut les trimestres
+*>****	d'été dans le calcul des bris de séquence
+*>*
+		  	IF W-DEPT = "*"
+*>*
+*>****	Le chargé de cours est dans 2 départements
+*>*
+				IF WC-SES = 39 or wc-ses = 40
+*>*
+*>****	WC-SES = 39 ou 40 (différence maximale entre 2 trimestres pour ne pas dépasser
+*>****	la limite de 8 trimestres d'absence excluant les trim d'été) donc on 
+*>****	continue le traitement
+*>*
+					GO TO TRAITEMENT-1
+				ELSE 
+*>*
+*>****	WC-SES != 39 ET 40 et doit être < 33 pour éviter un bris de séquence
+*>*
+					if wc-ses >= 33 
+
+						IF W-RED-SESSION < 19873
+*>*
+*>****	Si trim avant < 19873 on ne tient pas compte du bris de séquence et on traite
+*>*
+						        MOVE 1 TO FLAG-SES
+							GO TO TRAITEMENT-1
+						ELSE
+*>*
+*>****	Sinon bris de séquence FLAG-SES = 2 et on retourne lire
+*>*
+*>*!!!! debut modif
+							if FMSES-SESSION-R >= "20081" and CRDSES-R >= "20121"
+							and sauve_cc_ss = "O" then 
+								GO TO TRAITEMENT-1
+							else
+*>*!!!! fin modif
+
+								MOVE 2 TO FLAG-SES
+								GO TO LIRE-FMSES
+*>*!!!! debut modif
+							end-if
+*>*!!!! fin modif
+						end-if
+					else
+						GO TO TRAITEMENT-1
+					END-IF
+				end-if
+			ELSE
+*>*
+*>****	Le chargé de cours n'est que dans un département
+*>*
+				IF WC-SES = 38 or WC-SES = 39
+*>*
+*>****	WC-SES = 38 OU 39 (différence maximale entre 2 trimestres pour ne pas dépasser
+*>****	la limite de 7 trimestres d'absence excluant les trim d'été) donc on 
+*>****	continue le traitement
+*>*
+					GO TO TRAITEMENT-1
+				ELSE  
+*>*
+*>****	WC-SES != 38 ET 39 et doit être <= 32 pour éviter un bris de séquence
+*>*
+					IF WC-SES > 32
+		
+						IF W-RED-SESSION < 19873 AND NOT = 19873
+*>*
+*>****	Si trim avant < 19873 on ne tient pas compte du bris de séquence et on traite
+*>*
+				        		MOVE 1 TO FLAG-SES
+				        	ELSE
+*>*
+*>****	Sinon bris de séquence FLAG-SES = 2 et on retourne lire
+*>*
+*>*!!!! debut modif
+							if FMSES-SESSION-R >= "20081" and CRDSES-R >= "20121"
+							and sauve_cc_ss = "O" then 
+								GO TO TRAITEMENT-1
+							else
+*>*!!!! fin modif
+
+								MOVE 2 TO FLAG-SES
+								GO TO LIRE-FMSES
+*>*!!!! debut modif
+							end-if
+*>*!!!! fin modif
+						END-IF
+			   		end-if
+				END-IF
+			end-if
+	end-if.
+
+TRAITEMENT-1.
+*>*
+*>****	Ce paragraphe permet de:
+*>****	verifier le sigle dans la table activites autres que charges de cours
+*>****	et traitement des points sesssion en tenant compte des exceptions 
+*>****	(ACTIVITES_CC)
+*>*
+	move fmses-sigle to f_sigle_act_cc.
+	perform 65_verif_activites_cc thru 65_exit.
+	IF FMSES-SESSION = W-SESSION
+	  	if f_sta_act_cc not = "O"  and c-ses = 0  
+	      	then
+                 		ADD 1 TO C-SES-TOT  C-TOT
+                 		MOVE 1 TO C-SES
+              	ELSE 
+              		IF f_sta_act_cc = "C"   then
+				MOVE 1 TO C-SES
+		   	END-IF
+		END-IF
+	ELSE 
+           	MOVE 0 TO C-SES
+		if f_sta_act_cc = "O"  or  "C"   
+		then
+                  	NEXT SENTENCE
+		ELSE
+			ADD 1 TO C-SES-TOT C-TOT
+                    	MOVE 1 TO C-SES.
+
+	if f_sigle_act_cc(2:6) = "L.ENP5"  then
+		ADD 4 TO C-SES-TOT C-TOT
+	else if f_sigle_act_cc(2:6) = "L.ENP3"  then
+		ADD 2 TO C-SES-TOT C-TOT
+	end-if.
+*>*
+*>*
+*>***** CALCUL DES POURCENTAGES DE TACHES *****
+*>*
+*>*
+TRAIT-POURC.
+           IF ANNUL-MATR = 1
+*>*
+*>****	Si le chargé de cours est exclu, s'il répond à certaines conditions
+*>****	on le dé-exclus. 
+*>*
+		IF (fmses-mat = "830560"  and  fmses-no-dept = "1"  and
+		    FMSES-SESSION-R < 19953 )
+		   or
+		   (w-matr = "830560"  and  w-no-dept = "1"  and
+		    w-red-SESSION < 19953 )
+		then
+			move 0 to ANNUL-MATR
+		else
+*>*
+*>****S'il ne répond pas aux conditions on va au paragraphe
+*>****	traitant les changements de département
+*>*			
+			GO TO TRAIT-DEPT-MATR
+		end-if.
+*>*
+*>****	Le chargé de cours n'est pas exclus donc on convertit le pourcentage
+*>****	de charge en pourcentage et en nombre d'heures et on continue le 
+*>****	traitement
+*>*
+	   move 0 to imp-heur.
+            compute f_pourc = ff_pourc * 0.001.
+*>*            compute f_pourc = ff_pourc.
+           perform 60_retrieve_nbhres thru 60_exit.
+TRAIT-POURC-3.
+*>*
+*>****	Préparation de données pour l'impression
+*>*
+           MOVE W-RED-POURC TO IMP-POURC f_pourc.
+           MOVE W-RED-SI TO IMP-RED-SI.
+           MOVE W-GROUPE TO IMP-GR.
+           IF W-ETAT < 0  OR W-ETAT > 5  MOVE 1 TO W-ETAT-COURS.
+	   PERFORM 30_CHERCHE_DESC_ETAT THRU 30_EXIT.
+           MOVE W-SES1 TO WSESSIO.
+           IF W-SES2 = 1
+              MOVE "HIV." TO WSESSI  GO TO TRAIT-LIGN.
+           IF W-SES2 = 2
+              MOVE "ETE " TO WSESSI  GO TO TRAIT-LIGN.
+           MOVE "AUT." TO WSESSI.
+TRAIT-LIGN.
+           MOVE WSESS TO IMP-WSESS.
+	  move w-no-dept to f_no_dept_2.
+*>*
+*>*
+*>***** 1ERE LIGNE D IMPRESSION D'UN MATRICULE *****
+*>***** AVEC PLUS D UNE SESSION                *****
+*>*
+*>*
+           IF ILIGN = 1 AND ICOM = 1
+               PERFORM TRAIT-NOM THRU TRAIT-EMP-EXIT
+              MOVE SPACES TO LIGN-TOT
+              IF C-LIGN > 54  ADD 1 TO W-PG
+*>*                 PERFORM IMPRIM-ENTETE
+*>*                 MOVE LIGN-D1 TO PRTREC
+*>*                 WRITE PRTREC AFTER ADVANCING 2 LINES
+
+##       append to fmsess_tab (no_dept = f_no_dept_2,
+##		no_emp = imp-matr,
+##		nom_emp = imp-nom,
+##		sta_emp = imp-st-emp,
+##		trim_cours = imp-wsess,
+##		sigle_cours = imp-red-si,
+##		grp_cours =imp-gr,
+##		etat_cours = w-etat-cours,
+##		desc_etat_cours = imp-desc-etat,
+##		nb_heures = f_nbhres2,
+##		comptabilise = imp-comp,
+##		pourc_tache = f_pourc,
+##		transfert = w-transfert)
+
+
+                 ADD 1 TO ILIGN
+                 ADD 2 TO C-LIGN
+                 GO TO TRAIT-RECORD
+              ELSE MOVE LIGN-D1 TO PRTREC
+                   WRITE PRTREC AFTER ADVANCING 1 LINE
+
+##       append to fmsess_tab (no_dept = f_no_dept_2,
+##		no_emp = imp-matr,
+##		nom_emp = imp-nom,
+##		sta_emp = imp-st-emp,
+##		trim_cours = imp-wsess,
+##		sigle_cours = imp-red-si,
+##		grp_cours =imp-gr,
+##		etat_cours = w-etat-cours,
+##		desc_etat_cours = imp-desc-etat,
+##		nb_heures = f_nbhres2,
+##		comptabilise = imp-comp,
+##		pourc_tache = f_pourc,
+##		transfert = w-transfert)
+
+
+                   ADD 1 TO ILIGN
+                   ADD 1 TO C-LIGN
+                   GO TO TRAIT-RECORD.
+
+*>*
+*>*
+*>***** IMPRESSION D UN MATRICULE AVEC SEULEMENT 1 SESSION *****
+*>*
+*>*
+           IF ILIGN = 1 AND ICOM = 0
+              PERFORM TRAIT-NOM THRU TRAIT-EMP-EXIT
+              MOVE C-TOT TO IMP-TOT
+              MOVE C-SES-TOT TO IMP-SES
+              MOVE C-TACH TO IMP-TACH
+              ADD 1 TO C-PERS T-PERS
+              PERFORM 40_AJOUTER_A_UN_PNT THRU 40_EXIT
+              IF C-LIGN > 54
+                 ADD 1 TO W-PG
+*>*                 PERFORM IMPRIM-ENTETE
+                 MOVE LIGN-D1 TO PRTREC
+*>*                 WRITE PRTREC AFTER ADVANCING 2 LINES
+
+##       append to fmsess_tab (no_dept = f_no_dept_2,
+##		no_emp = imp-matr,
+##		nom_emp = imp-nom,
+##		sta_emp = imp-st-emp,
+##		trim_cours = imp-wsess,
+##		sigle_cours = imp-red-si,
+##		grp_cours =imp-gr,
+##		etat_cours = w-etat-cours,
+##		desc_etat_cours = imp-desc-etat,
+##		nb_heures = f_nbhres2,
+##		comptabilise = imp-comp,
+##		pourc_tache = f_pourc,
+##		transfert = w-transfert)
+
+
+                 ADD 2 TO C-LIGN
+                 GO TO TRAIT-DEPT-MATR
+              ELSE MOVE LIGN-D1 TO PRTREC
+*>*                   WRITE PRTREC AFTER ADVANCING 1 LINE
+
+##       append to fmsess_tab (no_dept = f_no_dept_2,
+##		no_emp = imp-matr,
+##		nom_emp = imp-nom,
+##		sta_emp = imp-st-emp,
+##		trim_cours = imp-wsess,
+##		sigle_cours = imp-red-si,
+##		grp_cours =imp-gr,
+##		etat_cours = w-etat-cours,
+##		desc_etat_cours = imp-desc-etat,
+##		nb_heures = f_nbhres2,
+##		comptabilise = imp-comp,
+##		pourc_tache = f_pourc,
+##		transfert = w-transfert)
+
+
+                   ADD 1 TO C-LIGN
+                   GO TO TRAIT-DEPT-MATR.
+*>*
+*>*
+*>***** IMPRESSION DE LA DERNIERE SESSION DU DERNIER MATRICULE *****
+*>*
+*>*
+           IF ILIGN = 2 AND ICOM = 1 AND IFIN = 1
+*>*              MOVE SPACES TO IMP-MATR IMP-NOM  IMP-ST-EMP
+              MOVE C-TOT TO IMP-TOT
+              MOVE C-SES-TOT TO IMP-SES
+              MOVE C-TACH TO IMP-TACH
+              ADD 1 TO C-PERS T-PERS
+              PERFORM 40_AJOUTER_A_UN_PNT THRU 40_EXIT
+              IF C-LIGN > 54  ADD 1 TO W-PG
+*>*                 PERFORM IMPRIM-ENTETE
+                 MOVE TAB-NOM TO IMP-NOM
+                 PERFORM TRAIT-EMP THRU TRAIT-EMP-EXIT
+                 MOVE LIGN-D1 TO PRTREC
+*>*                 WRITE PRTREC AFTER ADVANCING 2 LINES
+
+
+##       append to fmsess_tab (no_dept = f_no_dept_2,
+##		no_emp = imp-matr,
+##		nom_emp = imp-nom,
+##		sta_emp = imp-st-emp,
+##		trim_cours = imp-wsess,
+##		sigle_cours = imp-red-si,
+##		grp_cours =imp-gr,
+##		etat_cours = w-etat-cours,
+##		desc_etat_cours = imp-desc-etat,
+##		nb_heures = f_nbhres2,
+##		comptabilise = imp-comp,
+##		pourc_tache = f_pourc,
+##		transfert = w-transfert)
+
+
+                 GO TO FINAL1
+              ELSE MOVE LIGN-D1 TO PRTREC
+*>*                   WRITE PRTREC AFTER ADVANCING 1 LINE
+
+##       append to fmsess_tab (no_dept = f_no_dept_2,
+##		no_emp = imp-matr,
+##		nom_emp = imp-nom,
+##		sta_emp = imp-st-emp,
+##		trim_cours = imp-wsess,
+##		sigle_cours = imp-red-si,
+##		grp_cours =imp-gr,
+##		etat_cours = w-etat-cours,
+##		desc_etat_cours = imp-desc-etat,
+##		nb_heures = f_nbhres2,
+##		comptabilise = imp-comp,
+##		pourc_tache = f_pourc,
+##		transfert = w-transfert)
+
+
+                   GO TO FINAL1.
+*>*
+*>*
+*>***** IMPRESSION DES SESSIONS POUR UN MATRICULE ****
+*>*
+*>*
+           IF ILIGN = 2 AND ICOM = 1
+*>*              MOVE SPACES TO IMP-MATR IMP-NOM  IMP-ST-EMP
+              MOVE SPACES TO LIGN-TOT
+              IF C-LIGN > 54  ADD 1 TO W-PG
+*>*                 PERFORM IMPRIM-ENTETE
+                 MOVE TAB-NOM TO IMP-NOM
+                 PERFORM TRAIT-EMP THRU TRAIT-EMP-EXIT
+                 MOVE LIGN-D1 TO PRTREC
+*>*                 WRITE PRTREC AFTER ADVANCING 2 LINES
+
+
+##       append to fmsess_tab (no_dept = f_no_dept_2,
+##		no_emp = imp-matr,
+##		nom_emp = imp-nom,
+##		sta_emp = imp-st-emp,
+##		trim_cours = imp-wsess,
+##		sigle_cours = imp-red-si,
+##		grp_cours =imp-gr,
+##		etat_cours = w-etat-cours,
+##		desc_etat_cours = imp-desc-etat,
+##		nb_heures = f_nbhres2,
+##		comptabilise = imp-comp,
+##		pourc_tache = f_pourc,
+##		transfert = w-transfert)
+
+
+                 ADD 2 TO C-LIGN
+                 GO TO TRAIT-RECORD
+              ELSE MOVE LIGN-D1 TO PRTREC
+*>*                   WRITE PRTREC AFTER ADVANCING 1 LINE
+
+
+##       append to fmsess_tab (no_dept = f_no_dept_2,
+##		no_emp = imp-matr,
+##		nom_emp = imp-nom,
+##		sta_emp = imp-st-emp,
+##		trim_cours = imp-wsess,
+##		sigle_cours = imp-red-si,
+##		grp_cours =imp-gr,
+##		etat_cours = w-etat-cours,
+##		desc_etat_cours = imp-desc-etat,
+##		nb_heures = f_nbhres2,
+##		comptabilise = imp-comp,
+##		pourc_tache = f_pourc,
+##		transfert = w-transfert)
+
+
+                   ADD 1 TO C-LIGN
+                   GO TO TRAIT-RECORD.
+*>*
+*>*
+*>***** IMPRESSION DES TOTAUX POUR UN MATRICULE *****
+*>*
+*>*
+           IF ILIGN = 2 AND ICOM = 0
+           
+              MOVE C-TOT TO IMP-TOT
+              MOVE C-SES-TOT TO IMP-SES
+              MOVE C-TACH TO IMP-TACH
+              ADD 1 TO C-PERS T-PERS
+              PERFORM 40_AJOUTER_A_UN_PNT THRU 40_EXIT
+*>*              MOVE SPACES TO IMP-MATR IMP-NOM  IMP-ST-EMP
+              IF C-LIGN > 54  ADD 1 TO W-PG
+*>*                 PERFORM IMPRIM-ENTETE
+                 MOVE TAB-NOM TO IMP-NOM
+                 PERFORM TRAIT-EMP THRU TRAIT-EMP-EXIT
+                 MOVE LIGN-D1 TO PRTREC
+*>*                 WRITE PRTREC AFTER ADVANCING 2 LINES
+
+
+##       append to fmsess_tab (no_dept = f_no_dept_2,
+##		no_emp = imp-matr,
+##		nom_emp = imp-nom,
+##		sta_emp = imp-st-emp,
+##		trim_cours = imp-wsess,
+##		sigle_cours = imp-red-si,
+##		grp_cours =imp-gr,
+##		etat_cours = w-etat-cours,
+##		desc_etat_cours = imp-desc-etat,
+##		nb_heures = f_nbhres2,
+##		comptabilise = imp-comp,
+##		pourc_tache = f_pourc,
+##		transfert = w-transfert)
+
+
+                 ADD 2 TO C-LIGN
+              ELSE MOVE LIGN-D1 TO PRTREC
+*>*                   WRITE PRTREC AFTER ADVANCING 1 LINE
+
+
+
+##       append to fmsess_tab (no_dept = f_no_dept_2,
+##		no_emp = imp-matr,
+##		nom_emp = imp-nom,
+##		sta_emp = imp-st-emp,
+##		trim_cours = imp-wsess,
+##		sigle_cours = imp-red-si,
+##		grp_cours =imp-gr,
+##		etat_cours = w-etat-cours,
+##		desc_etat_cours = imp-desc-etat,
+##		nb_heures = f_nbhres2,
+##		comptabilise = imp-comp,
+##		pourc_tache = f_pourc,
+##		transfert = w-transfert)
+
+
+                   ADD 1 TO C-LIGN.
+*>*
+*>*
+*>***** CHANGEMENT DE DEPARTEMENT *****
+*>*
+*>*
+TRAIT-DEPT-MATR.
+            IF IFIN = 1  GO TO FINAL1.
+
+            IF IDEPT = 1
+              	PERFORM IMPRIM-PERS THRU IMPRIM-P
+*>**            	IF ANNUL-MATR = 1  PERFORM IMPRIM-P
+*>**               ELSE PERFORM IMPRIM-PERS THRU IMPRIM-P
+            ELSE 
+            	IF ANNUL-MATR = 0
+                  	MOVE SPACES TO PRTREC 
+*>*                  	WRITE PRTREC
+                    	ADD 1 TO C-LIGN
+            	END-IF
+            END-IF.
+            MOVE 0 TO C-TACH C-TOT IDEPT C-SES-TOT ANNUL-MATR.
+            MOVE 0 TO C-SES.
+            
+            
+*>*!!!! ce traitement sert à la mécanique "interliste CC/SS"
+
+	move "N" to sauve_cc_ss.
+	move 0 to precedent_no_session.
+
+##	retrieve (no_emp_sauve_cc_ss=tt_t_tache_cc_ss.no_emp,
+##	courant_no_session = tt_t_tache_cc_ss.no_session)
+##	where
+##	(tt_t_tache_cc_ss.no_emp = FMSES-MAT and
+##	tt_t_tache_cc_ss.no_session >= FMSES-SESSION-R)
+##	sort by tt_t_tache_cc_ss.no_session
+##	{
+*>*		Si on est pas à la première occurence de la boucle
+		if precedent_no_session NOT = 0
+		then
+*>*			calcul le trimestre après quoi le cc doit avoir donnée un cours pour que le cours actuel soit conservé
+*>*			Si c'est un trimestre d'été - 39 sinon - 40
+			if FUNCTION MOD(courant_no_session 2) NOT = 0 
+			then
+				compute limite_max_cc_ss = courant_no_session - 39
+			else
+				compute limite_max_cc_ss = courant_no_session - 40
+			end-if
+
+			if precedent_no_session > limite_max_cc_ss
+			then
+				move "O" to sauve_cc_ss
+
+				if courant_no_session >= W-CRDSES-EXCLUS-ETE
+				then
+##					endloop
+				end-if
+			else
+				move "N" to sauve_cc_ss
+##				endloop
+			end-if
+
+			if precedent_no_session >= W-CRDSES-EXCLUS-ETE
+			then
+				move "O" to sauve_cc_ss
+##				endloop
+			end-if
+
+		end-if.
+		move courant_no_session to precedent_no_session.
+##	}
+
+	if courant_no_session < W-CRDSES-EXCLUS-ETE
+	then
+		move "N" to sauve_cc_ss
+	end-if.
+*>*!!!! Fin Modif
+
+*>***2004-09-16(ft)********
+*>***         IF FMSES-SESSION-R < W-CRDSES  MOVE 1 TO ANNUL-MATR.
+*>*************************
+
+              IF (FMSES-SESSION-R < W-CRDSES  and CRDSES-R < "20051")
+                 OR
+                 (FMSES-SESSION-R < "20022"
+                  and (CRDSES-R >= "20051" OR CRDSES-R <= "20053"))
+                 OR
+                 (FMSES-SESSION-R < W-CRDSES-EXCLUS-ETE
+                  and CRDSES-R > "20053"
+*>*!!!! debut modif                  
+                  and FMSES-SESSION-R < "20081" )
+                  
+                  or
+                  
+				 (FMSES-SESSION-R < W-CRDSES-EXCLUS-ETE and
+                 FMSES-SESSION-R >= "20081" and 
+                 sauve_cc_ss = "N" and 
+                 CRDSES-R >= "20121")
+*>*!!!! fin modif            
+              then
+
+                         MOVE 1 TO ANNUL-MATR.
+*>*
+*>******	verifier le sigle dans la table activites autres que charges de cours
+*>******						(ACTIVITES_CC)
+*>*
+	    move fmses-sigle to f_sigle_act_cc
+	    perform 65_verif_activites_cc thru 65_exit
+	    if f_sta_act_cc = "O" or "C"    then
+               	MOVE 1 TO ICOM ILIGN
+            ELSE
+		MOVE 1 TO ICOM ILIGN C-SES-TOT C-TOT C-SES
+	    end-if.
+
+	if f_sigle_act_cc(2:6) = "L.ENP5"  then
+		ADD 4 TO C-SES-TOT C-TOT
+	else if f_sigle_act_cc(2:6) = "L.ENP3"  then
+		ADD 2 TO C-SES-TOT C-TOT
+	end-if.
+
+
+TRAIT-RECORD.
+*>*
+*>****	Traitement final du record avant d'aller lire le suivant
+*>*
+            IF IFIN = 1    GO TO FINAL1.
+            MOVE W-MATR TO WMA.
+            MOVE W-NO-DEPT TO WSI.
+            MOVE W-SESSION TO WSE.
+
+	    PERFORM 50_AJOUTER_TT_T_EQE THRU 50_EXIT
+
+            MOVE SPACES TO W-REC
+            MOVE REC-FMSES TO W-REC
+                move w-pourc to ff_pourc
+*>*	    add .005 to w-red-pourc
+            MOVE 0 TO FLAG-SES
+            ADD W-RED-POURC TO C-TACH C-TOT
+            GO TO LIRE-FMSES.
+*>*
+*>*
+*>*********** FIN DU PROGRAMME **********
+*>*
+*>*
+FINAL1.
+            IF ANNUL-MATR = 0    PERFORM IMPRIM-PERS.
+	    PERFORM TRAIT-2 THRU TRAIT-2-EXIT.
+            MOVE SPACES TO PRTREC  WRITE PRTREC AFTER ADVANCING PAGE.
+	    MOVE T-PERS TO IMP-T-PERS.
+	    MOVE LIGN-F2 TO PRTREC   WRITE PRTREC.
+	    MOVE C-AUNPNT TO IMP-C-AUNPNT.
+            MOVE SPACES TO PRTREC   MOVE LIGN-F3 TO PRTREC.
+	    WRITE PRTREC AFTER ADVANCING 2 LINES.
+            CLOSE FMSES-FICH PRTFILE.
+10_EXIT.     EXIT.
+
+
+
+LIRE-SEL-FICH.
+           OPEN INPUT  SEL-FICH.
+           MOVE FMSES-MAT TO SEL-CLE.
+           READ SEL-FICH INVALID KEY   PERFORM SER-1.
+           IF ERR-SEL-FICH NOT = "00"   MOVE SPACES TO W-DEPT
+           ELSE
+		MOVE "*" TO W-DEPT.
+           CLOSE  SEL-FICH.
+
+
+SER-1.    EXIT.
+
+
+*>*
+*>***** IMPRIMER ENTETE *****
+*>*
+IMPRIM-ENTETE.
+            MOVE W-PG TO IMP-PG.
+            MOVE WENT-SES TO IMP-WENT-SES  IMP2-WENT-SES.
+            MOVE "" TO PRTSAUT
+	    MOVE SPACES TO PRTLIGN   WRITE PRTREC AFTER ADVANCING PAGE.
+            MOVE SPACES TO PRTSAUT
+	    MOVE ENTETE1 TO PRTREC  WRITE PRTREC AFTER ADVANCING 6 LINES.
+            MOVE SPACES TO PRTREC  MOVE ENTETE11 TO PRTREC  WRITE PRTREC.
+            IF IFLAG = 1
+               MOVE SPACES TO PRTREC  MOVE ENTETE21 TO PRTREC
+               WRITE PRTREC AFTER ADVANCING 1 LINE
+               ELSE MOVE SPACES TO PRTREC  MOVE ENTETE2 TO PRTREC
+                    WRITE PRTREC AFTER ADVANCING 1 LINE.
+            MOVE SPACES TO PRTREC   MOVE ENTETE3 TO PRTREC.
+            WRITE PRTREC AFTER ADVANCING 2 LINES.
+            IF IFLAG = 1
+               MOVE SPACES TO PRTREC  MOVE ENTETE41 TO PRTREC
+               ELSE MOVE SPACES TO PRTREC  MOVE ENTETE4 TO PRTREC.
+            WRITE PRTREC AFTER ADVANCING 2 LINES.
+            MOVE 14 TO C-LIGN.
+
+*>*
+*>***** TRAITEMENT DU NOM ET PRENOM EN 25 CARACTERES *****
+*>*
+TRAIT-NOM.
+            MOVE SPACES TO TAB-NOM TAB-PREN IMP-NOM.
+            MOVE W-NOM TO TAB-NOM.
+            MOVE W-PREN TO TAB-PREN.
+            MOVE 25 TO IND.
+TRAIT-NOM1.
+            IF T-NOM (IND) NOT = SPACES  MOVE 1 TO INDP
+               ADD 1 TO IND
+               GO TO TRAIT-PRENOM.
+            COMPUTE IND = IND - 1.
+            GO TO TRAIT-NOM1.
+TRAIT-PRENOM.
+            ADD 1 TO IND.
+            IF IND > 25
+               MOVE TAB-NOM TO IMP-NOM
+               GO TO TRAIT-NOM-EXIT.
+            IF INDP > 15 MOVE SPACES TO T-NOM (IND)
+            ELSE
+		MOVE T-PREN (INDP) TO T-NOM (IND).
+            ADD 1 TO INDP.
+            GO TO TRAIT-PRENOM.
+TRAIT-NOM-EXIT.  EXIT.
+*>*
+*>*
+TRAIT-EMP.
+            MOVE W-MATR TO IMP-MATR.
+            IF W-ST-EMP = "1"  MOVE "OUI" TO IMP-ST-EMP
+            ELSE IF W-ST-EMP = "2"  MOVE "NON" TO IMP-ST-EMP
+                  ELSE MOVE "INC" TO IMP-ST-EMP.
+TRAIT-EMP-EXIT.  EXIT.
+
+
+*>*
+*>***** TRAITEMENT APRES CHAQUE DEPARTEMENT *****
+*>*
+IMPRIM-PERS.
+            MOVE SPACES TO PRTREC.
+            ADD 3 TO C-LIGN.
+            IF C-LIGN > 54  WRITE PRTREC AFTER ADVANCING PAGE
+            ELSE
+		 WRITE PRTREC AFTER ADVANCING 3 LINES.
+	    MOVE C-PERS TO IMP-C-PERS.
+	    MOVE LIGN-F1 TO PRTREC   WRITE PRTREC.
+IMPRIM-P.
+	    PERFORM TRAIT-2 THRU TRAIT-2-EXIT.
+	    PERFORM 20_CHERCHE_DESC_DEPT THRU 20_EXIT.
+            MOVE 1 TO W-PG.
+            MOVE 0 TO C-PERS.
+            PERFORM IMPRIM-ENTETE.
+            MOVE SPACES TO PRTREC WRITE PRTREC.
+            ADD 1 TO C-LIGN.
+*>*
+*>***** IMPRESSION DU SOMMAIRE DES POINTS DE PRIORITE *****
+*>***** APRES CHAQUE DEPARTEMENT                      *****
+*>*
+TRAIT-2.
+ 	MOVE 1 TO C-LIGN  IFLAG.
+        ADD 1 TO W-PG.
+        PERFORM IMPRIM-ENTETE.
+        MOVE SPACES TO PRTREC  WRITE PRTREC.
+        ADD 1 TO C-LIGN.
+	move w-no-dept to f_no_dept.
+##	retrieve (f_pnt=A_UN_PNT.pnt,
+##		  f_no_emp=EMPLOYE.no_emp,
+##		  f_nom_emp=EMPLOYE.nom_emp,
+##		  f_prenom_emp=EMPLOYE.prenom_emp)
+##		where
+##			A_UN_PNT.no_dept = f_no_dept   and
+##			A_UN_PNT.no_emp = EMPLOYE.no_emp
+##		sort by #f_pnt:d, #f_nom_emp, #f_prenom_emp
+##	{
+            IF C-LIGN > 54  ADD 1 TO W-PG
+                PERFORM IMPRIM-ENTETE
+                MOVE SPACES TO PRTREC  WRITE PRTREC  ADD 1 TO C-LIGN.
+             MOVE SPACES TO PRTREC.
+	     move f_pnt to tri-point.
+	     move f_no_emp to tri-matr.
+	     move f_nom_emp to tri-nom.
+	     move f_prenom_emp to tri-prenom.
+             MOVE LIGN-D2 TO PRTREC.
+             WRITE PRTREC.
+             ADD 1 TO C-LIGN.
+##	}
+             MOVE 0 TO IFLAG.
+TRAIT-2-EXIT.     EXIT.
+
+
+
+20_CHERCHE_DESC_DEPT.
+	move spaces to f_desc_dept.
+	move fmses-no-dept to f_no_dept.
+##	retrieve (f_desc_dept=DEPARTEMENT.desc_dept)
+##		where
+##			DEPARTEMENT.no_dept = f_no_dept.
+	move f_desc_dept to IMP-DESC-DEPT.
+20_EXIT.     EXIT.
+
+
+30_CHERCHE_DESC_ETAT.
+	move spaces to f_desc_etat_cs.
+
+	move w-etat to f_etat_cours.
+
+ 	if w-etat = "G"   MOVE 1 TO f_etat_cours.
+
+##	retrieve (f_desc_etat_cs=ETAT_DU_CRS.desc_etat_cs)
+##		where
+##			ETAT_DU_CRS.etat_cours = f_etat_cours.
+	move w-etat to w-etat-cours.
+	move f_desc_etat_cs to IMP-DESC-ETAT.
+30_EXIT.     EXIT.
+
+
+*>*
+*>***** ECRIRE DANS LA TABLE A_UN_PNT
+*>*
+40_AJOUTER_A_UN_PNT.
+	move w-matr to f_no_emp.
+	move w-no-dept to f_no_dept.
+        move IMP-TOT to f_pnt.
+*>*
+*>*## 	append to A_UN_PNT(no_emp=f_no_emp,
+*>*##			   no_dept=f_no_dept,
+*>*##			   pnt=f_pnt)
+*>*
+        ADD 1 TO C-AUNPNT.
+40_EXIT.     EXIT.
+*>*
+*>*
+*>***** ECRIRE DANS LA TABLE TT_T_EQE
+*>*
+50_AJOUTER_TT_T_EQE.
+	move spaces to f_no_emp  f_no_dept  f_sigle_cours  f_no_session.
+	move w-matr to f_no_emp.
+	move w-no-dept to f_no_dept.
+	move w-sigle to f_sigle_cours.
+	move w-session to f_no_session.
+
+
+	IF w-session < "19812"    or
+	   (f_no_emp = "720007"  and
+	    (f_sigle_cours = "3DID221" OR f_sigle_cours = "3DID322"))
+	then
+		GO TO 50_exit
+	end-if.
+
+##	retrieve (f_sigle_cours=activites_cc.sigle_act_cc)
+##	  where
+##		activites_cc.sigle_act_cc = f_sigle_cours
+
+##	inquire_equel (rcount=rowcount)
+	if rcount > 0
+	then
+		GO TO 50_exit
+	end-if.
+
+##	RETRIEVE (f_no_emp=TT_T_EQE.NO_EMP)
+##	WHERE
+##		TT_T_EQE.no_emp = f_no_emp   AND
+##		TT_T_EQE.no_dept = f_no_dept   AND
+##		TT_T_EQE.sigle_cours = f_sigle_cours
+
+##	inquire_equel (rcount=rowcount)
+	if rcount > 0
+	then
+##		replace TT_T_EQE (no_session=f_no_session)
+##		  where TT_T_EQE.no_emp = f_no_emp   and
+##			TT_T_EQE.sigle_cours = f_sigle_cours  and
+##			TT_T_eqe.no_dept = f_no_dept
+	else
+##		append to TT_T_EQE
+##			(no_dept=f_no_dept,
+##			no_emp=f_no_emp,
+##			no_session=f_no_session,
+##			sigle_cours=f_sigle_cours)
+	end-if.
+50_EXIT.     EXIT.
+*>*
+*>*
+60_RETRIEVE_NBHRES.
+	move 0 to f_nbhres.
+##      retrieve (f_nbhres=equiv_pourc_hre.nbhres)
+##              where  equiv_pourc_hre.pourc = f_pourc .
+        move f_nbhres to imp-heur f_nbhres2.
+60_exit.     exit.
+
+*>*
+*>******	verifier le sigle dans la table activites autres que charges de cours
+*>******						(ACTIVITES_CC)
+*>*
+65_VERIF_ACTIVITES_CC.
+	move spaces to f_sta_act_cc  f_point_ses  f_point_tach.
+##	retrieve (f_sta_act_cc=activites_cc.sta_act_cc,
+##		f_point_ses=activites_cc.point_ses,
+##		f_point_tach=activites_cc.point_tach)
+##	  where
+##		activites_cc.sigle_act_cc = f_sigle_act_cc
+65_EXIT.     EXIT.
+
+*>** Vérification de l'occurence de la session dans "archive_a_un_pnt"
+retrieve_session_archive.
+
+##		retrieve (f_session_archive = archive_a_un_pnt.session_cours)
+##		where
+##			archive_a_un_pnt.no_dept = fmses-no-dept-arch   and
+##			archive_a_un_pnt.no_emp = fmses-mat-arch and
+##			archive_a_un_pnt.session_cours = fmses-session-r-arch
+##			and archive_a_un_pnt.no_session = '20091'.
+
+retrieve_session_exit.

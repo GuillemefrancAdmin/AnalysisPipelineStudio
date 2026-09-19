@@ -1,0 +1,154 @@
+<?
+/***********************************************************************************************************************
+	
+  Sigare
+ 
+  $RCSfile: comptes_search.html,v $
+  $Revision: 1.1 $
+  $Date: 2010/06/17 12:42:24 $
+ 
+  @author Nicolas Proulx
+  @copyright Service des technologie de l'information UQAC 2010
+                                                                                                                                
+  Description: vérifier le compte d'un étudiant
+  
+  Modifications:
+
+************************************************************************************************************************/
+
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//Sélection des bases de données
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Vérifier les comptes des étudiants";
+
+// Inclure le header
+$fic_css_section = $fic_css_new;
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//récupérer le post
+$cdperm = preg_replace("/[^0-9a-z]/i","",$_POST["cdperm"]);
+   
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+?>   
+
+<script type='text/javascript'>
+
+function voir_compte(cdperm)
+{
+	document.form1.cdperm.value = cdperm;
+	document.form1.submit();
+}
+	
+</script>
+
+<h1><?=$titrePage;?></h1>
+
+
+
+<?
+
+//rechercher le code permanent
+if($cdperm != "")
+{
+	$sql = "SELECT DISTINCT e.cdperm,e.nom_etud,e.prenom_etud,f.adresse_cour,f.samaccountname,f.active
+	        FROM etudiant e LEFT JOIN adresses_cour_etud f ON f.cdperm = e.cdperm
+	        WHERE e.cdperm like '".strtoupper($cdperm)."%'
+	        ORDER BY e.cdperm";
+	$sigare->executeSql($sql);
+	
+	while($sigare->recordSuivant())
+	{
+		$code = $sigare->Record["cdperm"];
+		$result[$code]["cdperm"] =  trim($sigare->Record["cdperm"]);
+		$result[$code]["nom_etud"] =  trim($sigare->Record["nom_etud"]);
+		$result[$code]["prenom_etud"] =  trim($sigare->Record["prenom_etud"]);
+		$result[$code]["adresse_cour"] =  trim($sigare->Record["adresse_cour"]);
+		$result[$code]["samaccountname"] =  trim($sigare->Record["samaccountname"]);
+		$result[$code]["active"] =  trim($sigare->Record["active"]);
+	}
+}
+
+$nb_etud = count($result);
+
+//afficher les cdperm
+?>
+
+<form name='form1' action='comptes_info.html' method='post'>
+<input type='hidden' name='cdperm' />
+
+<?
+//afficher résultats
+if($nb_etud > 0)
+{
+?>
+	<p>
+	Code permanent recherché : « <?=strtoupper($cdperm);?> » - <?=($nb_etud > 1 ? $nb_etud." occurences trouvées" : "1 occurence trouvée");?>	
+	</p>
+
+	<table border='1' cellpadding='0' cellspacing='0' width='100%'>
+	
+	<tr>
+		<th>Code permanent</th>
+		<th>Nom, Prénom</th>
+		<th>Adresse électronique</th>
+		<th>Identifiant</th>
+		<th>Actif</th>
+		<th>Action</th>
+	</tr>
+	
+	<?
+	$tab_session = array("","Hiver","Été","Automne");
+	foreach($result as $resultat)
+	{
+		echo "<tr>\n";
+		echo "<td>".$resultat["cdperm"]."</td>\n";
+		echo "<td class='gauche'>".$resultat["nom_etud"].", ".$resultat["prenom_etud"]."</td>\n";
+		echo "<td class='gauche'>".$resultat["adresse_cour"]."</td>\n";
+		echo "<td>".$resultat["samaccountname"]."</td>\n";
+		echo "<td>".($resultat["active"] == 2 ? "Oui" : "Non")."</td>\n";
+		echo "<td><a href=\"javascript:voir_compte('".$resultat["cdperm"]."');\">Voir le compte</a></td>\n";
+		echo "</tr>\n";
+	}
+	?>
+	
+	</table>
+<?
+}
+else
+	echo "<p class='erreur'>Aucun occurence trouvée</p>";
+?>
+
+</form>
+
+<?
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+ob_end_flush();
+
+?>

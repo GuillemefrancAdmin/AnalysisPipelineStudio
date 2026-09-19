@@ -1,0 +1,1725 @@
+<?
+/*********************************************************************************
+
+	Cette page permet d'afficher un tableau donnant la répartition des tâches des 
+	enseignants par trimestre, département, types de tâches et types d'enseignant. 
+	Un fichier excel  contenant le détail est créé . Si un numéro de département
+	est passé en paramètre, c'est la version départementale qui sera affichée.
+	 
+	L'année est déterminée à partir du trimestre d'été demandé en paramètre par la page
+	demande_trimestre .
+	
+	Auteur: S.L.	02-02-06
+	
+	modifié le:
+	
+	27-02-06	S.L. Ajout de la version départementale.
+	27-02-06	S.L. Ajout d'un popup overlib sur le lien du fichier excel.
+	21-04-06	S.L. Ajout des tâches et contrats non officialisés et les cours
+						sans assignation.
+	27-04-06 	S.L. Ajustement à la version départementale.
+					 S'assurer que le trimestre d'été est présent.
+					 Oubli des dégagements non officialisés.
+	05-05-06	S.L. Ajout des assignations en plus et de l'équivalent en activités,etc
+	12-05-06	S.L. Ajustement au fichier excel et enlever les cours non comptabilisés 
+						pour les tâches non assignées.
+	13-07-06 	S.L. Définir $sessionEte dans request.inc à partir de $_REQUEST["sessionEte"]
+	11-09-06	S.L. Problème de division par 0 lorsqu'aucune assignation faite pour un trimestre.
+	03-11-06	S.L. Ajout du département M
+	20-02-07	S.L. Ajustement sur la version départementale
+	21-02-07 	S.L. Problème avec la case à cocher pour les pourcentages
+	21-03-11	S.L. Ajout du centre NAD et du département des sciences de la santé.
+
+	
+*********************************************************************************/
+
+//$browser = get_browser(null, true);
+
+require_once "../php_writeexcel/class.writeexcel_workbook.inc.php";
+require_once "../php_writeexcel/class.writeexcel_worksheet.inc.php";
+
+
+/* Fonction pour imprimer la fin de la page	*/
+
+function imprimeFin(){
+
+	global $footer,$fin_page;
+	global $barre_fin;
+	$chaineParam = ob_get_contents() ;
+	$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+	$_SESSION["chaineParam"]=$chaineParam;
+
+	
+	// Pied de page
+	include ($footer);
+
+//inclure les fichiers importants apres le footer
+	include($fin_page);
+	exit;
+}
+// Header à ajouter en début de page
+ob_start();
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+$titrePage="Rapport sur les activités d'enseignement";
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16);
+/*	Le nom du fichier excel qui contiendra l'information */
+$nomFich_tableau1="../Fichiers/".$matricule."_".$maintenant."rap_taches.xls";
+
+$tableTrim=array("1"=>"Hiver","2"=>"Été","3"=>"Automne");
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//lien version imprimable
+$page = "analyses/rapport_taches_ens.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage du début de la page
+**********************************************************************/
+
+$avecP=(isset($_REQUEST['avecP']) and strlen(trim($_REQUEST['avecP']))!=0)?$_REQUEST['avecP']:false;
+if (preg_match('/[gG]031[uU].*/', $_SESSION["matricule"])) {
+	$sql5 = "select no_dept=uadm from tmvusager where code_usager = '" . strtolower($_SESSION["matricule"]) . "'";
+	$sigare->executeSql($sql5);
+	while ($sigare->recordSuivant()) {
+		$noDept = $sigare->Record["no_dept"];
+	};
+} else $noDept = "";	
+
+if (strlen(trim($sessionEte))==0){
+	echo "Trimestre d'été invallide";
+	exit;
+}
+$exercice=substr($sessionEte,0,4);
+
+/*	On crée une table qui va contenir les totaux	*/
+
+$sql="declare global temporary table session.t1 (
+	no_session char(5) not null with default,
+	no_dept char(1) not null with default,
+	tach_norm_donn decimal(6,2) not null with default,
+	pourc_norm_donn decimal(6,2) not null with default,
+	tach_norm_recup decimal(6,2) not null with default,
+	pourc_norm_recup decimal(6,2) not null with default,
+	tach_norm_encad decimal(6,2) not null with default,
+	pourc_norm_encad decimal(6,2) not null with default,
+	tot_norm decimal(6,2) not null with default,
+	pourc_tot_norm_donn decimal(6,2) not null with default,
+	tach_app_donn decimal(6,2) not null with default,
+	pourc_app_donn decimal(6,2) not null with default,
+	tach_app_recup decimal(6,2) not null with default,
+	pourc_app_recup decimal(6,2) not null with default,
+	tach_app_encad decimal(6,2) not null with default,
+	pourc_app_encad decimal(6,2) not null with default,
+	tot_app decimal(6,2) not null with default,
+	pourc_tot_app decimal(6,2) not null with default,
+	tach_ant decimal(6,2) not null with default,
+	pourc_tach_ant decimal(6,2) not null with default,
+	tach_recup decimal(6,2) not null with default,
+	pourc_tache_recup decimal(6,2) not null with default,
+	tot_degage decimal(6,2) not null with default,
+	pourc_degage decimal(6,2) not null with default,
+	tot_tach_prof decimal(6,2) not null with default,
+	pourc_tot_tach_prof decimal(6,2) not null with default,
+	cc_donn decimal(6,2) not null with default,
+	pourc_cc_don decimal(6,2) not null with default,
+	cc_autr decimal(6,2) not null with default,
+	pourc_cc_autr decimal(6,2) not null with default,
+	tot_cc decimal(6,2) not null with default,
+	pourc_tot_cc decimal(6,2) not null with default,
+	tot_dept decimal(6,2) not null with default,
+	tot_par_autre_dept decimal(6,2) not null with default,
+	tot_ds_autre_dept decimal(6,2) not null with default,
+	tot_non_assign decimal(6,2) not null with default,
+	tot_trop_assign decimal(6,2) not null with default)
+	on commit preserve rows
+	 with norecovery";
+$sigare->executeSql($sql);
+
+/*	On initialise la table	*/
+$sql="insert into session.t1 
+		select no_session,no_dept,
+	tach_norm_donn=0,
+	pourc_norm_donn=0,
+	tach_norm_recup=0,
+	pourc_norm_recup=0,
+	tach_norm_encad =0,
+	pourc_norm_encad =0,
+	tot_norm=0,
+	pourc_tot_norm_donn=0,
+	tach_app_donn=0,
+	pourc_app_donn=0,
+	tach_app_recup=0,
+	pourc_app_recup=0,
+	tach_app_encad =0,
+	pourc_app_encad =0,
+	tot_app=0,
+	pourc_tot_app=0,
+	tach_ant=0,
+	pourc_tach_ant=0,
+	tach_recup=0,
+	pourc_tache_recup=0,
+	tot_degage=0,
+	pourc_degage=0,
+	tot_tach_prof=0,
+	pourc_tot_tach_prof=0,
+	cc_donn=0,
+	pourc_cc_don=0,
+	cc_autr=0,
+	pourc_cc_autr=0,
+	tot_cc=0,
+	pourc_tot_cc=0,
+	tot_dept=0,
+	tot_par_autre_dept=0,
+	tot_ds_autre_dept=0,
+	tot_non_assign=0, 
+	tot_trop_assign=0 
+		from departement d, sessions s
+		where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+		and no_dept not in ('9','E','A','C')";
+$sigare->executeSql($sql);
+
+/* On met dans la table t2 les cours donnés comme cours réguliers  */
+$sql = "declare global temporary table session.t2 (
+     no_emp char(6) not null with default,
+     no_session char(5) not null with default,
+     sigle_cours char(9)  not null with default,
+     grp_cours char(3)  not null with default,
+     fact_ratio_s decimal(5,3)  not null with default,
+     nb_inscrits integer  not null with default,
+     no_dept char(1)  not null with default,
+     pourc_tache decimal(6,3)  not null with default,
+     ses_ant_rep char(5)  not null with default,
+     code_ens char(1)  not null with default )
+     on commit preserve rows
+	 with norecovery";
+$sigare->executeSql($sql);
+
+$sql = "insert into session.t2 
+     select no_emp,no_session,sigle_cours,grp_cours,fact_ratio_s=0.0,nb_inscrits=0,no_dept,
+     pourc_tache=pourc_tache+pourc_charg,ses_ant_rep,code_ens 
+     from donne 
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'  
+     and etat_cours in (' ','1') and sigle_cours not
+     like '%ENCADRE%' ";
+$sigare->executeSql($sql);
+
+$sql = "insert into session.t2 
+     select no_emp,no_session,sigle_cours,grp_cours,fact_ratio_s=0.0,nb_inscrits=0,no_dept,
+     pourc_tache=pourc_tache+pourc_charg,ses_ant_rep,code_ens 
+     from donne 
+     where ses_ant_rep between '". $sessionEte . "' and '". ($sessionEte+9) ."' 
+     and no_session not  between '". $sessionEte . "' and '". ($sessionEte+9) ."'  
+     and etat_cours in (' ','1') and code_ens != 'C'";
+$sigare->executeSql($sql);
+
+/* On  ajoute les cours donnés comme supervisions  */
+
+$sql="insert into session.t2
+     	select no_emp,no_session,sigle_cours,grp_cours,fact_ratio_s=0.0,nb_inscrits=0,no_dept,
+     pourc_tache=pourc_superv,ses_ant_rep,code_ens
+     from supervise 
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."' 
+     and sigle_cours not like '%ENCADRE%' ";  
+$sigare->executeSql($sql);
+
+
+$sql="insert into session.t2
+	select no_emp,no_session,sigle_cours,grp_cours,fact_ratio_s=0.0,nb_inscrits=0,no_dept,
+     pourc_tache=pourc_superv,ses_ant_rep,code_ens
+     from supervise 
+     where ses_ant_rep between '". $sessionEte . "' and '". ($sessionEte+9) ."' 
+     and no_session not  between '". $sessionEte . "' and '". ($sessionEte+9) ."'  
+      and code_ens != 'C'";
+$sigare->executeSql($sql);
+
+/* On  ajoute les assignations non officialisées  cours réguliers */
+
+$sql="insert into session.t2
+     	select no_emp,no_session,sigle_cours,grp_cours,fact_ratio_s=0.0,nb_inscrits=0,no_dept,
+     pourc_tache=nb_tache,ses_ant_rep,code_ens
+     from entree_taches_prof 
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and flag_off != '2' and nb_superv = 0";  
+$sigare->executeSql($sql);
+
+
+$sql="insert into session.t2
+	select no_emp,no_session,sigle_cours,grp_cours,fact_ratio_s=0.0,nb_inscrits=0,no_dept,
+     pourc_tache=nb_tache,ses_ant_rep,code_ens
+     from entree_taches_prof 
+     where ses_ant_rep between '". $sessionEte . "' and '". ($sessionEte+9) ."' 
+     and no_session not  between '". $sessionEte . "' and '". ($sessionEte+9) ."'  
+      and code_ens != 'C' and flag_off != '2' and nb_superv = 0";
+$sigare->executeSql($sql);
+
+/* On  ajoute les assignations non officialisées  supervisions  */
+
+$sql="insert into session.t2
+     	select no_emp,e.no_session,e.sigle_cours,e.grp_cours,fact_ratio_s=0.0,nb_inscrits=0,e.no_dept,
+     pourc_tache=nb_superv*fact_ratio_s,ses_ant_rep,code_ens
+     from entree_taches_prof e, offre_crs_gr o 
+     where e.no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+	 and e.no_session = o.no_session and e.sigle_cours = o.sigle_cours and
+	 e.grp_cours = o.grp_cours
+     and flag_off != '2' and nb_superv != 0";  
+$sigare->executeSql($sql);
+
+
+$sql="insert into session.t2
+	select no_emp,e.no_session,e.sigle_cours,e.grp_cours,fact_ratio_s=0.0,nb_inscrits=0,e.no_dept,
+     pourc_tache=nb_tache*fact_ratio_s,ses_ant_rep,code_ens
+     from entree_taches_prof e, offre_crs_gr o
+     where ses_ant_rep between '". $sessionEte . "' and '". ($sessionEte+9) ."' 
+     and e.no_session not  between '". $sessionEte . "' and '". ($sessionEte+9) ."'  
+	 and e.no_session = o.no_session and e.sigle_cours = o.sigle_cours and
+	 e.grp_cours = o.grp_cours
+      and code_ens != 'C' and flag_off != '2' and nb_superv != 0";
+$sigare->executeSql($sql);
+
+/* On  ajoute les contrats non officialisés  */
+
+$sql="insert into session.t2
+     	select no_emp,no_session,sigle_cours,grp_cours,fact_ratio_s=0.0,nb_inscrits=0,no_dept,
+     pourc_tache=pourc_superv+pourc_tache,ses_ant_rep=' ',code_ens
+     from contrat 
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and phase in ('P','V') and sigle_cours not
+     like '%ENCADRE%' ";  
+$sigare->executeSql($sql);
+
+
+/*	On met à jour le nombre d'inscrits et le facteur de ratio à partir de l'offre de cours */
+
+$sql="update session.t2 t2 
+		from offre_crs_gr o
+		set nb_inscrits = o.nb_inscrits,
+			fact_ratio_s = o.fact_ratio_s
+		where o.no_session = t2.no_session and 
+			o.sigle_cours = t2.sigle_cours and o.grp_cours = t2.grp_cours";
+$sigare->executeSql($sql);
+
+
+/* On totalise par trimestre, département, les tâches données dans d'autres départements */
+
+$sql = "declare global temporary table session.t200 as
+     select no_session,d.no_dept, tach_donn_autre = sum(pourc_tache)
+     from session.t2 t2, employe e, departement d
+     where t2.no_emp = e.no_emp and e.no_uni_adm = d.no_uni_adm
+      and ses_ant_rep = ' ' and d.no_dept != t2.no_dept
+     group by no_session,d.no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t200 t200
+		set tot_ds_autre_dept = t200.tach_donn_autre
+		where t1.no_dept = t200.no_dept and
+		t1.no_session = t200.no_session";
+$sigare->executeSql($sql);
+
+/* On totalise par trimestre, département, les tâches données par d'autres départements */
+
+$sql = "declare global temporary table session.t201 as
+     select no_session,t2.no_dept, tach_donn_autre = sum(pourc_tache)
+     from session.t2 t2, employe e, departement d
+     where t2.no_emp = e.no_emp and e.no_uni_adm = d.no_uni_adm
+      and ses_ant_rep = ' ' and d.no_dept != t2.no_dept
+     group by no_session,t2.no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t201 t201
+		set tot_par_autre_dept = t201.tach_donn_autre
+		where t1.no_dept = t201.no_dept and
+		t1.no_session = t201.no_session";
+$sigare->executeSql($sql);
+
+/*		On va identifier les tâches non assignées	*/
+
+/*	D'abord on totalise ce qui a été assigné	*/
+
+$sql="declare global temporary table session.t501 as
+	select no_dept,no_session,sigle_cours,grp_cours,nb_ass=pourc_tache+pourc_charg 
+	from donne
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     on commit preserve rows
+     with norecovery";
+$sigare->executeSql($sql);
+
+$sql="insert into session.t501
+     select no_dept,no_session,sigle_cours,grp_cours,nb_ass=pourc_superv 
+     from supervise
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'";
+$sigare->executeSql($sql);
+
+$sql="insert into session.t501
+     select e.no_dept,e.no_session,e.sigle_cours,e.grp_cours,nb_ass=nb_tache+(nb_superv*fact_ratio_s) 
+     from entree_taches_prof e, offre_crs_gr o
+     where e.no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and flag_off != '2' and e.sigle_cours=o.sigle_cours and e.grp_cours = o.grp_cours and
+     e.no_session = o.no_session ";
+$sigare->executeSql($sql);
+
+$sql="insert into session.t501
+	 select no_dept,no_session,sigle_cours,grp_cours,nb_ass=pourc_tache+pourc_superv 
+	 from contrat
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and phase in ('P','V')";
+$sigare->executeSql($sql);
+
+/*	On totalise par cours groupe les assignations */
+$sql="declare global temporary table session.t505 as
+	select no_dept,no_session,sigle_cours,grp_cours,nb_ass=sum(nb_ass)
+	from session.t501
+	group by no_dept,no_session,sigle_cours,grp_cours
+     on commit preserve rows
+     with norecovery";
+$sigare->executeSql($sql);
+
+/* On calcule l'équivalent activité des cours groupes de la table précédente	*/
+$sql="declare global temporary table session.t506 as
+	select t.*,nb_act=(nb_inscrits*fact_ratio_s)+
+		(((money(lvc.limitevaleur))*int4(1.0-fact_ratio_s)))
+		from session.t505 t, offre_crs_gr o, cours c left join view_get_limite_valeur_cours lvc on lvc.sigle_cours = c.sigle_cours
+		where t.no_session = o.no_session and t.sigle_cours = o.sigle_cours
+			and t.grp_cours = o.grp_cours and t.sigle_cours = c.sigle_cours
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+/*	Les cours pour lesquels le nombre d'assignation total dépasse le nombre d'activité
+	du cours		*/
+
+$sql="declare global temporary table session.t509 as
+	select t506.no_session,t506.no_dept,tache_trop_assign=sum(nb_ass-nb_act)
+	from session.t506, offre_crs_gr o
+	where nb_ass > nb_act
+	and o.ind_no_s = 'O' and
+	t506.no_session = o.no_session and t506.sigle_cours = o.sigle_cours and
+	t506.grp_cours = o.grp_cours
+	group by t506.no_session,t506.no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+$sql="update session.t1 t1 
+		from session.t509 t509
+		set tot_trop_assign = t509.tache_trop_assign
+		where t1.no_dept = t509.no_dept and
+		t1.no_session = t509.no_session";
+$sigare->executeSql($sql);
+
+/*	Les assignations incomplètes	*/
+
+$sql="declare global temporary table session.t507 as
+	select t506.no_session,t506.no_dept,tache_non_assign=sum(nb_act-nb_ass)
+	from session.t506 t506, offre_crs_gr o
+	where nb_act > nb_ass and o.ind_no_s = 'O' and
+	t506.no_session = o.no_session and t506.sigle_cours = o.sigle_cours and
+	t506.grp_cours = o.grp_cours
+	group by t506.no_session,t506.no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+
+/* les cours pour lesquels il n'y a aucune assignation même si le nombre d'inscrits = 0 */
+
+$sql="declare global temporary table session.t502 as
+     select * from offre_crs_gr o where code_sta_offre = 'O' and
+     no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and not exists (
+     select * from session.t501 t
+     where o.no_session = t.no_session and
+     o.sigle_cours = t.sigle_cours and
+     o.grp_cours = t.grp_cours)
+     and ind_no_s = 'O'
+     on commit preserve rows
+     with norecovery";
+$sigare->executeSql($sql);
+
+/*	On calcule le nombre d'activité que représentent les tâches non assignées totalement	*/
+
+$sql="declare global temporary table session.t503 as
+     select no_session,t.no_dept,tache_non_assign=sum((nb_inscrits*fact_ratio_s)+((MONEY(lvc.limitevaleur))
+     *int4(1.0-fact_ratio_s)))
+     from session.t502 t, cours c left join view_get_limite_valeur_cours lvc on lvc.sigle_cours = c.sigle_cours
+     where t.sigle_cours = c.sigle_cours
+     group by no_session,t.no_dept
+     on commit preserve rows
+     with norecovery";
+$sigare->executeSql($sql);
+
+/* On y ajoute les tâches non assignées partiellement	*/
+
+$sql="insert into session.t503
+		select * from session.t507";
+$sigare->executeSql($sql);
+
+/*	On totalise les tâches non assignées totalement et partiellement	*/
+$sql="declare global temporary table session.t508 as
+		select no_dept,no_session,tache_non_assign=sum(tache_non_assign)
+		from session.t503
+		group by no_dept,no_session
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t508 t508
+		set tot_non_assign = t508.tache_non_assign
+		where t1.no_dept = t508.no_dept and
+		t1.no_session = t508.no_session";
+$sigare->executeSql($sql);
+
+/* On totalise par trimestre, département et code d'enseignement, les tâches d'encadrement
+	récupérées en tâches normales et d'appoint	*/
+
+$sql = "declare global temporary table session.t8000 as
+     select e.no_session_recup,d.no_dept,e.code_ens, tach_app_encad = e.pourc_recup
+     from entree_encadrement e,employe em, departement d
+     where e.no_session_recup between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and e.code_ens in ('1','3') and e.no_emp = em.no_emp and em.no_uni_adm = d.no_uni_adm
+     union
+     select no_session_recup=c.no_session,d.no_dept,c.code_ens, tach_app_encad = c.pourc_tache + c.pourc_superv
+     from contrat c,employe em, departement d
+     where c.no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and c.code_ens = '3' and c.no_emp = em.no_emp and em.no_uni_adm = d.no_uni_adm
+     and sigle_cours like '%ENCADRE%'
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+$sql = "declare global temporary table session.t800 as
+     select no_session_recup,no_dept,code_ens, tach_app_encad = sum(tach_app_encad)
+     from session.t8000 
+     group by no_session_recup,no_dept,code_ens
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t800 t800
+		set tach_norm_encad = t800.tach_app_encad
+		where t1.no_dept = t800.no_dept and
+		t1.no_session = t800.no_session_recup
+		and code_ens = '1'";
+$sigare->executeSql($sql);
+
+$sql="update session.t1 t1 
+		from session.t800 t800
+		set tach_app_encad = t800.tach_app_encad
+		where t1.no_dept = t800.no_dept and
+		t1.no_session = t800.no_session_recup
+		and code_ens = '3'";
+$sigare->executeSql($sql);
+
+
+/* On totalise par trimestre, département, les tâches données par les professeurs 
+	en tâches normales mais qui ne sont pas des récupérations de tâches anticipées*/
+
+$sql = "declare global temporary table session.t100 as
+     select no_session,no_dept, tach_norm_donn = sum(pourc_tache)
+     from session.t2 t2
+     where code_ens in ('1','2') and ses_ant_rep = ' '
+     group by no_session,no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t100 t100
+		set tach_norm_donn = t100.tach_norm_donn
+		where t1.no_dept = t100.no_dept and
+		t1.no_session = t100.no_session";
+$sigare->executeSql($sql);
+
+/* On totalise par trimestre, département, les tâches récupérées par les professeurs 
+	en tâches normales à partir de tâches anticipées*/
+
+$sql = "declare global temporary table session.t101 as
+     select ses_ant_rep,no_dept, tach_norm_recup = sum(pourc_tache)
+     from session.t2 t2
+     where code_ens in ('1','2') and ses_ant_rep != ' '
+     group by ses_ant_rep,no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t101 t101
+		set tach_norm_recup = t101.tach_norm_recup
+		where t1.no_dept = t101.no_dept and
+		t1.no_session = t101.ses_ant_rep";
+$sigare->executeSql($sql);
+
+/* On totalise par trimestre, département, les tâches données par les professeurs 
+	en tâches d'apppoint mais qui ne sont pas des récupérations de tâches anticipées*/
+
+$sql = "declare global temporary table session.t102 as
+     select no_session,no_dept, tach_app_donn = sum(pourc_tache)
+     from session.t2 t2
+     where code_ens ='3' and ses_ant_rep = ' '
+     group by no_session,no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t102 t102
+		set tach_app_donn = t102.tach_app_donn
+		where t1.no_dept = t102.no_dept and
+		t1.no_session = t102.no_session";
+$sigare->executeSql($sql);
+
+/* On totalise par trimestre, département, les tâches récupérées par les professeurs 
+	en tâches d'appoint à partir de tâches anticipées*/
+
+$sql = "declare global temporary table session.t103 as
+     select ses_ant_rep,no_dept, tach_app_recup = sum(pourc_tache)
+     from session.t2 t2
+     where code_ens ='3' and ses_ant_rep != ' ' 
+     group by ses_ant_rep,no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t103 t103
+		set tach_app_recup = t103.tach_app_recup
+		where t1.no_dept = t103.no_dept and
+		t1.no_session = t103.ses_ant_rep";
+$sigare->executeSql($sql);
+
+/* On totalise par trimestre, département, les tâches anticipées par les professeurs */
+
+$sql = "declare global temporary table session.t104 as
+     select no_session,no_dept, tach_ant = sum(pourc_tache)
+     from session.t2 t2
+     where ((code_ens ='B' and ses_ant_rep = ' ') or (code_ens in ('1','2','3') and ses_ant_rep != ' '
+     	and no_session between  '". $sessionEte . "' and '". ($sessionEte+9) ."')) 
+     group by no_session,no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t104 t104
+		set tach_ant = t104.tach_ant
+		where t1.no_dept = t104.no_dept and
+		t1.no_session = t104.no_session";
+$sigare->executeSql($sql);
+
+/* On totalise par trimestre, département, les tâches récupérées par les professeurs */
+
+$sql = "declare global temporary table session.t105 as
+     select no_session,no_dept, tach_recup = sum(pourc_tache)
+     from session.t2 t2
+     where code_ens ='C' 
+     group by no_session,no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t105 t105
+		set tach_recup = t105.tach_recup
+		where t1.no_dept = t105.no_dept and
+		t1.no_session = t105.no_session";
+$sigare->executeSql($sql);
+
+/* On totalise par trimestre, département, les charges de cours et supervisions de stages
+	qui ne sont pas des activités de chargés de cours et superviseurs de stages */
+
+$sql = "declare global temporary table session.t106 as
+     select no_session,no_dept, cc_donn = sum(pourc_tache)
+     from session.t2 t2
+     where code_ens in ('4','7','9') and
+     sigle_cours not in (select sigle_act_cc from activites_cc)
+        and
+     sigle_cours not in (select sigle_act_ss from activites_ss)
+     group by no_session,no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t106 t106
+		set cc_donn = t106.cc_donn
+		where t1.no_dept = t106.no_dept and
+		t1.no_session = t106.no_session";
+$sigare->executeSql($sql);
+
+/* On totalise par trimestre, département, les charges de cours et supervisions de stages
+	qui sont des activités de chargés de cours ou superviseurs de stages */
+
+$sql = "declare global temporary table session.t107 as
+     select no_session,no_dept, cc_autr = sum(pourc_tache)
+     from session.t2 t2
+     where code_ens in ('4','7','9') and
+     (sigle_cours in (select sigle_act_cc from activites_cc)
+        or
+     sigle_cours in (select sigle_act_ss from activites_ss))
+     group by no_session,no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t107 t107
+		set cc_autr = t107.cc_autr
+		where t1.no_dept = t107.no_dept and
+		t1.no_session = t107.no_session";
+$sigare->executeSql($sql);
+
+/* On totalise par trimestre, département, les dégagements des professeurs */
+
+$sql = "declare global temporary table session.t108 as
+     select no_session,no_dept, nb_degage
+     from est_degage ed, employe e, departement d
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and ed.no_emp = e.no_emp and e.no_uni_adm = d.no_uni_adm
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+$sql = "insert into session.t108 
+     select no_session,no_dept, nb_degage
+     from entree_degage_prof ed, employe e, departement d
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and ed.no_emp = e.no_emp and e.no_uni_adm = d.no_uni_adm
+     and flag_off != '2'";
+$sigare->executeSql($sql);
+
+$sql = "declare global temporary table session.t109 as
+     select no_session,no_dept, tot_degage=sum(nb_degage)
+     from session.t108
+     group by no_session,no_dept
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On met à jour la table du tableau	*/
+
+$sql="update session.t1 t1 
+		from session.t109 t109
+		set tot_degage = t109.tot_degage
+		where t1.no_dept = t109.no_dept and
+		t1.no_session = t109.no_session";
+$sigare->executeSql($sql);
+
+/*	On génère les totaux dans le tableau	*/
+
+$sql="update session.t1
+		set tot_norm = tach_norm_donn + tach_norm_recup+ tach_norm_encad,
+		tot_app = tach_app_donn + tach_app_recup+ tach_app_encad,
+		tot_tach_prof = tach_norm_donn + tach_norm_recup + tach_norm_encad + tach_app_donn + tach_app_recup + tach_app_encad +tach_ant + tach_recup + tot_degage,
+		tot_cc = cc_donn + cc_autr,
+		tot_dept = tach_norm_donn + tach_norm_recup + tach_norm_encad + tach_app_donn + tach_app_recup + tach_app_encad +tach_ant + tach_recup + tot_degage + cc_donn + cc_autr";
+$sigare->executeSql($sql);
+
+
+$sql="update session.t1
+		set 
+		pourc_norm_donn=100*(tach_norm_donn/tot_dept),
+		pourc_norm_recup=100*(tach_norm_recup/tot_dept),
+		pourc_norm_encad=100*(tach_norm_encad/tot_dept),
+		pourc_tot_norm_donn=100*(tot_norm/tot_dept),
+		pourc_app_donn=100*(tach_app_donn/tot_dept),
+		pourc_app_recup=100*(tach_app_recup/tot_dept),
+		pourc_app_encad=100*(tach_app_encad/tot_dept),
+		pourc_tot_app=100*(tot_app/tot_dept),
+		pourc_tach_ant=100*(tach_ant/tot_dept),
+		pourc_tache_recup=100*(tach_recup/tot_dept),
+		pourc_degage=100*(tot_degage/tot_dept),
+		pourc_tot_tach_prof=100*(tot_tach_prof/tot_dept),
+		pourc_cc_don=100*(cc_donn/tot_dept),
+		pourc_cc_autr=100*(cc_autr/tot_dept),
+		pourc_tot_cc=100*(tot_cc/tot_dept)
+		where tot_dept != 0";
+$sigare->executeSql($sql);
+
+
+
+/*	On crée une table qui va contenir le détail par département, trimestre et type de tâche 
+	types de tâches:
+		1 -> normale donnée
+		2 -> normale prise de la banque d'anticipation
+		3 -> normale prise de la banque d'encadrement
+		4 -> appoint donnée
+		5 -> appoint prise de la banque d'anticipation
+		6 -> appoint prise de la banque d'encadrement
+		7 -> anticipée
+		8 -> récupérée
+		9 -> dégagement
+		10 -> charge de cours
+		11 -> activitées autres de chargés de cours et superviseurs de stages (perfectionnement, activités syndicales...)	
+*/
+
+$sql="declare global temporary table session.t300 (
+	no_session char(5) not null with default,
+	no_dept char(1) not null with default,
+	no_emp char(6) not null with default,
+	type_tache int2 not null with default,
+	sigle_cours char(9) not null with default,
+	grp_cours char(3) not null with default,
+	fact_ratio_s decimal(4,3) not null with default,
+	nb_inscrits integer not null with default,
+	ses_ant_rep char(5) not null with default,
+	degagement varchar(60) not null with default,
+	nb_degage decimal(6,3) not null with default,
+	pourc_tache decimal(6,3) not null with default)
+	on commit preserve rows
+	 with norecovery";
+$sigare->executeSql($sql);
+
+/*	On insère les tâches normales données	*/
+$sql="insert into session.t300
+     select no_session,no_dept,no_emp, type_tache=1,sigle_cours,grp_cours,
+     fact_ratio_s,nb_inscrits,ses_ant_rep,
+     degagement=' ',nb_degage=0,pourc_tache
+     from session.t2
+     where code_ens in ('1','2') and ses_ant_rep = ' '";
+$sigare->executeSql($sql);
+
+/*	On insère les anticipées prises en tâches normales 	*/
+$sql="insert into session.t300
+          select no_session=ses_ant_rep,no_dept,no_emp,type_tache=2,sigle_cours,
+          grp_cours,fact_ratio_s,nb_inscrits,ses_ant_rep=no_session,
+          degagement=' ',nb_degage=0,pourc_tache
+     from session.t2 t2
+     where code_ens in ('1','2') and ses_ant_rep != ' '
+     and ses_ant_rep between  '". $sessionEte . "' and '". ($sessionEte+9) ."'
+		";
+$sigare->executeSql($sql);
+
+/*	On insère les tâches données en appoint 	*/
+$sql="insert into session.t300
+          select no_session,no_dept,no_emp,type_tache=4,sigle_cours,grp_cours,
+          fact_ratio_s,nb_inscrits,ses_ant_rep,
+          degagement=' ',nb_degage=0,pourc_tache
+     from session.t2 t2
+     where code_ens ='3' and ses_ant_rep = ' '
+		";
+$sigare->executeSql($sql);
+
+/*	On insère les anticipées récupérées en tâches d'appoint 	*/
+$sql="insert into session.t300
+          select no_session=ses_ant_rep,no_dept,no_emp,type_tache=5,sigle_cours,
+          grp_cours,fact_ratio_s,nb_inscrits,ses_ant_rep=no_session,
+          degagement=' ',nb_degage=0,pourc_tache
+     from session.t2 t2
+     where code_ens = '3' and ses_ant_rep != ' '
+	and ses_ant_rep between  '". $sessionEte . "' and '". ($sessionEte+9) ."'";
+$sigare->executeSql($sql);
+
+/*	On insère les anticipées  	*/
+$sql="insert into session.t300
+          select no_session,no_dept,no_emp,type_tache=7,sigle_cours,grp_cours,
+          fact_ratio_s,nb_inscrits,ses_ant_rep,
+          degagement=' ',nb_degage=0,pourc_tache
+     from session.t2 t2
+     where ((code_ens ='B' and ses_ant_rep = ' ') or (code_ens in ('1','2','3') and ses_ant_rep != ' '
+     	and no_session between  '". $sessionEte . "' and '". ($sessionEte+9) ."')) 
+		";
+$sigare->executeSql($sql);
+
+/*	On insère les tâches récupérées  	*/
+$sql="insert into session.t300
+          select no_session,no_dept,no_emp,type_tache=8,sigle_cours,grp_cours,
+          fact_ratio_s,nb_inscrits,ses_ant_rep,
+          degagement=' ',nb_degage=0,pourc_tache
+     from session.t2 t2
+          where code_ens ='C' 
+		";
+$sigare->executeSql($sql);
+
+/*	On insère les dégagements officialisés 	*/
+$sql="insert into session.t300
+          select no_session,no_dept,ed.no_emp,type_tache=9,sigle_cours=' ',grp_cours=' ',
+          fact_ratio_s=0,nb_inscrits=0,ses_ant_rep=' ',
+          degagement=desc_degage,nb_degage,pourc_tache=0
+     from est_degage ed, employe e, departement d, degagement de
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and ed.no_emp = e.no_emp and e.no_uni_adm = d.no_uni_adm
+     and ed.code_degage = de.code_degage";
+$sigare->executeSql($sql);
+
+/*	On insère les dégagements non officialisés 	*/
+$sql="insert into session.t300
+          select no_session,no_dept,ed.no_emp,type_tache=9,sigle_cours=' ',grp_cours=' ',
+          fact_ratio_s=0,nb_inscrits=0,ses_ant_rep=' ',
+          degagement=desc_degage,nb_degage,pourc_tache=0
+     from entree_degage_prof ed, employe e, departement d, degagement de
+     where no_session between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+     and ed.no_emp = e.no_emp and e.no_uni_adm = d.no_uni_adm
+     and ed.code_degage = de.code_degage and ed.flag_off != '2'";
+$sigare->executeSql($sql);
+
+
+/*	On insère les charges de cours et les supervisions de stages  	*/
+$sql="insert into session.t300
+          select no_session,no_dept,no_emp,type_tache=10,sigle_cours,grp_cours,
+          fact_ratio_s,nb_inscrits,ses_ant_rep,
+          degagement=' ',nb_degage=0,pourc_tache
+     from session.t2 t2
+     where code_ens in ('4','7','9') and
+     sigle_cours not in (select sigle_act_cc from activites_cc)
+        and
+     sigle_cours not in (select sigle_act_ss from activites_ss)
+		";
+$sigare->executeSql($sql);
+
+/*	On insère les activités de chargés de cours et superviseurs de stages autres que des 
+	charges de cours et des supervisions 	*/
+$sql="insert into session.t300
+          select no_session,no_dept,no_emp,type_tache=11,sigle_cours,grp_cours,
+          fact_ratio_s,nb_inscrits,ses_ant_rep,
+          degagement=' ',nb_degage=0,pourc_tache
+     from session.t2 t2
+     where code_ens in ('4','7','9') and
+     (sigle_cours in (select sigle_act_cc from activites_cc)
+        or
+     sigle_cours in (select sigle_act_ss from activites_ss))
+		";
+$sigare->executeSql($sql);
+
+
+/*	On insère les tâches normales récupérées de la banque d'encadrement 	*/
+$sql="insert into session.t300
+      select no_session=e.no_session_recup,d.no_dept,e.no_emp,type_tache=3,sigle_cours=' ',grp_cours=' ',
+          fact_ratio_s=0,nb_inscrits=0,ses_ant_rep=e.no_session,
+          degagement=concat(concat(squeeze(nom_etud),','),squeeze(prenom_etud)),nb_degage=0,pourc_tache=pourc_recup
+      from entree_encadrement e,employe em, departement d
+     where e.no_session_recup between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+		and e.no_emp = em.no_emp and em.no_uni_adm = d.no_uni_adm
+		and e.code_ens = '1'	";
+$sigare->executeSql($sql);
+
+/*	On insère les tâches d'appoint récupérées de la banque d'encadrement 	*/
+$sql="insert into session.t300
+      select no_session=e.no_session_recup,d.no_dept,e.no_emp,type_tache=6,sigle_cours=' ',grp_cours=' ',
+          fact_ratio_s=0,nb_inscrits=0,ses_ant_rep=e.no_session,
+          degagement=concat(concat(squeeze(nom_etud),','),squeeze(prenom_etud)),nb_degage=0,pourc_tache=pourc_recup
+      from entree_encadrement e,employe em, departement d
+     where e.no_session_recup between '". $sessionEte . "' and '". ($sessionEte+9) ."'
+		and e.no_emp = em.no_emp and em.no_uni_adm = d.no_uni_adm
+		and e.code_ens = '3'	";
+$sigare->executeSql($sql);
+
+/*********************************************************************
+		fonctions d'affichage et d'écriture dans le fichier excel
+**********************************************************************/
+function afficheEntete($switch) {
+	global $sigare, $tableTrim, $avecP, $grdT, $exercice, $myxls,$noDept;
+	global $myxls, $compteurLigne, $tit_col_format, $tit_col_format_merg;
+
+	if ($switch==1){
+		if ($grdT) 
+			$myxls->write($compteurLigne, 0, "Année ".$exercice."-".($exercice+1),$tit_col_format_merg );	
+		else 
+			$myxls->write($compteurLigne, 0, "Trimestre ".$tableTrim[substr($sigare->Record['no_session'],4,1)]." ".substr($sigare->Record['no_session'],0,4),$tit_col_format_merg );	
+		
+		$myxls->write_blank($compteurLigne, 1,$tit_col_format_merg);
+		$compteurLigne++;
+	}
+	$myxls->merge_cells($compteurLigne,0,$compteurLigne+2,0);
+	if ($noDept =="") $titLigne="DÉPARTEMENTS"; else $titLigne ="TRIMESTRE";
+	$myxls->write($compteurLigne, 0, $titLigne,$tit_col_format_merg);
+	$myxls->merge_cells($compteurLigne,1,$compteurLigne,(($avecP)?24:12));
+	$myxls->write($compteurLigne, 1, "PROFESSEURS",$tit_col_format_merg);
+	for ($comptCol=2;$comptCol<(($avecP)?25:13);$comptCol++){
+		$myxls->write_blank($compteurLigne, $comptCol,$tit_col_format_merg);
+	}
+	$comptCol=($avecP)?25:13;
+	$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne,($avecP?30:15));
+	$myxls->write($compteurLigne, $comptCol, "CHARGÉS DE COURS",$tit_col_format_merg);
+	for ($comptCol=($avecP)?26:14;$comptCol<($avecP?31:16);$comptCol++){
+		$myxls->write_blank($compteurLigne, $comptCol,$tit_col_format_merg);
+	}
+	$comptCol=($avecP)?31:16;
+	$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne+2,$comptCol);
+	$myxls->write($compteurLigne, $comptCol++, "TOTAL ASSIGNATIONS",$tit_col_format_merg);
+	$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne+2,$comptCol);
+	$myxls->write($compteurLigne, $comptCol++, "ÉQUIVALENT ACTIVITÉS",$tit_col_format_merg);
+	$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne+2,$comptCol);
+	$myxls->write($compteurLigne, $comptCol++, "DANS D'AUTRES DÉPT.",$tit_col_format_merg);
+	$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne+2,$comptCol);
+	$myxls->write($compteurLigne, $comptCol++, "DE D'AUTRES DÉPT.",$tit_col_format_merg);
+	$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne+2,$comptCol);
+	$myxls->write($compteurLigne, $comptCol++, "TÂCHES NON ASSIGNÉES",$tit_col_format_merg);
+	$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne+2,$comptCol);
+	$myxls->write($compteurLigne, $comptCol, "ASSIGNÉES EN PLUS",$tit_col_format_merg);
+	$compteurLigne++;
+
+	$myxls->write_blank($compteurLigne, 0,$tit_col_format_merg);
+	$myxls->merge_cells($compteurLigne,1,$compteurLigne,($avecP?8:4));
+	$myxls->write($compteurLigne, 1, "Tâches normales",$tit_col_format_merg);
+	for ($comptCol=2;$comptCol<($avecP?9:5);$comptCol++){
+		$myxls->write_blank($compteurLigne, $comptCol,$tit_col_format_merg);
+	}
+	$myxls->merge_cells($compteurLigne,($avecP?9:5),$compteurLigne,($avecP?16:8));
+	$myxls->write($compteurLigne, ($avecP?9:5), "Tâches d'appoint",$tit_col_format_merg);
+	for ($comptCol=($avecP?10:6);$comptCol<($avecP?17:9);$comptCol++){
+		$myxls->write_blank($compteurLigne, $comptCol,$tit_col_format_merg);
+	}
+	$comptCol=($avecP?17:9);
+	if ($avecP)$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne,$comptCol+1);
+	$myxls->write($compteurLigne, $comptCol++, "Anticipées",$tit_col_format_merg);
+	if ($avecP)$myxls->write_blank($compteurLigne, $comptCol++,$tit_col_format_merg);
+	if ($avecP)$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne,$comptCol+1);
+	$myxls->write($compteurLigne, $comptCol++, "Récupérées",$tit_col_format_merg);
+	if ($avecP)$myxls->write_blank($compteurLigne, $comptCol++,$tit_col_format_merg);
+	if ($avecP)$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne,$comptCol+1);
+	$myxls->write($compteurLigne, $comptCol++, "Dégagements",$tit_col_format_merg);
+	if ($avecP)$myxls->write_blank($compteurLigne, $comptCol++,$tit_col_format_merg);
+	if ($avecP)$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne,$comptCol+1);
+	$myxls->write($compteurLigne, $comptCol++," ",$tit_col_format_merg);
+	if ($avecP)$myxls->write_blank($compteurLigne, $comptCol++,$tit_col_format_merg);
+	if ($avecP)$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne,$comptCol+1);
+	$myxls->write($compteurLigne, $comptCol++, "Charges de cours",$tit_col_format_merg);
+	if ($avecP)$myxls->write_blank($compteurLigne, $comptCol++,$tit_col_format_merg);
+	if ($avecP)$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne,$comptCol+1);
+	$myxls->write($compteurLigne, $comptCol++, "Autres",$tit_col_format_merg);
+	if ($avecP)$myxls->write_blank($compteurLigne, $comptCol++,$tit_col_format_merg);
+	if ($avecP)$myxls->merge_cells($compteurLigne,$comptCol,$compteurLigne,$comptCol+1);
+	$myxls->write($compteurLigne, $comptCol++," ",$tit_col_format_merg);
+	if ($avecP)$myxls->write_blank($compteurLigne, $comptCol++,$tit_col_format_merg);
+	$myxls->write_blank($compteurLigne, $comptCol,$tit_col_format);
+	$myxls->write_blank($compteurLigne, ++$comptCol,$tit_col_format);
+	$myxls->write_blank($compteurLigne, ++$comptCol,$tit_col_format);
+	$myxls->write_blank($compteurLigne,++$comptCol,$tit_col_format);
+	$myxls->write_blank($compteurLigne, ++$comptCol,$tit_col_format);
+	$myxls->write_blank($compteurLigne, ++$comptCol,$tit_col_format);
+	$compteurLigne++;
+	$comptCol=0;
+	$myxls->write_blank($compteurLigne, $comptCol,$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Données",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Banque Ant.",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Banque Encad.",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Total",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Données",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Banque Ant.",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Banque Encad.",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Total",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Données",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Données",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Pris",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Total",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Données",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Données",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write($compteurLigne, ++$comptCol, "Total",$tit_col_format_merg);
+	if ($avecP)$myxls->write($compteurLigne, ++$comptCol, "%",$tit_col_format_merg);
+	$myxls->write_blank($compteurLigne, ++$comptCol,$tit_col_format);
+	$myxls->write_blank($compteurLigne, ++$comptCol,$tit_col_format);
+	$myxls->write_blank($compteurLigne, ++$comptCol,$tit_col_format);
+	$myxls->write_blank($compteurLigne, ++$comptCol,$tit_col_format);
+	$myxls->write_blank($compteurLigne, ++$comptCol,$tit_col_format);
+	$myxls->write_blank($compteurLigne, ++$comptCol,$tit_col_format);
+	$compteurLigne++;
+		
+
+	if ($switch==1){
+		if ($grdT) 
+			echo "<BR><B> Année ".$exercice."-".($exercice+1)."<B>";
+		else 
+			echo "
+				<BR><B>Trimestre ".$tableTrim[substr($sigare->Record['no_session'],4,1)]." ".substr($sigare->Record['no_session'],0,4)."</B><br>";
+	};
+	$titLigne=ereg_replace('RT','R-<BR>T',$titLigne);
+	echo "		<TABLE BORDER=2 width=\"100%\">
+ 	  <TR>
+		<TH rowspan=3 align=center>$titLigne</TH>
+		<TH colspan=".(($avecP)?"24":"12")." align=center>PROFESSEURS</TH>
+		<TH colspan=".(($avecP)?"6":"3").">CHARGÉS DE COURS</TH>
+		<TH rowspan=3 align=center>TOTAL ASSIGNA-<BR>TIONS</TH>
+		<TH rowspan=3 align=center>ÉQUIVALENT ACTIVITÉS</TH>
+		<TH rowspan=3 align=center>DANS<BR> D'AUTRES<BR> DÉPAR-<BR>TEMENTS</TH>
+		<TH rowspan=3 align=center>DE<BR> D'AUTRES<BR> DÉPAR-<BR>TEMENTS</TH>
+		<TH rowspan=3 align=center>TÂCHES<BR>NON<BR> ASSIGNÉES</TH>
+		<TH rowspan=3 align=center>ASSI-<BR>GNÉES EN PLUS</TH>
+		</TR>
+ 	  <TR>
+		<TH colspan=".(($avecP)?"8":"4")." align=center >Tâches normales</TH>
+		<TH colspan=".(($avecP)?"8":"4")." align=center >Tâches d'appoint</TH>
+		<TH colspan=".(($avecP)?"2":"1")." align=center >Anticipées</TH>
+		<TH colspan=".(($avecP)?"2":"1")." align=center >Récu-<br>pérées</TH>
+		<TH colspan=".(($avecP)?"2":"1")." align=center >Déga-<br>gements</TH>
+		<TH colspan=".(($avecP)?"2":"1")." align=center >&nbsp;</TH>
+		<TH colspan=".(($avecP)?"2":"1")." align=center >Charges <br>de cours</TH>
+		<TH colspan=".(($avecP)?"2":"1")." align=center >Autres</TH>
+		<TH colspan=".(($avecP)?"2":"1")." align=center >&nbsp;</TH>
+	</TR>
+	<TR>
+	    <TH align=center>Données</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Banque<br>Ant.</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Banque<br>Encad.</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Total</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Données</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Banque<BR>Ant.</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Banque<BR>Encad.</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>total</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Données</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Données</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Pris</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Total</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Données</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Données</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+	    <TH align=center>Total</TH>".(($avecP)?"<TH align=center>%</TH>":"")."
+    </TR>";
+}
+
+function afficheligne($typeLigne) {
+	global $sigare, $avecP;
+	global $myxls, $compteurLigne, $affiche_tab1, $dec_format, $int_format, $col_format;
+	
+	if ($typeLigne==1) $typeLigne=$sigare->Record['no_dept'];
+	else $typeLigne = $sigare->Record['no_session'];
+	$totAct=$sigare->Record['tot_dept']
+						-$sigare->Record['tot_trop_assign']
+						+$sigare->Record['tot_non_assign']
+						-$sigare->Record['cc_autr']
+						-$sigare->Record['tot_degage']
+						-$sigare->Record['tach_app_recup']
+						-$sigare->Record['tach_app_encad']
+						-$sigare->Record['tach_norm_recup']
+						-$sigare->Record['tach_norm_encad'];
+	echo "
+			<TR>
+			  <TD align=center>".$typeLigne."</TD>";
+	  
+	$compCol=0;
+	$myxls->write($compteurLigne, $compCol, $typeLigne, $col_format);	
+
+	while(list($cle,$valeur)=each($sigare->Record)){
+
+		if (!preg_match('/^\d/',$cle) and !ereg('no_',$cle)){
+			if ((ereg('pourc',$cle) and $avecP) or (!ereg('pourc',$cle))){
+				$myxls->write($compteurLigne, ++$compCol, $valeur, $dec_format);
+				echo "<TD align=center>$valeur</TD>";
+				if ($cle == 'tot_dept'){
+					$myxls->write($compteurLigne, ++$compCol, $totAct, $dec_format);
+					echo "<TD align=center><B>".$totAct."</B></TD>";
+				}
+			}
+		}
+	}
+	echo "</TR>";
+	$compteurLigne++;
+}
+
+function afficheTot() {
+	global $sigare, $avecP, $myxls, $compteurLigne, $tot_col_dec_format, $tit_col_format;
+	global $tot_tnd,$tot_tnr,$tot_tne,$tot_tad,$tot_tar,$tot_tae,$tot_a;
+	global $tot_r,$tot_d,$tot_cd,$tot_ca,$tot_ds_autr,$tot_par_autr,$tot_non_ass,$tot_trop_ass;
+	$tot_prof=$tot_tnd+$tot_tnr+$tot_tne+$tot_tad+$tot_tar+$tot_tae+$tot_a+$tot_r+$tot_d;
+	$tot_cc=$tot_cd+$tot_ca;
+	$tot_tot=$tot_prof+$tot_cc;
+	$tot_act=$tot_tot-$tot_trop_ass+$tot_non_ass-$tot_ca-$tot_d-$tot_tnr-$tot_tar-$tot_tae-$tot_tne;
+	echo "
+			<TR>
+			  <TD align=center><B>Total</B></TD>
+			  <TD align=center><B>".$tot_tnd."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_tnd/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_tnr."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_tnr/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_tne."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_tne/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".($tot_tnd+$tot_tnr+$tot_tne)."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*(($tot_tnd+$tot_tnr+$tot_tne)/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_tad."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_tad/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_tar."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_tar/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_tae."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_tar/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".($tot_tad+$tot_tar+$tot_tae)."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*(($tot_tad+$tot_tar+$tot_tae)/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_a."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_a/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_r."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_r/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_d."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_d/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_prof."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_prof/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_cd."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_cd/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_ca."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_ca/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".$tot_cc."</B></TD>
+			  ".(($avecP)?"<TD align=center><B>".number_format(($tot_tot!=0)?100*($tot_cc/$tot_tot):0,2)."</B></TD>":"")."
+			  <TD align=center><B>".number_format($tot_tot,2)."</B></TD>
+			  <TD align=center><B>".number_format($tot_act,2)."</B></TD>
+			  <TD align=center><B>".number_format($tot_ds_autr,2)."</B></TD>
+			  <TD align=center><B>".number_format($tot_par_autr,2)."</B></TD>
+			  <TD align=center><B>".number_format($tot_non_ass,2)."</B></TD>
+			  <TD align=center><B>".number_format($tot_trop_ass,2)."</B></TD>
+			</TR>";
+
+	$compCol=0;
+	$myxls->write($compteurLigne, $compCol, "Total", $tit_col_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_tnd, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_tnd/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_tnr, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_tne/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_tne, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_tnr/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_tnd+$tot_tnr+$tot_tne, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*(($tot_tnd+$tot_tnr+$tot_tne)/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_tad, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_tad/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_tar, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_tar/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_tae, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_tae/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_tad+$tot_tar+$tot_tae, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*(($tot_tad+$tot_tar)/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_a, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_a/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_r, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_r/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_d, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_d/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_prof, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_prof/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_cd, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_cd/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_ca, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_ca/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_cc, $tot_col_dec_format);	
+	if ($avecP) $myxls->write($compteurLigne, ++$compCol, ($tot_tot!=0)?100*($tot_cc/$tot_tot):0, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_tot, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_act, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_ds_autr, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_par_autr, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_non_ass, $tot_col_dec_format);	
+	$myxls->write($compteurLigne, ++$compCol, $tot_trop_ass, $tot_col_dec_format);	
+	$compteurLigne+=4;
+}
+function ecritEntete(){
+	global  $sigare, $myxls1,$myxls2,$myxls3,$myxls4,$myxls6,$myxls7,$myxls8,$myxlsM,$myxlsN,$myxlsS;
+	global $heading, $tit_col_format;
+	$mymyxls='myxls'.$sigare->Record['no_dept'];
+	${$mymyxls}->write(2, 3, "Liste des tâches du département ".$sigare->Record['no_dept'],$heading);	
+	${$mymyxls}->write(4, 0, "Trimestre ",$tit_col_format);	
+	${$mymyxls}->write(4, 1, "Type de tâche ",$tit_col_format);	
+	${$mymyxls}->write(4, 2, "No. employé ",$tit_col_format);	
+	${$mymyxls}->write(4, 3, "Nom",$tit_col_format);	
+	${$mymyxls}->write(4, 4, "Prénom ",$tit_col_format);	
+	${$mymyxls}->write(4, 5, "Activité ",$tit_col_format);	
+	${$mymyxls}->write(4, 6, "Fact. ratio ",$tit_col_format);	
+	${$mymyxls}->write(4, 7, "Inscrits ",$tit_col_format);	
+	${$mymyxls}->write(4, 8, "% tâche ",$tit_col_format);	
+
+}
+/* Écriture des lignes de détails pour chaque département	*/
+function ecritLigne($switchCol){
+	global  $myxls1,$myxls2,$myxls3,$myxls4,$myxls6,$myxls7,$myxls8,$myxlsM,$myxlsN,$myxlsS, $sigare, $compteurLigne;
+	global  $col_format,$tableTachesDonn,$dec_format,$dec_format2,$col_format_bold;
+	
+	$mymyxls='myxls'.$sigare->Record['no_dept'];
+	if ($switchCol==1) ${$mymyxls}->write($compteurLigne, 0, $sigare->Record['no_session'],$col_format);	
+	if ($switchCol==1 or $switchCol ==2) ${$mymyxls}->write($compteurLigne, 1, $tableTachesDonn[trim($sigare->Record['type_tache'])],$col_format_bold);	
+	if ($switchCol==1 or $switchCol ==2 or $switchCol ==3){
+		${$mymyxls}->write($compteurLigne, 2, $sigare->Record['no_emp'],$col_format);	
+		${$mymyxls}->write($compteurLigne, 3, $sigare->Record['nom_emp'],$col_format);	
+		${$mymyxls}->write($compteurLigne, 4, $sigare->Record['prenom_emp'],$col_format);	
+	}
+	if (trim($sigare->Record['type_tache']) ==9){	/* dégagements	*/	
+			${$mymyxls}->write($compteurLigne, 5, $sigare->Record['degagement'],$col_format);	
+			${$mymyxls}->write_blank($compteurLigne, 6);	
+			${$mymyxls}->write_blank($compteurLigne, 7);	
+			${$mymyxls}->write($compteurLigne, 8, $sigare->Record['nb_degage'],$dec_format);	
+	} elseif (trim($sigare->Record['type_tache']) ==3 or trim($sigare->Record['type_tache']) ==6){ /* banque encadrements	*/
+			${$mymyxls}->write($compteurLigne, 5, $sigare->Record['degagement']."(".$sigare->Record['ses_ant_rep'].")",$col_format);	
+			${$mymyxls}->write_blank($compteurLigne, 6);	
+			${$mymyxls}->write_blank($compteurLigne, 7);	
+			${$mymyxls}->write($compteurLigne, 8, $sigare->Record['pourc_tache'],$dec_format);	
+	
+	} else {
+		if (trim($sigare->Record['type_tache']) ==2 or trim($sigare->Record['type_tache']) ==5)	/* banque anticipation	*/
+			${$mymyxls}->write($compteurLigne, 5, $sigare->Record['sigle_cours']."-".$sigare->Record['grp_cours']."-".$sigare->Record['ses_ant_rep'],$col_format);		
+		else
+			${$mymyxls}->write($compteurLigne, 5, $sigare->Record['sigle_cours']."-".$sigare->Record['grp_cours'],$col_format);		
+		if ($sigare->Record['fact_ratio_s'] != 0)
+			${$mymyxls}->write($compteurLigne, 6, $sigare->Record['fact_ratio_s'],$dec_format2);
+		if ($sigare->Record['nb_inscrits'] != 0)	
+			${$mymyxls}->write($compteurLigne, 7, $sigare->Record['nb_inscrits'],$col_format);	
+		${$mymyxls}->write($compteurLigne, 8, $sigare->Record['pourc_tache'],$dec_format);	
+	}
+	$compteurLigne++;
+
+}
+
+/*	Total par type de tâche */
+
+function ecritTotTache($switchDept){
+	global $myxls1,$myxls2,$myxls3,$myxls4,$myxls6,$myxls7,$myxls8,$myxlsM,$myxlsN,$myxlsS, $sigare, $compteurLigne;
+	global  $col_format,$tableTachesDonn,$tot_col_dec_format,$totTypTache,$col_format_bold,$typeTacheAvant;
+	$mymyxls='myxls'.$switchDept;
+	${$mymyxls}->write($compteurLigne, 5, "Sous-total ".$tableTachesDonn[trim($typeTacheAvant)],$col_format_bold);
+	${$mymyxls}->write($compteurLigne, 8, $totTypTache,$tot_col_dec_format);
+	$compteurLigne+=2;
+}
+echo '
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l\'enseignement le '.$aujourdhui.' 			
+     </FONT>
+    </TD>
+  </TR>
+</TABLE>';
+
+/*	Affichage du tableau et création du fichier excel contenant ce tableau	*/
+
+$workbook =& new writeexcel_workbook($nomFich_tableau1);
+$myxls =& $workbook->addworksheet('Tableau ');
+
+
+// Création des formats pour le fichier excel
+
+$heading  =& $workbook->addformat(array(
+                                        'bold'    => 1,
+                                        'color'   => 'blue',
+                                        'size'    => 14,
+                                        'align'	=> 'center',
+                                        'merge'   => 1,
+                                        'border'	=> 3
+                                        ));
+
+$col_format =& $workbook->addformat(array(
+                                        'align' 	=> 'center'
+                                        ));
+$col_format_bold =& $workbook->addformat(array(
+                                        'align' 	=> 'right',
+                                        'bold'	=> 1
+                                        ));
+                                        
+$tit_col_format  =& $workbook->addformat(array(
+                                        'bold'    => 1,
+                                        'size'    => 12,
+                                        'align' 	=> 'vjustify',
+                                        'align' 	=> 'center',
+										'border'	=> 2
+//                                        'text_wrap' => 1
+                                        ));
+$tit_col_format_merg  =& $workbook->addformat(array(
+                                        'bold'    => 1,
+                                        'size'    => 12,
+                                        'align' 	=> 'vjustify',
+                                        'align' 	=> 'center',
+                                        'merge'	=> 1,
+                                        'border'	=> 2,
+                                        'text_wrap' => 1
+                                        ));
+
+$tot_col_format  =& $workbook->addformat(array(
+										'bold'    => 1,
+										'border'	=> 2,
+										'align'	=> 'center'));
+$tot_col_int_format  =& $workbook->addformat(array(
+                                        'bold'    => 1,
+										'border'	=> 2,
+                                        'num_format' => '###',
+                                        'align'	=> 'center'
+                                        ));
+$tot_col_dec_format  =& $workbook->addformat(array(
+                                        'bold'    => 1,
+										'border'	=> 2,
+                                        'num_format' => '##0.00',
+                                        'align'	=> 'center'
+                                        ));
+
+$dec_format =& $workbook->addformat(array(
+										'num_format' => '#,##0.00',
+										'align'	=> 'center'));
+$dec_format2 =& $workbook->addformat(array(
+										'num_format' => '#,##0.000',
+										'align'	=> 'center'));
+$int_format =& $workbook->addformat(array(
+										'num_format' => '###',
+										'align'	=> 'center'));
+
+
+$exercice=substr($sessionEte,0,4);
+
+if ($noDept != "") {
+	$sql="select nom_long_dept from departement where no_dept = '$noDept'";
+	$sigare->executeSql($sql);
+	$sigare->recordSuivant();
+	$nomDept=$sigare->Record["nom_long_dept"];
+}
+$myxls->write(1, 3, "Rapport sur les activités d'enseignement pour l'année ".$exercice.'-'.($exercice+1),$heading);
+$myxls->write_blank(1, 4,$heading);
+if ($noDept!= ""){
+	$myxls->write(2, 3, $nomDept,$heading);
+	$myxls->write_blank(2, 4,$heading);$compteurLigne=4;
+}
+echo '	   
+     		<P align=center><FONT size=3>Rapport sur les activités d\'enseignement pour l\'ann&eacute;e 
+			 <B>'.$exercice.'-'.($exercice+1).'</B></font> °(<A href="'.$nomFich_tableau1.'" target="blank" onmouseover="return overlib(\'Fichier contenant le détail des tâches par département\');" onmouseout="return nd();">Fichier Excel</A>)¬</P>';
+if ($noDept!= "")
+	echo '<P align=center><FONT size=3>'.$nomDept.'</font></P>';
+echo '
+<form name=Form1 method=post action="rapport_taches_ens.html">
+<input name="sessionEte" value="'.$sessionEte.'" type=hidden>
+<input name="noDept" value="'.$noDept.'" type=hidden>';
+echo 'Afficher les pourcentages:<input type=checkbox name="avecP" value="O" '.((isset($_REQUEST["avecP"]))?"checked":"").'><A HREF="javascript:document.Form1.submit();">
+        	<img src="'.$url_app.'images/actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;Actualiser';
+$trimAvant="";
+$tot_tnd=0;
+$tot_tnr=0;
+$tot_tne=0;
+$tot_tad=0;
+$tot_tar=0;
+$tot_tae=0;
+$tot_a=0;
+$tot_r=0;
+$tot_d=0;
+$tot_cd=0;
+$tot_ca=0;
+$tot_ds_autr=0;
+$tot_par_autr=0;
+$tot_non_ass=0;
+$tot_trop_ass=0;
+$g_tot_tnd=0;
+$g_tot_tnr=0;
+$g_tot_tne=0;
+$g_tot_tad=0;
+$g_tot_tar=0;
+$g_tot_tae=0;
+$g_tot_a=0;
+$g_tot_r=0;
+$g_tot_d=0;
+$g_tot_cd=0;
+$g_tot_ca=0;
+$g_tot_ds_autr=0;
+$g_tot_par_autr=0;
+$g_tot_non_ass=0;
+$g_tot_trop_ass=0;
+
+if ($noDept!="") $wclause=" where no_dept = '$noDept' ";
+else $wclause = "";
+$grdT=false;
+$sql = "select * from session.t1  $wclause
+			order by no_session,no_dept";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	
+		if ($trimAvant != $sigare->Record['no_session']){
+			if ($noDept==""){
+				if ($trimAvant != "") {
+					afficheTot();
+					echo '</TABLE>';
+					
+				}
+				afficheEntete(1);
+				$tot_tnd=0;
+				$tot_tnr=0;
+				$tot_tne=0;
+				$tot_tad=0;
+				$tot_tar=0;
+				$tot_tae=0;
+				$tot_a=0;
+				$tot_r=0;
+				$tot_d=0;
+				$tot_cd=0;
+				$tot_ca=0;
+				$tot_ds_autr=0;
+				$tot_par_autr=0;
+				$tot_non_ass=0;
+				$tot_trop_ass=0;
+			} else
+				if ($trimAvant == "") afficheEntete(2);
+			
+			$trimAvant=$sigare->Record['no_session'];
+		}
+		if($noDept =="")$typeLigne=1; else $typeLigne=2;
+		afficheligne($typeLigne);
+		$tot_tnd+=$sigare->Record['tach_norm_donn'];
+		$tot_tnr+=$sigare->Record['tach_norm_recup'];
+		$tot_tne+=$sigare->Record['tach_norm_encad'];
+		$tot_tad+=$sigare->Record['tach_app_donn'];
+		$tot_tar+=$sigare->Record['tach_app_recup'];
+		$tot_tae+=$sigare->Record['tach_app_encad'];
+		$tot_a+=$sigare->Record['tach_ant'];
+		$tot_r+=$sigare->Record['tach_recup'];
+		$tot_d+=$sigare->Record['tot_degage'];
+		$tot_cd+=$sigare->Record['cc_donn'];
+		$tot_ca+=$sigare->Record['cc_autr'];
+		$tot_ds_autr+=$sigare->Record['tot_ds_autre_dept'];
+		$tot_par_autr+=$sigare->Record['tot_par_autre_dept'];
+		$tot_non_ass+=$sigare->Record['tot_non_assign'];
+		$tot_trop_ass+=$sigare->Record['tot_trop_assign'];
+		$g_tot_tnd+=$sigare->Record['tach_norm_donn'];
+		$g_tot_tnr+=$sigare->Record['tach_norm_recup'];
+		$g_tot_tne+=$sigare->Record['tach_norm_encad'];
+		$g_tot_tad+=$sigare->Record['tach_app_donn'];
+		$g_tot_tar+=$sigare->Record['tach_app_recup'];
+		$g_tot_tae+=$sigare->Record['tach_app_encad'];
+		$g_tot_a+=$sigare->Record['tach_ant'];
+		$g_tot_r+=$sigare->Record['tach_recup'];
+		$g_tot_d+=$sigare->Record['tot_degage'];
+		$g_tot_cd+=$sigare->Record['cc_donn'];
+		$g_tot_ca+=$sigare->Record['cc_autr'];
+		$g_tot_ds_autr+=$sigare->Record['tot_ds_autre_dept'];
+		$g_tot_par_autr+=$sigare->Record['tot_par_autre_dept'];
+		$g_tot_non_ass+=$sigare->Record['tot_non_assign'];
+		$g_tot_trop_ass+=$sigare->Record['tot_trop_assign'];
+		
+};
+afficheTot();
+echo '</TABLE>';
+if ($noDept==""){
+	$tot_tnd=$g_tot_tnd;
+	$tot_tnr=$g_tot_tnr;
+	$tot_tne=$g_tot_tne;
+	$tot_tad=$g_tot_tad;
+	$tot_tar=$g_tot_tar;
+	$tot_tae=$g_tot_tae;
+	$tot_a=$g_tot_a;
+	$tot_r=$g_tot_r;
+	$tot_d=$g_tot_d;
+	$tot_cd=$g_tot_cd;
+	$tot_ca=$g_tot_ca;
+	$tot_ds_autr=$g_tot_ds_autr;
+	$tot_par_autr=$g_tot_par_autr;
+	$tot_non_ass=$g_tot_non_ass;
+	$tot_trop_ass=$g_tot_trop_ass;
+	$grdT=true;
+	afficheEntete(1);
+	afficheTot();
+	echo '</TABLE>';
+}
+echo '<BR><B>Notes:</B>
+<ul><li>Les assignations de tâches, dégagements et les contrats non officialisés sont inclus.
+<li>La colonne ÉQUIVALENT ACTIVITÉS est calculée de la façon suivante:<br>
+ total des assignations du département <br>+ les tâches non assignées <br>- les tâches assignées en plus <br>
+ - les charges autres que les cours pour les chargés de cours <br>- les dégagements 
+ <br>- les tâches normales et d\'appoint prises dans la banque d\'anticipation
+ <br>- les tâches normales et d\'appoint prises dans la banque d\'encadrements.</ul>';
+
+
+/***************************************************************************************************/
+
+/*	Écriture du détail des tâches par département, trimestre et types de tâches dans le 
+	fichier excel. Un tableau par département. 	*/
+
+if ($noDept=="" or $noDept=='1'){
+	$myxls1 =& $workbook->addworksheet('Département 1');
+	$myxls1->set_column(1,1,30);
+	$myxls1->set_column(2,2,20);
+	$myxls1->set_column(3,4,20);
+	$myxls1->set_column(5,5,50);
+	$myxls1->set_column(3,6,20);
+}
+if ($noDept=="" or $noDept=='2'){
+	$myxls2 =& $workbook->addworksheet('Département 2');
+	$myxls2->set_column(1,1,30);
+	$myxls2->set_column(2,2,20);
+	$myxls2->set_column(3,4,20);
+	$myxls2->set_column(5,5,50);
+	$myxls2->set_column(3,6,20);
+}
+if ($noDept=="" or $noDept=='3'){
+	$myxls3 =& $workbook->addworksheet('Département 3');
+	$myxls3->set_column(1,1,30);
+	$myxls3->set_column(2,2,20);
+	$myxls3->set_column(3,4,20);
+	$myxls3->set_column(5,5,50);
+	$myxls3->set_column(3,6,20);
+}
+if ($noDept=="" or $noDept=='4'){
+	$myxls4 =& $workbook->addworksheet('Département 4');
+	$myxls4->set_column(1,1,30);
+	$myxls4->set_column(2,2,20);
+	$myxls4->set_column(3,4,20);
+	$myxls4->set_column(5,5,50);
+	$myxls4->set_column(3,6,20);
+}
+if ($noDept=="" or $noDept=='6'){
+	$myxls6 =& $workbook->addworksheet('Département 6');
+	$myxls6->set_column(1,1,30);
+	$myxls6->set_column(2,2,20);
+	$myxls6->set_column(3,4,20);
+	$myxls6->set_column(5,5,50);
+	$myxls6->set_column(3,6,20);
+}
+if ($noDept=="" or $noDept=='7'){
+	$myxls7 =& $workbook->addworksheet('Département 7');
+	$myxls7->set_column(1,1,30);
+	$myxls7->set_column(2,2,20);
+	$myxls7->set_column(3,4,20);
+	$myxls7->set_column(5,5,50);
+	$myxls7->set_column(3,6,20);
+}
+if ($noDept=="" or $noDept=='8'){
+	$myxls8 =& $workbook->addworksheet('Département 8');
+	$myxls8->set_column(1,1,30);
+	$myxls8->set_column(2,2,20);
+	$myxls8->set_column(3,4,20);
+	$myxls8->set_column(5,5,50);
+	$myxls8->set_column(3,6,20);
+}
+if ($noDept=="" or $noDept=='M'){
+	$myxlsM =& $workbook->addworksheet('Département M');
+	$myxlsM->set_column(1,1,30);
+	$myxlsM->set_column(2,2,20);
+	$myxlsM->set_column(3,4,20);
+	$myxlsM->set_column(5,5,50);
+	$myxlsM->set_column(3,6,20);
+}
+if ($noDept=="" or $noDept=='N'){
+	$myxlsN =& $workbook->addworksheet('Département N');
+	$myxlsN->set_column(1,1,30);
+	$myxlsN->set_column(2,2,20);
+	$myxlsN->set_column(3,4,20);
+	$myxlsN->set_column(5,5,50);
+	$myxlsN->set_column(3,6,20);
+}
+if ($noDept=="" or $noDept=='S'){
+	$myxlsS =& $workbook->addworksheet('Département S');
+	$myxlsS->set_column(1,1,30);
+	$myxlsS->set_column(2,2,20);
+	$myxlsS->set_column(3,4,20);
+	$myxlsS->set_column(5,5,50);
+	$myxlsS->set_column(3,6,20);
+}
+$tableTachesDonn=array(
+		1=>"Tâches normales données",
+		2=>"Tâches normales banque ant.",
+		3=>"Tâches normales banque encad.",
+		4=>"Tâches données en appoint",
+		5=>"Tâches appoint banque ant.",
+		6=>"Tâches appoint banque encad.",
+		7=>"Tâches anticipées",
+		8=>"Tâches récupérées",
+		9=>"Dégagements",
+		10=>"Charges de cours",
+		11=>"Charges de cours autres");
+$deptAvant="";
+$compteurLigne=6;
+$totTypTache=0;
+$trimAvant="";
+if ($noDept=="")$wclause = ""; else $wclause = " and no_dept = '$noDept' ";
+$sql="select t.*,e.nom_emp,e.prenom_emp
+	from session.t300 t, employe e
+	where e.no_emp = t.no_emp  $wclause
+	order by no_dept, no_session,type_tache,no_emp,sigle_cours,grp_cours";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()){
+	if ($sigare->Record['no_dept'] != $deptAvant){
+		if ($deptAvant != ''){
+			ecritTotTache($deptAvant);
+			$totTypTache=0;
+		}
+		$deptAvant=$sigare->Record['no_dept'];
+		$trimAvant="";
+		ecritEntete();
+		$compteurLigne=6;
+	};
+	if ($trimAvant != $sigare->Record['no_session']){
+		if ($trimAvant != "")ecritTotTache($sigare->Record['no_dept']);
+		$totTypTache=0;
+		ecritLigne(1);
+		$trimAvant=$sigare->Record['no_session'];
+		$typeTacheAvant=$sigare->Record['type_tache'];
+		$noEmpAvant=$sigare->Record['no_emp'];
+	} elseif ($typeTacheAvant != $sigare->Record['type_tache']) {
+		ecritTotTache($sigare->Record['no_dept']);
+		$totTypTache=0;
+		ecritLigne(2);
+		$typeTacheAvant=$sigare->Record['type_tache'];
+		$noEmpAvant=$sigare->Record['no_emp'];
+	} elseif ($noEmpAvant != $sigare->Record['no_emp']){
+		ecritLigne(3);
+		$noEmpAvant=$sigare->Record['no_emp'];
+	} else 
+		ecritLigne(4);
+	$totTypTache+=$sigare->Record['pourc_tache']+$sigare->Record['nb_degage'];
+};
+ecritTotTache($deptAvant);
+$workbook->close();
+
+//fermer les bases de données
+include ($ferme_base);
+
+//ob_end_flush();
+imprimeFin();
+?>	                               

@@ -1,0 +1,411 @@
+<?
+/*********************************************************************************
+
+	Cette page permet de faire l'officialisation des assignations de tâches
+	par département. 
+
+	Auteur: S.L.	
+	
+	modifié le: 
+	
+	22-07-03 N.P. standardisation
+	22-04-04 S.L. Indication si le cours est annulé
+	29-08-05 S.L. Les récupérations d'anticipations apparaissaient au trimestre où le
+					cours a été donné.
+	19-02-07 S.L. flag_off n'était pas défini dans le select final.
+	14-01-11 S.L. Ajout d'hyperliens pour permettre de tout sélectionner ou désélectionner
+				dans une section.
+	
+*********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Liste pour oficialisation de l'attribution des tâches par département";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+
+//fonction javascript********************************
+?>
+<script language="JavaScript">
+function Check_all(container_id,state,check_name,longueur)
+ {
+  var checkboxes = document.getElementById(container_id).getElementsByTagName('input');
+  for (var i=0;i<checkboxes.length;i++)
+   {
+    if(checkboxes[i].type == 'checkbox')
+     {
+ 		if (checkboxes[i].name.substring(0,longueur) == check_name)
+	      	checkboxes[i].checked = state;
+     }
+   }
+  return true;
+ }
+
+function verifOk(nombreCours) {
+
+    verif = false;
+    
+    for (i=0; i< nombreCours; i++) {
+       if (document.Form1.elements[i].checked)
+       {
+       	 verif = true;
+       }
+    };
+
+    if (verif) {
+      if (confirm("Voulez-vous réellement enregistrer officiellement ces tâches?"))
+      {
+		document.Form1.action="officialise.html"
+		document.Form1.submit();
+      }
+    } else {
+      alert("Aucune assignation n'a été spécifiée");
+    }
+}
+</script>
+
+<?
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+
+if (ereg('MSIE',$HTTP_USER_AGENT)) {
+     echo "<p align=center><FONT SIZE = 5>".$saisons[strpos($sequence,substr($_REQUEST["session"],4,5))]. " " . substr($_REQUEST["session"],0,4) . "</font></p><BR><BR>\n";
+} else {
+     echo "<p class=titre align=center>".$saisons[strpos($sequence,substr($_REQUEST["session"],4,5))]. " " . substr($_REQUEST["session"],0,4) . "</p><BR><BR>\n";
+};
+echo '
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="CENTER" >
+	        <A href="entree_taches.html?noDept='.$noDept.'&session='.$session.'">Retour</A></TD>
+	  </TR>
+	</TABLE>
+     <form name=Form1 id="Form1" action="officialise.html" method=post>
+	';
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+$t1 = "tt_t_1" . $maintenant;
+
+/*	On met dans une table les assignations du département non officialisées */
+//$sql = "declare global temporary table session.$t1 as 
+//	select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,flag_ann='N',t.no_emp,
+//	nb_tache,ses_ant_rep,t.code_ens,nb_superv,flag_off,
+//	e.nom_emp,e.prenom_emp,g.desc_ens
+//	 from entree_taches_prof t, employe e, enseignement g , departement d
+//	 where 
+//	 	d.no_dept = '".$_REQUEST["noDept"]."' and
+//	 	(no_session = '".$_REQUEST["session"]."' or 
+//	 	ses_ant_rep = '".$_REQUEST["session"]."') and
+//	 	e.no_uni_adm = d.no_uni_adm
+//	  and 
+//	 flag_off in ('0') and t.no_emp = e.no_emp and 
+//	 t.code_ens = g.code_ens and t.code_ens != '3'
+//    	 on commit preserve rows
+//    	 with norecovery";
+$sql = "declare global temporary table session.$t1 as 
+	select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,flag_ann='N',t.no_emp,
+	nb_tache,ses_ant_rep,t.code_ens,nb_superv,flag_off,
+	e.nom_emp,e.prenom_emp,g.desc_ens
+	 from entree_taches_prof t, employe e, enseignement g , departement d
+	 where 
+	 	d.no_dept = '".$_REQUEST["noDept"]."' and
+	 	((no_session = '".$_REQUEST["session"]."' and (ses_ant_rep = ' ' or (ses_ant_rep != ' ' and t.code_ens = 'C'))) or 
+	 	ses_ant_rep = '".$_REQUEST["session"]."') and
+	 	e.no_uni_adm = d.no_uni_adm
+	  and 
+	 flag_off in ('0') and t.no_emp = e.no_emp and 
+	 t.code_ens = g.code_ens and t.code_ens != '3'
+    	 on commit preserve rows
+    	 with norecovery";
+$sigare->executeSql($sql);
+
+/* On indique les cours annulés */
+
+$sql = " update session.$t1 t from offre_crs_gr o
+		 set flag_ann = 'O' 
+		 where t.no_session = o.no_session and
+			t.sigle_cours = o.sigle_cours and
+			t.grp_cours = o.grp_cours and o.code_sta_offre = 'A'";
+$sigare->executeSql($sql);
+
+
+
+$nbCours = 0;
+/*	On affiche les assignations non officialisées */
+$sql = "select t.*,o.fact_ratio_s,o.nb_inscrits,e.nom_emp,e.prenom_emp,
+	g.desc_ens from session.$t1 t, 
+	offre_crs_gr o ,employe e, enseignement g
+	 where t.no_session = o.no_session and t.sigle_cours = o.sigle_cours 
+	 and t.grp_cours = o.grp_cours and t.no_emp = e.no_emp and 
+	 t.code_ens = g.code_ens and flag_off = '0' order by  
+	 sigle_cours, grp_cours,nom_emp,prenom_emp";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$codeCours = $sigare->Record["sigle_cours"];
+	$grpCours = $sigare->Record["grp_cours"];
+	$noSession = $sigare->Record["no_session"];
+	$flagAnn = $sigare->Record["flag_ann"];
+	$noEmp = trim($sigare->Record["no_emp"]);
+	$nbTache = number_format($sigare->Record["nb_tache"],3);
+	$sesAntRep = trim($sigare->Record["ses_ant_rep"]);
+	$codeEns = trim($sigare->Record["code_ens"]);
+	$nbSuperv = number_format($sigare->Record["nb_superv"],3);
+	$nomEmp = trim($sigare->Record["nom_emp"]);
+	$prenomEmp = trim($sigare->Record["prenom_emp"]);
+	$descEns = trim($sigare->Record["desc_ens"]);
+	$factRatio = number_format($sigare->Record["fact_ratio_s"],3);
+	$nbInscrits = $sigare->Record["nb_inscrits"];
+	$flagOff = $sigare->Record["flag_off"];
+	if ($nbCours == 0) {
+		echo '
+		<a href="Javascript:void(0)" onclick="Check_all(\'Form1\', true, \'off[\',4); return false;">Tout cocher</a> / <a href="Javascript:void(0)" onclick="Check_all(\'Form1\', false, \'off[\',4); return false;">Tout décocher</a>	<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+	  <TR>
+	    <TH ALIGN="CENTER" WIDTH="45" >CODE</TH>
+	    <TH ALIGN="CENTER">GRP </TH>
+	    <TH ALIGN="CENTER">ENSEIGNANT</TH>
+	    <TH ALIGN="CENTER">NB T&Acirc;CHE</TH>
+	    <TH ALIGN="CENTER">NB &Eacute;T.</TH>
+	    <TH ALIGN="CENTER">F. RATIO</TH>
+	    <TH ALIGN="CENTER">NB INSC.</TH>
+	    <TH ALIGN="CENTER">TRIM. REP.</TH>
+	    <TH ALIGN="CENTER">CODE ENS</TH>
+	    <TH ALIGN="CENTER">OFFICIALISER</TH>
+	  </TR>';
+	};	
+	echo '
+	  <TR>
+	    <TD ALIGN="LEFT" VALIGN="MIDDLE">'.(($noSession!=$_REQUEST["session"])?"ANT".$noSession."-":"").$codeCours.'</TD>
+	    <TD ALIGN="LEFT" VALIGN="MIDDLE">'.$grpCours.'</TD>
+	    <TD ALIGN="LEFT">'.
+		((trim($nomEmp) != '')? "$nomEmp,$prenomEmp-$noEmp" : "&nbsp;").
+	    '</td>
+	    <TD ALIGN="CENTER">';
+	if ($nbSuperv != 0.0 and ($flagOff == '0' or $flagOff == '1') and
+		$nbTache == 0.0){
+		echo   number_format($nbSuperv*$factRatio,3);
+	} else {
+		echo ($nbTache != 0.0)?"$nbTache" : "&nbsp;";
+	};
+?>
+	    </td>
+	    <TD ALIGN="CENTER">
+        <? echo  ($nbSuperv != 0.0)?"$nbSuperv" : "&nbsp;";?>
+	    </td>
+	    <TD ALIGN="CENTER">
+        <? echo (($factRatio == 0.0) ? "&nbsp;" : $factRatio)."</td>\n";?>
+	    <TD ALIGN="CENTER">
+        <? echo  (($nbInscrits == 0) ? "&nbsp;" : $nbInscrits)."</td>\n";?>
+	    <TD ALIGN="CENTER">
+        <? echo  (($sesAntRep == null) ? "&nbsp;" : $sesAntRep)."</td>\n";?>
+	    <TD>
+        <? echo (trim($descEns) != '') ?  "$descEns" : "&nbsp;";?>
+	    </td>
+	    <td align=center>
+<? 	if ($flagAnn == 'N') 
+		{
+			echo "<input type=checkbox name=\"off[$noSession-$codeCours-$grpCours-$noEmp-$codeEns]\">";
+			$nbCours++;
+		}
+		else echo "Cours annulé";
+?>
+	    </td>
+	  </TR>
+<?
+};
+
+if ($nbCours != 0) 
+	echo '
+	</table>';
+
+/* On affiche les dégagements non officialisés */
+
+$nbDegage=0;
+$sql = "select d.*,desc_degage,nom_emp,prenom_emp 
+	from entree_degage_prof d, employe e, degagement de , departement dp
+	where no_session = '$session'
+	and flag_off = '0' and e.no_emp = d.no_emp and
+	d.code_degage = de.code_degage and dp.no_dept = '".$_REQUEST["noDept"]."'
+	and dp.no_uni_adm = e.no_uni_adm
+	order by desc_degage";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	if ($nbDegage==0) {
+		echo '
+		<a href="Javascript:void(0)" onclick="Check_all(\'Form1\', true, \'offdeg[\',7); return false;">Tout cocher</a> / <a href="Javascript:void(0)" onclick="Check_all(\'Form1\', false, \'offdeg[\',7); return false;">Tout décocher</a>	<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+	<BR><B>D&Eacute;GAGEMENTS</B>
+	<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+	  <TR>
+	    <TH ALIGN="CENTER" WIDTH="45" >D&Eacute;GAGEMENT</TH>
+	    <TH ALIGN="CENTER">ENSEIGNANT</TH>
+	    <TH ALIGN="CENTER">NOMBRE</TH>
+	    <TH ALIGN="CENTER">OFFICIALISER</TH>
+	  </TR>';
+	};	
+	echo '
+	  <TR>
+	    <TD>'.$sigare->Record["desc_degage"];
+	if (trim($sigare->Record["remarque_degage"])!= '')
+		echo '(<A href="javascript:alert(\''.addslashes($sigare->Record["remarque_degage"]).'\');">REM</A>)';
+	echo '
+	    </td>
+	    <TD>'.$sigare->Record["nom_emp"].','.$sigare->Record["prenom_emp"].'-'.
+	    	$sigare->Record["no_emp"].'</TD>
+	    <TD>'.number_format($sigare->Record["nb_degage"],3).'</TD>
+	    <TD align=center><input type=checkbox name="offdeg['.$sigare->Record["no_session"].'-'.
+	    	$sigare->Record["code_degage"].'-'.$sigare->Record["no_emp"].']">
+	    </TD>
+	  </TR>';
+	$nbDegage++;
+}
+if ($nbDegage > 0) echo '
+	</TABLE>';
+
+
+$nbEncad=0;
+$sql = "select * from code_encadrement order by code_encadrement";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$tableEnc[$sigare->Record["code_encadrement"]]=$sigare->Record["desc_code_encadre"];
+}
+$sql = "select * from type_encadrement order by type_encadrement";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$tableType[$sigare->Record["type_encadrement"]]=$sigare->Record["desc_type_encadre"];
+}
+$tableEns=array(1=>'normale',3=>'appoint','R'=>'Fonds recherche','V'=>'Correction Banque',7=>'Fonds Développement',' '=>'&nbsp;');
+$tableStat=array('0'=>'temporaire','2'=>'officiel',' '=>'&nbsp;');
+
+/* On affiche les récupérations d'encadrements non officialisés  */
+
+$sql="select e.*,em.nom_emp,em.prenom_emp from entree_encadrement e, 
+	employe em, departement d
+	where no_session_recup = '$session'
+	and flag_off = '0' and e.no_emp = em.no_emp and
+	d.no_dept = '".$_REQUEST["noDept"]."'
+	and d.no_uni_adm = em.no_uni_adm";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$noEmp = $sigare->Record["no_emp"];
+	$cdperm = trim($sigare->Record["cdperm"]);
+	$nomEmp = trim($sigare->Record["nom_emp"]).",".trim($sigare->Record["prenom_emp"]);
+	$nomEtud = $sigare->Record["nom_etud"];
+	$prenomEtud = $sigare->Record["prenom_etud"];
+	$codeProg = $sigare->Record["code_prog"];
+	$codeEncadrement = $sigare->Record["code_encadrement"];
+	$pourcTache = number_format($sigare->Record["pourc_tache"],3);
+	$typeEncadrement = $sigare->Record["type_encadrement"];
+	$source = $sigare->Record["source"];
+	$noSession = $sigare->Record["no_session"];
+	$codeEns = $sigare->Record["code_ens"];
+	$pourcRecup = number_format($sigare->Record["pourc_recup"],3);
+	if ($nbEncad==0) echo '
+		<a href="Javascript:void(0)" onclick="Check_all(\'Form1\', true, \'offenc[\',7); return false;">Tout cocher</a> / <a href="Javascript:void(0)" onclick="Check_all(\'Form1\', false, \'offenc[\',7); return false;">Tout décocher</a>	<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+	<BR><B>ENCADREMENTS</B>
+	<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+	  <TR>
+	    <TH>ENSEIGNANT</TH>
+	    <TH ALIGN="CENTER">TRIM.</TH>
+	    <TH ALIGN="CENTER">CODE PERM.</TH>
+	    <TH ALIGN="CENTER">ÉTUDIANT</TH>
+	    <TH ALIGN="CENTER">PROG.</TH>
+	    <TH ALIGN="CENTER">ENCAD.</TH>
+	    <TH ALIGN="CENTER">%</TH>
+	    <TH ALIGN="CENTER">TYPE</TH>
+	    <TH ALIGN="CENTER">SOURCE</TH>
+	    <TH>% RÉCUP</TH>
+	    <TH>T&Acirc;CHE</TH>
+	    <TH>OFFICIALISER</TH>
+	  </TR>';
+	
+
+	echo "
+	  <TR>
+	    <TD>$nomEmp-$noEmp</TD>
+	    <TD>$noSession</TD>
+	    <TD>".(($cdperm != '')?$cdperm:"&nbsp;")."</TD>
+	    <TD>$nomEtud,$prenomEtud</TD>
+	    <TD align=center>$codeProg</TD>
+	    <TD>".$tableEnc[$codeEncadrement]."</TD>
+	    <TD align=center>$pourcTache</TD>
+	    <TD>".$tableType[$typeEncadrement]."</TD>
+	    <TD align=center>$source</TD>
+	    <TD align=center>".(($pourcRecup!= 0.0)?$pourcRecup:"&nbsp;")."</TD>
+	    <TD>".$tableEns[$codeEns]."</TD>
+	    <TD align=center><input type=checkbox name=\"offenc[$noSession;$noEmp;$codeEns;$cdperm;$nomEtud;$prenomEtud;$codeProg;$codeEncadrement;$pourcTache;$typeEncadrement;$source;$session;$pourcRecup]\"></TD>
+	  </TR>";	     
+	$nbEncad++;
+}
+if ($nbEncad > 0)
+	echo '
+	</table>';
+	
+if (($nbDegage + $nbCours + $nbEncad) > 0) {
+	echo '
+     <INPUT TYPE="hidden" NAME="session1" VALUE="'.$session.'" >
+     <INPUT TYPE="hidden" NAME="noDept1" VALUE="'.$noDept.'" >
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="center" WIDTH="100%">
+	     <INPUT TYPE="BUTTON" NAME="Submit1" VALUE="Officialiser" ONCLICK="verifOk('.($nbCours+$nbDegage+$nbEncad).');">
+	    </TD>
+	  </TR>
+	</TABLE></form>';
+
+} else {
+	echo "<P align=\"center\"><H2>Il n'y a aucune assignation de t&acirc;ches &agrave; officialiser pour ce d&eacute;partement.</h2></p>";
+};
+?>
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="CENTER" >
+	        <A href="entree_taches.html?noDept=<? echo "$noDept&session=$session" ?>">Retour</A></TD>
+	  </TR>
+	</TABLE>
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

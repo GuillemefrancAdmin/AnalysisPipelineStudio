@@ -1,0 +1,476 @@
+<?
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+//include($request_var); 		//récupération des variables de session
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinSigareBiq=1;
+
+//titre et lien de la page
+$titrePage="Questionnaires";
+
+//Buffer servant à permettre de faire la redirection
+ob_start();
+
+// Inclure le header
+$fic_css_section = $fic_css_biq;
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//Inclure les fonctions
+require_once($fonctions_eva);
+require_once($fonctions_biq);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+$noBanque = $_SESSION["noBanque"];
+
+$edit = false;
+
+$post = $_POST;
+
+//Ajout du gestionnaire d'erreurs
+include($c_gestion_erreurs);
+$gestion_erreur = new GestionErreur("messages.rsx");
+
+//Associer les erreurs à des champs
+$gestion_erreur->SetError("nom_questionnaire");
+$gestion_erreur->SetError("entete_questionnaire");
+$gestion_erreur->SetError("zoneIdentification");
+$gestion_erreur->SetError("temps_total");
+$gestion_erreur->SetError("bouton_questionnaire");
+$gestion_erreur->SetError("lbl_identification");
+
+$noQuestionnaire = $_GET["noQuestionnaire"];
+
+//Modification d'un questionnaire
+if(!empty($noQuestionnaire))
+	$edit = true;
+	
+$params = array();
+
+//Enregistrement
+if(!empty($post["envoi"]))
+{
+	$tamponDebut = explode("/", $post["date_debut_questionnaire"]); 
+	$post["date_debut_questionnaire"] = $tamponDebut[2] . "-" . $tamponDebut[1] . "-" . $tamponDebut[0];
+
+	$tamponFin = explode("/", $post["date_fin_questionnaire"]); 
+	$post["date_fin_questionnaire"] = $tamponFin[2] . "-" . $tamponFin[1] . "-" . $tamponFin[0];
+	
+	if(strtotime($post["date_debut_questionnaire"]) > strtotime($post["date_fin_questionnaire"]))
+		$post["date_fin_questionnaire"] = $post["date_debut_questionnaire"];
+		
+
+	//Enlève les caractères non alphanumériques
+	$post["nom_questionnaire"] = ereg_replace('[^A-Za-z0-9]','', $post["nom_questionnaire"]);
+
+	if(!empty($post["nom_questionnaire"]) && !empty($post["entete_questionnaire"]) && !empty($post["date_debut_questionnaire"]) &&
+		!empty($post["date_fin_questionnaire"]) && !empty($post["identification_usager"]) && $post["temps_total"] <= 999 && $post["temps_total"] >= 0 &&
+		(!empty($post["temps_total"]) || $post["temps_total"] == "0") && is_numeric($post["temps_total"]) && !empty($post["bouton_questionnaire"]) &&
+		($post["identification_usager"] != "E" || !empty($post["acces_etudiant_insc"]) || !empty($post["acces_etudiant_actif"]) ||
+		!empty($post["acces_etudiant_diplome"])))
+	{
+		if($post["envoi"] == "1")
+		{
+			$newIDQuestionnaire;
+			$rqtDernierID = "select max(no_questionnaire) AS maxID from BIQ_QUESTIONNAIRE";
+		
+			$sigare_biq->executeSql($rqtDernierID);
+	
+			if($sigare_biq->recordSuivant())
+				$newIDQuestionnaire = $sigare_biq->Record["maxID"] + 1;
+			else
+				return false;	//Faire qqch de brillant svp	
+				
+			$requete = "insert into BIQ_QUESTIONNAIRE ".
+                        "(no_questionnaire, no_version_questionnaire, no_banque, ".
+                        "etat_questionnaire, nom_questionnaire, type_questionnaire, ".
+                         "objectifs_questionnaire, courriel_si_passation, ".
+                         "courriel_si_destruction, lien_hypertexte, titre_lien_hypertexte, ".
+                         "mot_passe_questionnaire, acces_questionnaire, acces_compilation, ".
+                         "acces_corrige, acces_corrige_fin, affiche_questionnaire, ".
+                         "date_debut_questionnaire, date_fin_questionnaire, ".
+                         "identification_usager, temps_total, message_a_afficher, ".
+                         "affiche_explication, enregistrer_tests, ".
+                         "correction_formative, mois_conservation, ".
+                         "bouton_questionnaire, bouton_corrige, ".
+                         "bouton_compilation, entete_questionnaire, revoir_examen, ".
+                         "service_acces, type_minuterie, portee_minuterie, ".
+                         "nbr_mauvaise_reponse, cd_langue, cd_design_flash, ".
+                         "acces_etudiant_insc, acces_etudiant_diplome, acces_etudiant_actif)".
+                         "values ( ".$newIDQuestionnaire.", 1, ".$noBanque.", ".
+                         "'".$post["etat_questionnaire"]."', ".mssql_escape(stripslashes($post["nom_questionnaire"])).", '". $post["type_questionnaire"] ."', ".
+                         mssql_escape(stripslashes($post["objectifs_questionnaire"])) . ", '" . ($post["courriel_si_passation"]=='O'?'O':'N') . "', ".
+                         "'N', '', 'Questionnaire', ".
+                         mssql_escape(stripslashes($post["mot_passe_questionnaire"])).", '".$post["acces_questionnaire"]."', 'N', ".
+                         "'N', 'N', 'O', '" . $post["date_debut_questionnaire"] . "' , '" . $post["date_fin_questionnaire"] . "', ".
+                         "'".$post["identification_usager"]."', ".validateint($post["temps_total"]).", ".mssql_escape(stripslashes($post["message_a_afficher"])).", ".
+                         "'O', 'O', 'N', 6, ". mssql_escape(stripslashes(substr($post["bouton_questionnaire"], 0, 40))).", 'Correction', ".
+                         "'Compilation', ".mssql_escape(stripslashes($post["entete_questionnaire"])).", '".$post["revoir_examen"]."', ".
+                         "'N', '', '', 0, 'FR', 'N', '".$post["acces_etudiant_insc"]."', '".$post["acces_etudiant_diplome"]."', '".$post["acces_etudiant_actif"]."')";
+                  
+			$sigare_biq->executeSql($requete);
+		}
+		elseif($post["envoi"] == "2")
+		{
+			$rqtLastVersion = "SELECT max(no_version_questionnaire) AS maxVersion FROM BIQ_QUESTIONNAIRE WHERE no_questionnaire = " . $noQuestionnaire;
+	
+			$sigare_biq->executeSql($rqtLastVersion);
+			
+			$noVersionQuestionnaire = 1;
+			
+			if($sigare_biq->recordSuivant())
+				$noVersionQuestionnaire = $sigare_biq->Record["maxVersion"];
+
+			$requeteMod = "UPDATE BIQ_QUESTIONNAIRE SET etat_questionnaire = '".$post["etat_questionnaire"]."' , nom_questionnaire = '" . stripslashes($post["nom_questionnaire"]) . "', entete_questionnaire = " . mssql_escape(stripslashes($post["entete_questionnaire"])) . ", objectifs_questionnaire = " . mssql_escape(stripslashes($post["objectifs_questionnaire"])) . 
+						", type_questionnaire = '" . $post["type_questionnaire"] . "', revoir_examen = '" . $post["revoir_examen"] . "', acces_questionnaire = '" . $post["acces_questionnaire"] . "', bouton_questionnaire = " . mssql_escape(stripslashes($post["bouton_questionnaire"])) .
+						", date_debut_questionnaire = '" . $post["date_debut_questionnaire"] . "', date_fin_questionnaire = '" . $post["date_fin_questionnaire"] . "', mot_passe_questionnaire = " . mssql_escape(stripslashes($post["mot_passe_questionnaire"])) . ", identification_usager = '" . $post["identification_usager"] . 
+						"', acces_etudiant_insc = '" . ($post["acces_etudiant_insc"]=='O'?'O':'N')  . "', acces_etudiant_diplome = '" . ($post["acces_etudiant_diplome"]=='O'?'O':'N') . "', acces_etudiant_actif = '" . ($post["acces_etudiant_actif"]=='O'?'O':'N') . 
+						"', message_a_afficher = " . mssql_escape(stripslashes($post["message_a_afficher"])) . ", temps_total = '" . validateint($post["temps_total"]) . "', courriel_si_passation = '" . $post["courriel_si_passation"] . 
+						"' WHERE no_questionnaire = " . $noQuestionnaire . " AND no_version_questionnaire = " . $noVersionQuestionnaire;				
+			
+			$sigare_biq->executeSql($requeteMod);
+		}
+	
+		include ($ferme_base);
+		
+		$redirect = "";
+		
+		if($edit)
+			$redirect = "Location: biqw017.html?noQuestionnaire=" .$noQuestionnaire . "&succes=1";
+		else
+			$redirect = "Location: biqw017.html?noQuestionnaire=" . $newIDQuestionnaire . "&succes=1";
+		
+		header($redirect);
+	}
+	else
+	{
+		$gestion_erreur->StartBuffer();
+		
+		$edit = true;
+		
+		$params = $post;
+
+		if(empty($params["nom_questionnaire"]))
+			$gestion_erreur->AddError("nom_questionnaire",MSG_ERR_NOM_QUESTIONNAIRE);
+			
+		if(empty($params["entete_questionnaire"]))
+			$gestion_erreur->AddError("entete_questionnaire",MSG_ERR_ENTETE_QUESTIONNAIRE);
+			
+		if(empty($params["identification_usager"]) && $post["type_questionnaire"] == "E")
+			$gestion_erreur->AddError("zoneIdentification",MSG_ERR_IDENTIFICATION_QUESTIONNAIRE);			
+			
+		if((empty($params["temps_total"]) && $params["temps_total"] != "0") || $post["temps_total"] > 999 || $post["temps_total"] < 0 || !is_numeric($post["temps_total"]))
+			$gestion_erreur->AddError("temps_total",MSG_ERR_TEMPS_QUESTIONNAIRE);
+		
+		if(empty($params["bouton_questionnaire"]))
+			$gestion_erreur->AddError("bouton_questionnaire",MSG_ERR_BOUTON_QUESTIONNAIRE);
+			
+		if(($params["identification_usager"] == "E") && (empty($params["acces_etudiant_insc"]) &&
+			empty($params["acces_etudiant_actif"]) && empty($params["acces_etudiant_diplome"])))
+			$gestion_erreur->AddError("zoneIdentification",MSG_ERR_RADIO_QUESTIONNAIRE);
+		
+		$gestion_erreur->StopBuffer();
+	}
+}
+elseif($edit)
+{
+	$rqtQuestionnaire = "SELECT etat_questionnaire, nom_questionnaire, entete_questionnaire, CONVERT(varchar(MAX),objectifs_questionnaire) as objectifs_questionnaire, type_questionnaire, revoir_examen, acces_questionnaire, bouton_questionnaire, date_debut_questionnaire, date_fin_questionnaire, identification_usager, acces_etudiant_insc, acces_etudiant_actif, acces_etudiant_diplome, message_a_afficher, temps_total, courriel_si_passation FROM BIQ_QUESTIONNAIRE q1 WHERE no_questionnaire = " . $noQuestionnaire . " AND no_version_questionnaire IN (SELECT MAX(q2.no_version_questionnaire) FROM BIQ_QUESTIONNAIRE q2 WHERE q1.no_questionnaire = q2.no_questionnaire)";
+	
+	$sigare_biq->executeSql($rqtQuestionnaire);
+	
+	if($sigare_biq->recordSuivant())
+	{
+		$params = $sigare_biq->Record;
+		$params["no_questionnaire"] = $noQuestionnaire;
+	}
+}
+else
+{
+	$maintenant = getdate();
+
+	$params["date_debut_questionnaire"] = $maintenant["year"] . "-" . $maintenant["mon"] . "-" . $maintenant["mday"];
+	$params["date_fin_questionnaire"] = $maintenant["year"] . "-" . $maintenant["mon"] . "-" . $maintenant["mday"];
+}
+
+ob_end_flush();
+
+function validateint($aValider) 
+{
+	$intRetVal = 0;
+	
+	$IntValue = intval($aValider);
+	$StrValue = strval($IntValue);
+	if($StrValue == $aValider) 
+		$intRetVal = $IntValue;
+	
+	return $intRetVal;
+}
+
+
+function logDebug($message)
+{
+	$file = "logMark.txt";
+	$handle = fopen($file, 'a');
+
+	fwrite($handle, $message . "\n");
+
+	fclose($handle); 
+}
+
+?>
+
+
+<script type="text/javascript">
+
+//variables image pour le calendrier
+var ImageURL = '<?=$url_img;?>calendar.jpg';
+var NextURL = '<?=$url_img;?>next.gif';
+var PrevURL = '<?=$url_img;?>prev.gif';
+
+function resetCheckBox()
+{
+	var inscrits = document.getElementById("acces_etudiant_insc");
+	inscrits.checked = false;
+	inscrits.disabled = true;
+	
+	var actifs = document.getElementById("acces_etudiant_actif");
+	actifs.checked = false;
+	actifs.disabled = true;
+	
+	var diplomes = document.getElementById("acces_etudiant_diplome");
+	diplomes.checked = false;
+	diplomes.disabled = true;
+}
+
+function enableCheckBox()
+{
+	var inscrits = document.getElementById("acces_etudiant_insc");
+	inscrits.disabled = false;
+	
+	var actifs = document.getElementById("acces_etudiant_actif");
+	actifs.disabled = false;
+	
+	var diplomes = document.getElementById("acces_etudiant_diplome");
+	diplomes.disabled = false;
+}
+
+function envoyer()
+{
+    document.creerQuestionnaire.submit();
+}
+
+</script>
+
+<style>	
+	
+	#creationQ dl {
+		style: PLAIN;
+		margin-left: 20px;
+	}
+	
+	#creationQ label {
+		display: block;
+	}
+	
+	#creationQ textarea {
+		width: 80%;
+	}
+	
+	#creationQ label, input, select {
+		margin-bottom: 5px;
+	}
+	
+	#entete_questionnaire {
+		width: 50%;
+	}
+	
+	#nom_questionnaire {
+		width: 50%;
+	}
+	
+	#temps_total {
+		width: 50%;
+	}
+	
+	#bouton_questionnaire {
+		width: 50%;
+	}
+	
+	#inputLong {
+		width: 50%;
+	}
+	
+	#temps_total {
+		width: 10%;
+	}
+
+</style>
+
+<script type="text/javascript" src="<?=$calendrier;?>"></script>
+
+<div id="partie_droite">
+
+	<h1>Création du questionnaire</h1>
+	
+	<div id="boite_outils">
+	
+	<? getMenuHaut($_SESSION["noBanque"], $url_img);?>
+	
+	<a href="biqw001e.html"><img src="<?=$url_img;?>retour.gif" alt="Niveau supérieur" title="Niveau supérieur" align="center" /></a>
+	<img src="<?=$url_img;?>separateur.gif" align="center" />
+	<a href="javascript:envoyer();"> <img src="<?=$url_img;?>enregistrer.gif" title="Enregistrer" alt="Enregistrer" align="center"/> </a> 
+	</div>
+	
+	<form id="creerQuestionnaire" name="creerQuestionnaire" method="post" action="biqw017.html<?if($edit && !empty($noQuestionnaire)) echo "?noQuestionnaire=" . $noQuestionnaire; ?>">
+
+		<div id="creationQ">
+		<fieldset>
+		<legend>A-Généralités</legend>
+		
+				<label for="nom_questionnaire">Nom du questionnaire <span class="obligatoire">*</span></label>
+				<input id="nom_questionnaire" name="nom_questionnaire" value="<? if($edit) echo stripslashes($params["nom_questionnaire"]); ?>"/>
+				<br />
+				
+				<label for="entete_questionnaire">En-tête du questionnaire <span class="obligatoire">*</span></label>
+				<input id="entete_questionnaire" name="entete_questionnaire" value="<? if($edit) echo stripslashes($params["entete_questionnaire"]); ?>" />
+				<br />
+				
+				<label>Présentation et consigne </label>
+				<textarea rows="3" name="objectifs_questionnaire"><? if($edit) echo stripslashes($params["objectifs_questionnaire"]); ?></textarea>
+				<br />	
+				
+				<label for="type_questionnaire">Type de questionnaire <span class="obligatoire">*</span></label>
+				<select id="inputLong" name="type_questionnaire">
+					<option value="E">Appréciation des enseignements</option>
+				</select>
+				<br />	
+				
+				<label for="revoir_examen">Une fois terminé, l'usager </label>
+				<select id="inputLong" name="revoir_examen">
+					<option value="N" <? if($edit && $params["revoir_examen"] == "N") echo " selected=\"selected\""; ?>>ne peut pas retourner modifier son test</option>
+					<option value="O" <? if($edit && $params["revoir_examen"] == "O") echo " selected=\"selected\""; ?>>peut retourner modifier son test</option>
+				</select>
+				
+				<label for="etat_questionnaire">État du questionnaire</label>
+				<select name="etat_questionnaire">
+					<option value="A" <? if($edit && $params["etat_questionnaire"] == "A") echo " selected=\"selected\""; ?>>Accessible</option>
+					<option value="D" <? if($edit && $params["etat_questionnaire"] == "D") echo " selected=\"selected\""; ?>>Désactivé</option>
+				</select>
+
+		</fieldset>
+		
+		<fieldset>
+		<legend>B-Fonctions disponibles aux usagers</legend>
+		
+				<label for="acces_questionnaire">Passage du questionnaire, accessible</label>
+				<select id="acces_questionnaire" name="acces_questionnaire">
+					<option value="O" <? if($edit && $params["acces_questionnaire"] == "O") echo " selected=\"selected\""; ?>>oui</option>
+					<option value="N" <? if($edit && $params["acces_questionnaire"] == "N") echo " selected=\"selected\""; ?>>non</option>
+				</select>
+				<br />	
+				
+		
+				<label for="bouton_questionnaire">Texte du bouton d'accès <span class="obligatoire">*</span></label>
+				<input id="bouton_questionnaire" name="bouton_questionnaire" value="<? if($edit) echo stripslashes($params["bouton_questionnaire"]); else echo "Effectuer l'appréciation"; ?>" />
+	
+		</fieldset>
+		
+		<fieldset>
+		<legend>C-Accès et sécurité</legend>
+				
+				<div id="zoneDateDebut">	
+				<label id="lbl_date_debut_questionnaire">Date d'accès au questionnaire: <span class="obligatoire">*</span></label>
+
+				<input type="hidden" name="date_debut_questionnaire_av" value="<? $tampon = explode("-", $params["date_debut_questionnaire"]); echo $tampon[2] . "/" . $tampon[1] . "/" . $tampon[0]; ?>">
+				<script>DateInput('date_debut_questionnaire', true, 'DD/MM/YYYY',"<? echo $tampon[2] . "/" . $tampon[1] . "/" . $tampon[0]; ?>")</script>
+				</div>
+				
+				<div id="zoneDateFin">
+				<label id="lbl_date_fin_questionnaire">Date limite d'accès au questionnaire: <span class="obligatoire">*</span></label>
+				
+				<input type="hidden" name="date_fin_questionnaire_av" value="<? $tampon = explode("-", $params["date_fin_questionnaire"]); echo $tampon[2] . "/" . $tampon[1] . "/" . $tampon[0]; ?>">
+				<script>DateInput('date_fin_questionnaire', true, 'DD/MM/YYYY',"<? echo $tampon[2] . "/" . $tampon[1] . "/" . $tampon[0]; ?>")</script>
+				</div>
+		
+		<div id="zoneIdentification">		
+		<label id="lbl_identification">Identification des usagers: <span class="obligatoire">*</span></label>
+
+		<dl>
+			<dt><input type="radio" name="identification_usager" id="identification_usager" value="N" onclick="resetCheckBox();" <?if($edit && $params["identification_usager"] == "N") echo " checked=\"checked\""; ?>>Aucune identification usager(collecte d'information + mot de passe entrée au questionnaire)</input></dt>
+			<dt><input type="radio" name="identification_usager" id="identification_usager" value="I" onclick="resetCheckBox();" <?if($edit && $params["identification_usager"] == "I") echo " checked=\"checked\""; ?>>Membres de l'intranet(SIGARE)</input></dt>
+			<dt><input type="radio" name="identification_usager" id="identification_usager" value="E" onclick="enableCheckBox();" <?if($edit && $params["identification_usager"] == "E") echo " checked=\"checked\""; ?>>Étudiants de l'UQAC</input></dt>
+			<dd><input type="checkbox" name="acces_etudiant_insc" id="acces_etudiant_insc" value="O" <?if($edit && $params["identification_usager"] != "E") echo "disabled=\"disabled\""; ?> <?if($edit && $params["identification_usager"] == "E" && $params["acces_etudiant_insc"] == "O") echo " checked=\"checked\""; ?>>qui sont inscrits à l'UQAC à la présente session ou suivantes</input></dd>
+			<dd><input type="checkbox" name="acces_etudiant_actif" id="acces_etudiant_actif" value="O" <?if($edit && $params["identification_usager"] != "E") echo "disabled=\"disabled\""; ?> <?if($edit && $params["identification_usager"] == "E" && $params["acces_etudiant_actif"] == "O") echo " checked=\"checked\""; ?>>OU qui sont actifs dans au moins un programme</input></dd>
+			<dd><input type="checkbox" name="acces_etudiant_diplome" id="acces_etudiant_diplome" value="O" <?if($edit && $params["identification_usager"] != "E") echo "disabled=\"disabled\""; ?> <?if($edit && $params["identification_usager"] == "E" && $params["acces_etudiant_diplome"] == "O") echo " checked=\"checked\""; ?>>OU qui sont diplômés dans au moins un programme</input></dd>
+		</dl>
+		</div>
+		</fieldset>
+
+		<fieldset>
+		<legend>D-Éléments à afficher une fois le questionnaire rempli par l'usager</legend>
+		
+				<label for="message_a_afficher">Message à la fin</label>
+				<textarea rows="3" name="message_a_afficher"><? if($edit) echo stripslashes($params["message_a_afficher"]); ?></textarea>
+	
+		</fieldset>
+		
+		<fieldset>
+		<legend>E-Autres paramètres</legend>
+
+				<label for="temps_total">Temps total alloué au questionnaire : (0 si aucune limite de temps) <span class="obligatoire">*</span></label>
+				<input id="temps_total" name="temps_total" value="<? if($edit) echo $params["temps_total"]; ?>"/>
+
+		
+		</fieldset>
+
+	</div>
+	<label for="courriel_si_passation">Je désire recevoir un courriel lorsqu'il y a passage du questionnaire par un usager</label>
+	<input type="checkbox" id="courriel_si_passation" name="courriel_si_passation" value="O" <?if($edit && $params["courriel_si_passation"] == "O") echo " checked=\"checked\""; ?> />
+		
+	
+	<fieldset class="enregistrer">
+	<input type="hidden" id="envoi" name="envoi" value=<?if($edit && !empty($noQuestionnaire)) echo "\"2\""; else echo "\"1\""; ?> />
+	<input type="submit" />
+	</fieldset>
+	</form>
+
+</div>
+
+<?
+   
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+if($_GET["succes"] == "1")
+{
+	$gestion_erreur->StartBuffer();
+	$gestion_erreur->AlertSuccess(MSG_SUCCES_QUESTIONNAIRE);
+	$gestion_erreur->StopBuffer();
+}
+
+$gestion_erreur->ShowError();
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+?>

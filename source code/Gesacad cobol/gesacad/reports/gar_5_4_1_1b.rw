@@ -1,0 +1,518 @@
+   /*  
+      Modifications:
+
+*       04-07-29        A.D.    - Ajustement de la longueur du rapport de
+*                                 61 à 49 pour permettre l'impression en
+*                                 format PDF.
+
+      GAR_5_4_1_1b - ACTIVITÉS D'ENSEIGNEMENT SELON LE NOMBRE DE CRÉDITS
+      =================================================================
+		(total pour l'année)
+   */
+
+.name 	GAR_5_4_1_1b
+.output gar_5_4_1_1b.lis
+
+.setup
+   create table $tt_4b  as
+	select distinct cycle_cours, nb_credits,
+	      nb_reg=0.0, nb_ant=0.0, nb_appoint=0.0, nb_charg=0.0,
+	      nb_ss = 0.0, nb_autre=0.0, nb_rep=0.0, nb_recher=0.0, nb_total=0.0
+	  from  $tt_4 ;
+
+
+   create table $tt_3 as
+	select cycle_cours, nb_credits,
+		nb_reg= sum(nb_reg)
+	  from $tt_4 t4
+          group by cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4b t4b
+	from $tt_3 t3
+	set nb_reg= t3.nb_reg
+	where  	t4b.cycle_cours = t3.cycle_cours  and
+		t4b.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select cycle_cours, nb_credits,
+	 	nb_ant = sum(nb_ant)
+	  from $tt_4 t4
+          group by cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4b t4b
+	from $tt_3 t3
+	set nb_ant = t3.nb_ant
+	where  	t4b.cycle_cours = t3.cycle_cours  and
+		t4b.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select cycle_cours, nb_credits,
+	 	nb_appoint = sum(nb_appoint)
+	  from $tt_4 t4
+          group by cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4b t4b
+	from $tt_3 t3
+	set nb_appoint =  t3.nb_appoint 
+	where  	t4b.cycle_cours = t3.cycle_cours  and
+		t4b.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select cycle_cours, nb_credits,
+	 	nb_charg = sum(nb_charg)
+	  from $tt_4 t4
+          group by cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4b t4b
+	from $tt_3 t3
+	set nb_charg =  t3.nb_charg
+	where  	t4b.cycle_cours = t3.cycle_cours  and
+		t4b.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select cycle_cours, nb_credits,
+	 	nb_ss = sum(nb_ss)
+	  from $tt_4 t4
+          group by cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4b t4b
+	from $tt_3 t3
+	set nb_ss =  t3.nb_ss
+	where  	t4b.cycle_cours = t3.cycle_cours  and
+		t4b.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select cycle_cours, nb_credits,
+	 	nb_autre = sum(nb_autre)
+	  from $tt_4 t4
+          group by cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4b t4b
+	from $tt_3 t3
+	set nb_autre =  t3.nb_autre 
+	where  	t4b.cycle_cours = t3.cycle_cours  and
+		t4b.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select cycle_cours, nb_credits,
+	 	nb_rep = sum(nb_rep)
+	  from $tt_4 t4
+          group by cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4b t4b
+	from $tt_3 t3
+	set nb_rep =  t3.nb_rep
+	where  	t4b.cycle_cours = t3.cycle_cours  and
+		t4b.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select cycle_cours, nb_credits,
+	 	nb_total = sum(nb_total)
+	  from $tt_4 t4
+          group by cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4b t4b
+	from $tt_3 t3
+	set nb_total =  t3.nb_total
+	where  	t4b.cycle_cours = t3.cycle_cours  and
+		t4b.nb_credits = t3.nb_credits;
+
+.cleanup
+   drop table $tt_3, $tt_4, $tt_4b ;
+
+
+
+
+.query
+       select t.*  from $tt_4b  t
+
+
+.sort	cycle_cours, nb_credits
+.format nb_total,nb_reg,nb_ant,nb_appoint,nb_charg,nb_autre (f10.2)
+
+.formfeeds
+
+
+
+.header	REPORT
+	.pl 60
+	.leftmargin 1
+	.rightmargin 132
+	.newpage
+
+
+
+.head	PAGE
+	.nl 
+	.pr 	"UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+	.rt
+	.pr 	"PAGE:" ,page_number(f3)
+	.nl 
+	.ce
+	.pr 	"ACTIVITÉS D'ENSEIGNEMENT SELON LE NOMBRE DE CRÉDITS"
+	.nl
+	.pr 	"(GAR_5_4_1)"
+        .T 56 .pr "SOMMAIRE ANNUEL"
+        .rt .pr current_date(d'03/02/1901')
+	.NL  .ce .pr 	left($session2, 4)(c4) "-" left($session1, 4)(c4)
+	.nl 2 
+	.u
+	.pr 	"TRIMESTRES:  ÉTÉ " left($session2, 4)(c4)
+	.pr	", AUTOMNE " left($session2, 4)(c4)
+	.pr 	", HIVER " left($session1, 4)(c4)
+	.nou
+
+	.nl 2 
+	.t 40 .pr	
+	   "PMUN     PMUN      PMUN       PMUN      CHARGES   SUP. DE    AUTRES"
+	.t 115 .pr	
+  		"TOTAL    TÂCHES"
+	.nl
+	.t 40  .pr	
+	 "RÉG.    ANTICIP.  APPOINT  FD DE RECH.  DE COURS   STAGES   PERSONNES"
+	.t 115 .pr	
+		"        REPORTÉES"
+
+
+
+
+.head	cycle_cours
+	.nl
+	.u
+	.pr	"CYCLE: " cycle_cours
+	.nou
+	.nl
+
+
+
+.detail
+	.if nb_credits = 99.
+	.then
+		.nl
+		.pr	"SUPERVISION (EN ÉQUI-"
+	.else
+	   .if nb_total > 0  
+	   .then
+		.nl
+		.pr	"COURS DE " nb_credits ("zn.n")
+		.if nb_credits > 1.0 
+		.then
+			.pr	" CRÉDITS"
+		.else
+			.pr	" CRÉDIT"
+	    	.endif
+	   .endif
+	.endif
+
+	.if nb_total > 0  
+	.then
+	    .t 37  
+		.pr nb_reg ("zzzz.zz") "   " 
+		.pr nb_ant ("zzzz.zz") "   " 
+		.pr nb_appoint ("zzzz.zz") "   "
+
+		.if nb_recher  > 0.00 
+		.then
+			.pr nb_recher  ("zzzz.zz") "      "
+		.else
+			.pr "             "
+	    	.endif
+
+		.pr nb_charg ("zzzz.zz") "   "
+		.pr nb_SS ("zzzz.zz") "   "
+
+		.if (nb_autre - nb_charg) > 0.00    
+		.then
+			.pr (nb_autre - nb_charg)  ("zzzz.zz") 
+	    	.endif
+
+		.t 112 .pr nb_total ("zzzzzn.nn") 
+		.t 123 .pr nb_rep ("zzzz.zz")
+	.endif
+
+
+	.if nb_credits = 99.
+	.then
+		.nl
+		.pr	"VALENT DE 3 CRÉDITS)"
+	.else
+	   .if nb_total > 0.0
+	   .then
+		.nl
+	   .endif
+	.endif
+
+
+
+
+
+
+
+.footer	cycle_cours
+	.t 35	.pr	
+    "--------------------------------------------------------------------------"
+	.t 109  .pr  "------------  ---------"
+
+	.nl  .t 37  
+		.pr sum(nb_reg) ("zzzz.zz") "   "
+		.pr sum(nb_ant) ("zzzz.zz") "   "
+		.pr sum(nb_appoint) ("zzzz.zz") "   "
+
+		.if sum(nb_recher)  > 0.00 
+		.then
+			.pr sum(nb_recher)  ("zzzz.zz") "      "
+		.else
+			.pr "             "
+	    	.endif
+
+		.pr sum(nb_charg) ("zzzz.zz") "   "
+		.pr sum(nb_SS) ("zzzz.zz") "   "
+
+		.if (sum(nb_autre) - sum(nb_charg)) > 0.00    
+		.then
+		  .pr (sum(nb_autre) - sum(nb_charg)) ("zzzz.zz") 
+		.endif
+
+		.t 112 .pr sum(nb_total) ("zzzzzn.nn") 
+		.t 123 .pr sum(nb_rep) ("zzzz.zz")
+
+
+	.nl 2 .t 37
+	.if	(sum(nb_total) ) > 0.00  
+	.then
+		.pr 100 * sum(nb_reg) / sum(nb_total) ("zzzz.zz") 
+		.if (100 * sum(nb_reg) / sum(nb_total))  > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+	.endif
+
+	.if sum(nb_total) > 0  
+	.then
+		.pr	100 * sum(nb_ant) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_ant) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+	.endif
+
+	.if	sum(nb_total) > 0   
+	.then
+		.pr	100 * sum(nb_appoint) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_appoint) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+	.endif
+
+	.if	sum(nb_total) > 0   
+	.then
+		.pr	100 * sum(nb_recher) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_recher) / sum(nb_total)) > 0  
+		.then
+			.pr "%     "
+		.else
+			.pr "      "
+		.endif
+	.endif
+
+	.if	sum(nb_total) > 0     
+	.then
+		.pr	100 * sum(nb_charg) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_charg) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+	.endif
+
+	.if	sum(nb_total) > 0   
+	.then
+		.pr	100 * sum(nb_ss) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_ss) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+	.endif
+
+
+	.if (sum(nb_autre) - sum(nb_charg)) > 0.00    
+	.then
+		.pr	
+	100 * (sum(nb_autre) - sum(nb_charg)) / sum(nb_total) ("zzzz.zz") 
+	  .if (100 * (sum(nb_autre) - sum(nb_charg)) / sum(nb_total)) > 0 
+	  .then
+			.pr "%  "
+	  .else
+			.pr "   "
+	  .endif
+	.endif
+
+	.nl
+
+
+
+
+
+.footer	page
+	.need 8
+	.nl 3
+	.u  .pr	"NOTES:"  .nou
+	.t 8 .pr	"LES TÂCHES DES PMUN RÉGULIERS COMPRENNENT LES TÂCHES NORMALES "
+	    .pr "ET LES TÂCHES NORMALES PARTIELLES"
+	.NL
+	.t 8 .PR	"LES TÂCHES DES AUTRES PERSONNES COMPRENNENT TOUS LES AUTRES "
+	    .pr "TYPES DE TÂCHES TELS QUE LES CHARGES DE COURS"
+	.nl 2
+	.t 8 .pr	"PMUN = PROFESSEUR MEMBRE DE L'UNITÉ DE NÉGOCIATION"
+	.NL 
+	.t 8 .PR	"1.00 = 3 CRÉDITS"
+
+
+
+.footer	report
+	.t 35	.pr	
+    "=========================================================================="
+	.t 109  .pr  "============  ========="
+
+	.nl
+	.u .pr "GRAND TOTAL : " .nou
+
+	.t 37  
+		.pr sum(nb_reg) ("zzzz.zz") "   "
+		.pr sum(nb_ant) ("zzzz.zz") "   "
+		.pr sum(nb_appoint) ("zzzz.zz") "   "
+
+		.if sum(nb_recher)  > 0.00 
+		.then
+			.pr sum(nb_recher)  ("zzzz.zz") "      "
+		.else
+			.pr "             "
+	    	.endif
+
+		.pr sum(nb_charg) ("zzzz.zz") "   "
+		.pr sum(nb_SS) ("zzzz.zz") "   "
+
+		.if (sum(nb_autre) - sum(nb_charg)) > 0.00    
+		.then
+		  .pr (sum(nb_autre) - sum(nb_charg)) ("zzzz.zz") 
+		.endif
+
+		.t 112 .pr sum(nb_total) ("zzzzzn.nn") 
+		.t 123 .pr sum(nb_rep) ("zzzz.zz")
+
+
+	.nl 2 .t 37
+	.if	(sum(nb_total) ) > 0.00  
+	.then
+		.pr 100 * sum(nb_reg) / sum(nb_total) ("zzzz.zz") 
+		.if (100 * sum(nb_reg) / sum(nb_total))  > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+	.endif
+
+	.if sum(nb_total) > 0  
+	.then
+		.pr	100 * sum(nb_ant) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_ant) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+	.endif
+
+	.if	sum(nb_total) > 0   
+	.then
+		.pr	100 * sum(nb_appoint) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_appoint) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+	.endif
+
+	.if	sum(nb_total) > 0   
+	.then
+		.pr	100 * sum(nb_recher) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_recher) / sum(nb_total)) > 0  
+		.then
+			.pr "%     "
+		.else
+			.pr "      "
+		.endif
+	.endif
+
+	.if	sum(nb_total) > 0     
+	.then
+		.pr	100 * sum(nb_charg) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_charg) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+	.endif
+
+	.if	sum(nb_total) > 0   
+	.then
+		.pr	100 * sum(nb_ss) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_ss) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+	.endif
+
+
+	.if (sum(nb_autre) - sum(nb_charg)) > 0.00    
+	.then
+		.pr	
+	100 * (sum(nb_autre) - sum(nb_charg)) / sum(nb_total) ("zzzz.zz") 
+	  .if (100 * (sum(nb_autre) - sum(nb_charg)) / sum(nb_total)) > 0 
+	  .then
+			.pr "%  "
+	  .else
+			.pr "   "
+	  .endif
+	.endif
+
+	.noformfeeds
+
+

@@ -1,0 +1,521 @@
+<?
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+//include($request_var); 		//récupération des variables de session
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinSigareBiq=1;
+
+//titre et lien de la page
+$titrePage="Banques de questions";
+
+//Buffer servant à permettre de faire la redirection
+ob_start();
+
+// Inclure le header
+$fic_css_section = $fic_css_biq;
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//Inclure les fonctions
+include($fonctions_biq);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+$params = $_POST;
+
+//Pour le mode édition
+$noBanqueEdit = $_GET["noBanque"];
+$edit = false;
+if(!empty($noBanqueEdit))
+	$edit = true;
+
+//Ajout du gestionnaire d'erreurs
+include($c_gestion_erreurs);
+$gestion_erreur = new GestionErreur("messages.rsx");
+
+//Associer les erreurs à des champs
+$gestion_erreur->SetError("nombanque");
+$gestion_erreur->SetError("courriel");
+
+//Récupération des usagers sigare
+$usagersSigare = getUsagersSigare();
+
+$listePartageInclus = array();
+
+if(!empty($params["partage"]))
+	$listePartageInclus = $params["partage"];
+
+//envoi == 1 alors nouvel ajout, envoi == 2 alors modification
+if(!empty($params["envoi"]))
+{
+	$gestion_erreur->StartBuffer();
+	
+	if(!empty($params["nombanque"]) && !empty($params["courriel"]) && 
+		eregi("^[a-z0-9,!#\$%&'\*\+/=\?\^_`\{\|}~-]+(\.[a-z0-9,!#\$%&'\*\+/=\?\^_`\{\|}~-]+)*@[a-z0-9-]+(\.[a-z0-9-]+)*\.([a-z]{2,})$", $params["courriel"]))
+	{
+		$editeur = "N";
+		if($params["editeur"] == "on")
+			$editeur = "O";
+		
+		if($params["envoi"] == "1")
+		{
+			$requete = "INSERT INTO BIQ_BANQUE (code_usager, nom_banque, utilisation_banque, courriel_utilisateur, affiche_choix_reponse, affiche_classification, ordre_question, affiche_type_question, affichage_pointage_lst_question, affiche_questionnaire_creat, editeur_html, description_banque)" . 
+						"VALUES ('" . $_SESSION["matricule"] . "', '" . addslashes($params["nombanque"]) . "', '" . $params["utilisation"] . " ', '" .
+						$params["courriel"] . "', 'N', 'N', 'C', 'T', 'O', 'O', '" . $editeur . "', '" . addslashes($params["description"]) . "')";	
+					
+			$sigare_biq->executeSql($requete);
+			
+			$rqtNoBanque = "SELECT no_banque FROM BIQ_BANQUE WHERE code_usager = '" . $_SESSION["matricule"] . 
+							"' AND nom_banque = '" . addslashes($params["nombanque"]) . "' AND courriel_utilisateur = '" . $params["courriel"] .
+							"' AND description_banque = '" . addslashes($params["description"]) . "'";
+				
+				$sigare_biq->executeSql($rqtNoBanque);
+				
+			if($sigare_biq->recordSuivant())
+			{
+				$noBanque = $sigare_biq->Record["no_banque"];
+			
+				if(!empty($_POST["partage"]))
+				{
+					foreach($_POST["partage"] AS $numero)
+					{
+						$insertPartage = "INSERT INTO BIQ_PARTAGE_BANQUE (no_banque, code_usager) VALUES (" . $noBanque . ", '" . $numero . "')";
+						
+						$sigare_biq->executeSql($insertPartage);
+					}
+				}
+			}
+		}
+		elseif($params["envoi"] == "2")
+		{
+			$requeteMod = "UPDATE BIQ_BANQUE SET nom_banque = '" . addslashes($params["nombanque"]) . "', utilisation_banque = '" . $params["utilisation"] . " ', courriel_utilisateur = '" . $params["courriel"] . 
+						"', editeur_html = '" . $editeur . "', description_banque = '" . addslashes($params["description"]) . "' WHERE no_banque = " . $noBanqueEdit;	
+					
+			$sigare_biq->executeSql($requeteMod);
+			
+			if(!empty($_POST["partage"]))
+			{
+				$rqtDeletePartage = "DELETE FROM BIQ_PARTAGE_BANQUE WHERE no_banque = " . $noBanqueEdit;
+				
+				$sigare_biq->executeSql($rqtDeletePartage);
+				
+				foreach($_POST["partage"] AS $numero)
+				{
+					$insertPartageEdit = "INSERT INTO BIQ_PARTAGE_BANQUE (no_banque, code_usager) VALUES (" . $noBanqueEdit . ", '" . $numero . "')";
+						
+					$sigare_biq->executeSql($insertPartageEdit);
+				}
+			}
+		}
+	
+		include ($ferme_base);
+		
+		$redirect = "";
+		
+		if($edit)
+			$redirect = "Location: biqw009.html?noBanque=" .$noBanqueEdit . "&succes=1";
+		else
+			$redirect = "Location: biqw009.html?noBanque=" .$noBanque . "&succes=1";
+		
+		header($redirect);
+	}
+	else
+	{
+		$gestion_erreur->AddError("nombanque",MSG_NOM_BANQUE_INVALIDE);
+		$gestion_erreur->AddError("courriel",MSG_COURRIEL_INVALIDE);
+		if(empty($params["nombanque"]))
+			$gestion_erreur->AlertError(MSG_NOM_BANQUE_INVALIDE,"nombanque");
+		
+		if(empty($params["courriel"]) || eregi("^[a-z0-9,!#\$%&'\*\+/=\?\^_`\{\|}~-]+(\.[a-z0-9,!#\$%&'\*\+/=\?\^_`\{\|}~-]+)*@[a-z0-9-]+(\.[a-z0-9-]+)*\.([a-z]{2,})$", $params["courriel"]))
+			$gestion_erreur->AlertError(MSG_COURRIEL_INVALIDE,"courriel");
+	}
+	
+	$gestion_erreur->StopBuffer();
+}
+elseif($edit)
+{
+	$params = array();
+	
+	$rqtBanque = "SELECT code_usager, nom_banque, utilisation_banque, courriel_utilisateur, editeur_html, description_banque FROM BIQ_BANQUE WHERE no_banque = " . $noBanqueEdit;
+	
+	$sigare_biq->executeSql($rqtBanque);
+	
+	if($sigare_biq->recordSuivant())
+	{
+		$params["nombanque"] = $sigare_biq->Record["nom_banque"];
+		$params["utilisation"] = $sigare_biq->Record["utilisation_banque"];
+		$params["courriel"] = $sigare_biq->Record["courriel_utilisateur"];
+		$params["description"] = $sigare_biq->Record["description_banque"];
+		
+		if($sigare_biq->Record["editeur_html"] == "O")
+			$params["editeur"] = "on";
+			
+		$listePartageInclus = getUsagersPartage($noBanqueEdit);
+	}
+}
+	
+
+ob_end_flush();
+
+function getUsagersPartage($noBanque)
+{
+	global $sigare_biq;
+	
+	$rqtNoUsagers = "SELECT code_usager FROM BIQ_PARTAGE_BANQUE WHERE no_banque = " . $noBanque;
+	
+	$sigare_biq->executeSql($rqtNoUsagers);
+	
+	$i = 0;
+	
+	$ret = array();
+	
+	while ($sigare_biq->recordSuivant()) 
+	{
+		$ret[$i] = $sigare_biq->Record["code_usager"];
+		$i++;
+	}
+	
+	return $ret;
+}
+
+//Retourne un array contenant 2 arrays, array["noms"] et array["codes"]
+function getUsagersSigare()
+{
+	global $sigare;
+	$ret = array();
+
+/*
+   Requête modifié par Guy le 1er mars 2011. Il est inutile d'afficher tout les usagers
+   SIGARE. J'ai restreind les usagers pouvant partager une banque au Décanat et au direction de module
+
+*/
+	
+#	$rqtUsagers = "SELECT code_usager, nom_usager FROM TMVUSAGER";
+
+  $rqtUsagers = "SELECT distinct a.code_usager, a.nom_usager,b.co_categ
+								 FROM TMVUSAGER a, tmvusgcateg b
+								where
+    							a.code_usager = b.code_usager and
+    							b.co_categ in ('BEPC_PILOTE','MODULE_INS','DBA') and
+    							a.nom_usager != trim('') 
+                  order by a.nom_usager";
+
+	$sigare->executeSql($rqtUsagers);
+	
+	$noms = array();
+	$codes = array();
+	$i = 0;
+	
+	while ($sigare->recordSuivant()) 
+	{
+		$noms[$i] = $sigare->Record["nom_usager"];
+		$codes[$i] = $sigare->Record["code_usager"];
+		$i++;
+	}
+	
+	$ret["noms"] = $noms;
+	$ret["codes"] = $codes;
+
+	return $ret;
+}
+
+function getNomUsagerSelonCode($code)
+{
+	global $usagersSigare;
+	
+	$index = 0;
+	
+	for($x = 1; $x < count($usagersSigare["codes"]) && $index == 0; $x++)
+		if($usagersSigare["codes"][$x] == $code)
+			$index = $x;
+	
+	if($index == 0)
+		return "";
+	else
+		return $usagersSigare["noms"][$index];
+}
+	
+?>
+
+<style>
+#param_creation label{display:block;}
+#param_creation input,textarea,select{margin-bottom:15px;}
+
+#select_partage div{display:block;margin-bottom:20px;}
+#select_partage label{display:block;}
+#select_partage_transfert p{float:left;}
+#select_partage_transfert select{width:200px;}
+
+#select_partage_transfert_btn{margin:30px 10px;}
+#select_partage_transfert_btn input{display:block;width:75px;margin-bottom:5px;}
+
+#inputlarge input{width:50%;}
+#textlarge textarea{width:100%;}
+</style>
+
+<!-- Javascript ici -->
+<script type="text/javascript">
+
+//Script pour ajouter la méthode filter de Array pour IE
+if (!Array.prototype.filter)
+{
+  Array.prototype.filter = function(fun /*, thisp*/)
+  {
+    var len = this.length;
+    if (typeof fun != "function")
+      throw new TypeError();
+
+    var res = new Array();
+    var thisp = arguments[1];
+    for (var i = 0; i < len; i++)
+    {
+      if (i in this)
+      {
+        var val = this[i]; 
+        if (fun.call(thisp, val, i, this))
+          res.push(val);
+      }
+    }
+
+    return res;
+  };
+}
+
+
+<?
+	echo "var Personnes = new Array(";
+	
+	$cptUsager = 1;
+	
+	if(count($usagersSigare["codes"]) > 0)
+		echo "\"" . $usagersSigare["codes"][$cptUsager] . ":::" . $usagersSigare["noms"][$cptUsager] . "\"";
+
+	for($cptUsager++; $cptUsager < count($usagersSigare["codes"]);$cptUsager++)
+	{
+		echo ", \"";
+		echo $usagersSigare["codes"][$cptUsager] . ":::" . $usagersSigare["noms"][$cptUsager];
+		echo "\"";
+	}
+	
+	echo ");";
+?>
+
+	function moveADroite()
+	{
+		moveEntreListes(document.getElementById("candidats"), document.getElementById("partage"));
+	 	
+	 	return;
+	}
+	
+	function moveAGauche()
+	{
+		moveEntreListes(document.getElementById("partage"), document.getElementById("candidats"));
+	 	
+	 	return;
+	}
+	
+	
+	function moveEntreListes(srcList, destList)
+	{
+	  	if (srcList.selectedIndex == -1)
+	    	return;
+
+		for(var i = 0; i < srcList.options.length; i++) 
+			if (srcList.options[i] != null && (srcList.options[i].selected == true))
+				ajouterElement(new Option(srcList.options[i].text, srcList.options[i].value, srcList.options[i].defaultSelected, srcList.options[i].selected), destList);
+
+	  	for(var i = srcList.options.length - 1; i >= 0; i--) 
+			if (srcList.options[i] != null && (srcList.options[i].selected == true))
+	       		srcList.options[i] = null;
+	} 
+    
+	function ajouterElement(id, texte, nomControle) 
+	{
+        var newOption = new Option(id, texte);
+        
+        ajouterElement(newOption, document.getElementById(nomControle));
+        
+        return;
+    }
+    
+    function ajouterElement(option, controle)
+    {
+    	var x;
+    	//Permet pas les doublons
+    	for(x = 0; x < controle.options.length; x++)
+    		if(controle.options[x].value == option.value)
+    			return;
+        
+        try 
+	  	{
+	    	controle.options.add(option, null);
+	  	}
+	  	catch(ex) 
+	  	{
+	    	controle.options.add(option); //IE
+	  	}
+	  	
+	  	return;
+    }
+    
+    function chercher()
+    {
+    	var verification 	= function(candidat) 
+    		{
+	   			// Retourne true si correspond, false sinon
+	   			return String(candidat).search(new RegExp(document.getElementById("recherche").value, "i")) != -1;
+			}
+			
+		var arrayCandidats 	= Personnes.filter(verification);
+		
+		var listeCandidats 	= document.getElementById("candidats");
+		
+		listeCandidats.length = 0; //vide la liste
+		
+		var x;
+		for(x = 0; x < arrayCandidats.length; x++)
+		{
+			var valeurs = arrayCandidats[x].split(":::");
+			listeCandidats.options[x] = new Option(valeurs[1], valeurs[0]);
+		}
+		
+		return;
+    }
+    
+    
+    function selectPartage()
+    {
+    	var partage = document.getElementById("partage");
+  		for (var i = 0; i < partage.options.length; i++)
+  			partage.options[i].selected = true;
+    	
+    }
+    
+    function envoyer()
+    {
+    	document.creerbanque.submit();
+    }
+
+</script>
+
+<div id="partie_droite">
+
+	<h1><? if($edit) echo "Modification d'une banque de questions"; else echo "Création d'une banque de questions"; ?></h1>
+	
+	<div id="boite_outils">
+	<? getMenuHaut($_SESSION["noBanque"], $url_img);?>
+	
+	<a href="<? if(empty($_GET["provenance"])) echo "biqw000.html"; else echo $_GET["provenance"]; ?>"><img src="<?=$url_img;?>retour.gif" alt="Niveau supérieur" title="Niveau supérieur" align="center" /></a>
+	<img src="<?=$url_img;?>separateur.gif" align="center"/>
+	<a href="javascript:envoyer();"> <img src="<?=$url_img;?>enregistrer.gif" title="Enregistrer" alt="Enregistrer" align="center"/> </a> 
+	</div>
+	
+	<form id="creerbanque" name="creerbanque" method="post" action="biqw009.html<?if($edit) echo "?noBanque=" . $noBanqueEdit; ?>" onsubmit="selectPartage();">	
+
+	<fieldset id="param_creation">
+	<legend>Paramètres de la banque</legend>
+		<label for="nombanque">Nom de la banque <span class="obligatoire">*</span></label>
+		<div id="inputlarge">
+		<input id="nombanque" name="nombanque" value="<?echo $params["nombanque"] ?>" />
+		</div>
+		
+		<label for="description">Description </label>
+		<div id="textlarge">
+		<textarea rows="5" id="description" name="description"><?echo $params["description"] ?></textarea>
+		</div>
+	
+		<label for="utilisation">Utilisation de la banque</label>
+		<select name="utilisation" id="utilisation">
+		 	<option value="O"<?if($params["utilisation"] == "O") echo " selected=\"selected\"" ?>> Accessible</option>
+		 	<option value="N"<?if($params["utilisation"] == "N") echo " selected=\"selected\"" ?>> Non Accessible</option>
+		 </select>
+		 
+		 <label for="editeur">Éditeur HTML (Questions)</label>
+		 <input type="checkbox" name="editeur" id="editeur" value="on"<?if($params["editeur"] == "on" || !$edit) echo " checked=\"checked\""; ?> />
+		 
+		<label for="courriel">Votre adresse de courriel <span class="obligatoire">*</span></label>
+		<div id="inputlarge">
+		<input id="courriel" name="courriel" value="<?echo $params["courriel"] ?>" />
+		</div>
+
+	</fieldset>	
+		
+	<fieldset id="select_partage">
+	<legend>Sélection du partage</legend>
+		<div id="select_partage_rech">
+		<label for="recherche">Paramètre de recherche</label>
+		<input id="recherche" name="recherche" value="" onkeydown="if (event.keyCode == 13) chercher();" />
+		<input type="button" id="Chercher" value="Chercher" onclick="chercher();" />
+		</div>
+		
+		<div id="select_partage_transfert">
+		<p>
+		<label for="candidats">Candidats pour partage</label>
+		<select size="5" id="candidats" name="candidats" multiple="multiple">
+		</select>
+		</p>
+		
+		<p id="select_partage_transfert_btn">
+		<input type="button" value="Inclure" onclick="moveADroite();" />
+		<input type="button" value="Exclure" onclick="moveAGauche();" />
+		</p>
+		
+		<p>
+		<label for="partage">Partage de la banque</label>
+		<select size="5" id="partage" name="partage[]" multiple="multiple">
+		<?
+			foreach($listePartageInclus as $candidat)
+			{
+				echo "<option value =\"".$candidat."\">". getNomUsagerSelonCode($candidat) ."</option>\n";
+			}
+		?>
+		</select>
+		</p>
+		</div>
+		
+	</fieldset>
+	
+	<fieldset class="enregistrer">
+	<input type="hidden" id="envoi" name="envoi" value=<?if($edit) echo "\"2\""; else echo "\"1\""; ?> />
+	<input type="submit" value="Enregistrer" name="Enregistrer" />
+	</fieldset>
+	
+	</form>
+
+</div>
+
+<?
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+//Succès d'ajout
+if($_GET["succes"] == "1")
+{
+	$gestion_erreur->StartBuffer();
+	$gestion_erreur->AlertSuccess(MSG_ENRG_BANQUE);
+	$gestion_erreur->StopBuffer();
+}
+
+$gestion_erreur->ShowError();
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+?>

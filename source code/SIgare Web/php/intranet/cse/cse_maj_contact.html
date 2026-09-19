@@ -1,0 +1,1464 @@
+<?
+/*******************************************************************************
+	ATTENTION: SI ON MODIFIE CETTE FONCTION, IL FAUT AUSSI MODIFIER
+		   LA FONCTION cse_maj_cg.html
+
+	Confirmation des statuts d'études
+	 - Mise à jour Automatique
+
+	créé à partir de cse_maj.html (ancienne version) le
+			25 juin 2004	M.B.
+
+	modifié le:
+    2013-09-09   M.L. On n'additionne pas les crédits des programmes de cycle différent
+    2013-09-04   M.L. Recherche de la derniere version de correspondance de programme du MEQ en fonction du no_session
+    2013-08-21  M.L. Ajout d'un fichier Debug.sql dans le projet pour essayer de débugger les Tables Temporaires
+    2013-08-21  M.L. Ajout d'une regle qui veux qu'un étudiant à double inscription dans des cycles différent ne peut
+                     cumuler ses crédits afin de déterminer son status ITPL ou ITPA
+	2012-05-29  M.L. Suppression des l'update des code_entente_fin pour éviter certains AMBBIGOUS REPLACE. Marina me confirme que ce champ
+					 n'est pas utile à cette fonction.
+	2010-12-07	MB	Les stages sont identifiés par le code_typ_crs ('S','W')
+									Ceux qui n'ont pas d'autres cours que des stages auront un code_activite = 'ST'
+  2010-10-28	MB	Modifications pour tenir compte du déplacement de la fonction dans le sous-répertoire cse
+	   20 avr.  2010  M.B.  ajout du programme de génie civil 7480
+		 10 nov.	2009	M.B.	bogues sur ABAN et ABRB et date_effet
+	   27 oct.  2009	M.B.	Traitement du statut ABRB et date_effet
+	    3 sept. 2009  M.B.	Traitement du résultat Y (abandon avec remboursement)
+			20 avr  2006	M.B.	Ajout du param flag_ncon NCON OU NINS (selon le désir de l'usager)
+			20 avr  2006	M.B.	Si aucune admission, mais l'étudiant est trouvé, mettre NADM (non admis)
+			3 fév   2006    M.B. 	ajout du no_version_prog dans la table cse_contact
+			3 fév   2006	M.B.	Réputé temps plein: ne plus forcer ITPL
+			23 nov  2005    M.B.	AMBIGUOUS
+
+*******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//pour tests
+//$redirection_bd = false;
+//afficher le sql
+//$echo_sql = true;
+
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+$flag_ncon = $_REQUEST["flag_ncon"];
+if ($flag_ncon != 'NCON') $flag_ncon = 'NINS';
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Confirmation de statut d'étude";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+$nom_table_cse_xx = 'cse_contact';
+$sql= "
+update $nom_table_cse_xx
+	set
+		cdperm = '',
+		statut_ident_n = '',
+        code_prog_meq_n = '',
+        type_formation_n = '',
+        code_activite_n = '',
+		ind_frais_scol_n = '',
+        	nb_unit_crs_n = '',
+        	statut_etud_n = '',
+  		date_effet_n = '',
+        	nb_unit_maint_ab_n = '',
+		motif_recon_n = '',
+        	code_entente_fin = '',
+        	solde_age = 0,
+        	solde_ant = 0,
+        	solde_sess = 0,
+        	flag_double = 0,
+        	code_prog = '',
+        	no_version_prog = 1,
+        	nom_etud = '',
+        	prenom_etud = '',
+        	mont_depan_etud = 0,
+        	code_entente_fin = '',
+        	code_raison_contact = ''
+";
+$sigare->executeSql($sql);
+
+$sql= "select count(*) as nb_enreg from ".$nom_table_cse_xx;
+$sigare->executeSql($sql);
+if($sigare->recordSuivant()) {
+	echo "<br>&nbsp;Nb. d'enregistrements à traiter: ".$sigare->Record['nb_enreg'];
+}
+
+/* vérifier les ambiguous...
+*/
+$sql= "
+select distinct t1.cdperm_meq
+		from  $nom_table_cse_xx t1, $nom_table_cse_xx t2
+	where
+		t1.cdperm_meq = t2.cdperm_meq and
+		t1.no_session = t2.no_session and
+		t1.tid != t2.tid
+";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant())
+{
+	echo '<br>&nbsp;Étudiant en double: ' . $sigare->Record["cdperm_meq"];
+}
+$sql = "
+declare global temporary table session.t_amb
+as
+	select e.cdperm, t.cdperm_meq, t.no_session, ttid=t.tid
+			from etudiant e, $nom_table_cse_xx t
+		where t.cdperm_meq = e.cdperm_meq
+     		on commit preserve rows
+     		with norecovery
+";
+$sigare->executeSql($sql);
+
+$sql= "
+update session.t_amb t2 from session.t_amb t1
+		set cdperm = ''
+	where
+		t2.cdperm_meq = t1.cdperm_meq and
+		t1.no_session = t2.no_session and
+		t2.ttid > t1.ttid
+";
+$sigare->executeSql($sql);
+$sql = "
+delete from session.t_amb
+	where cdperm= ''
+";
+$sigare->executeSql($sql);
+
+$sql = "
+update $nom_table_cse_xx t
+		from etudiant e, session.t_amb ta
+	set
+		cdperm = e.cdperm,
+    		nom_etud = e.nom_etud,
+    		prenom_etud = e.prenom_etud,
+    		mont_depan_etud = e.mont_depan_etud,
+    		solde_age = e.solde_age_1 + e.solde_age_2 + e.solde_age_3 + e.solde_age_4,
+    		solde_ant = e.solde_age_1 + e.solde_age_2 + e.solde_age_3 + e.solde_age_4,
+    		solde_sess = e.solde_age_1 + e.solde_age_2 + e.solde_age_3 + e.solde_age_4
+	where
+		t.cdperm_meq = e.cdperm_meq and
+		t.cdperm_meq = ta.cdperm_meq and
+		t.tid = ta.ttid
+";
+$sigare->executeSql($sql);
+
+
+/* chercher infos de bilan_sess_prog */
+
+$sql = "
+declare global temporary table session.t_bil
+as
+	select distinct t.cdperm, b.no_session,b.code_prog,nb_cred_act_gl,nb_cred_act_prg,code_reg,regime_global,nb_cred_abx = money(0),nb_cred_aby = money(0),ind_doub = 0, ind_princ_secon = ' ', sess_adm= '     ',cycle_prog = ' ',typ_dip = '   ',type_mait = ' ',no_version_prog = 1
+			from $nom_table_cse_xx t , bilan_sess_prog b
+		where
+			t.cdperm = b.cdperm and
+			t.no_session = b.no_session
+     	on commit preserve rows
+     	with norecovery
+";
+$sigare->executeSql($sql);
+
+
+/* éliminer les doubles bilans */
+//Identifier les doubles bilans même session
+$sql= "
+update session.t_bil t1
+		from session.t_bil t2
+	set
+		ind_doub = 1
+	where
+		t1.cdperm = t2.cdperm and
+		t1.no_session = t2.no_session and
+		t1.tid != t2.tid
+";
+$sigare->executeSql($sql);
+
+//Privilégier les régimes les moins élevés ind_doub = 3
+$sql= "
+update session.t_bil t1
+		from session.t_bil t2
+	set
+		ind_doub = 3
+	where
+		t1.cdperm = t2.cdperm and
+		t1.no_session = t2.no_session and
+		t1.code_reg > t2.code_reg and
+		t1.ind_doub = 1 and
+		t2.ind_doub = 1
+";
+$sigare->executeSql($sql);
+
+/* chercher infos de est_admis des étudiants qui ont des doubles
+(pour permettre d'éliminer les doubles bilans) */
+/* session d'admission la plus récente pour les programmes du trimestre */
+$sql = "
+declare global temporary table session.t_adm
+as
+select distinct a.cdperm, a.code_prog, a.no_version_prog, t.no_session, a.code_lieu, sess_adm = a.no_session, a.ind_etat_prog, a.ind_princ_secon
+		from est_admis a, session.t_bil t
+	where
+    		t.ind_doub = 1 and
+    		t.cdperm = a.cdperm and
+    		t.no_session>= a.no_session and
+    		t.code_prog = a.code_prog
+	group by a.cdperm, a.code_prog, a.no_version_prog, t.no_session, a.code_lieu, a.no_session, a.ind_etat_prog, a.ind_princ_secon
+     on commit preserve rows
+     with norecovery
+";
+$sigare->executeSql($sql);
+
+
+
+$sql = "
+delete from session.t_adm where tid in
+	(select t1.tid
+			from session.t_adm t1, session.t_adm t2
+		where
+			t1.cdperm = t2.cdperm and
+			t1.no_session = t2.no_session and
+			t1.code_prog = t2.code_prog and
+			t1.sess_adm < t2.sess_adm
+	)
+";
+$sigare->executeSql($sql);
+
+$sql = "
+delete from session.t_adm where tid in
+	(select t1.tid
+			from session.t_adm t1, session.t_adm t2
+		where
+			t1.cdperm = t2.cdperm and
+			t1.no_session = t2.no_session and
+			t1.code_prog = t2.code_prog and
+			t1.ind_etat_prog < t2.ind_etat_prog
+      	)
+";
+$sigare->executeSql($sql);
+
+$sql = "
+delete from session.t_adm where tid in
+	(select t1.tid
+			from session.t_adm t1, session.t_adm t2
+		where
+			t1.cdperm = t2.cdperm and
+			t1.no_session = t2.no_session and
+			t1.code_prog = t2.code_prog and
+			t1.code_lieu < t2.code_lieu
+      )
+";
+$sigare->executeSql($sql);
+
+$sql= "
+update session.t_bil t1
+		from session.t_adm ta
+	set
+		ind_princ_secon = ta.ind_princ_secon,
+		sess_adm = ta.sess_adm,
+		no_version_prog = ta.no_version_prog
+	where
+		t1.cdperm = ta.cdperm and
+		t1.no_session= ta.no_session and
+		t1.ind_doub = 1 and
+		t1.code_prog = ta.code_prog
+";
+$sigare->executeSql($sql);
+
+$sql= "
+update session.t_bil t
+		from programme p
+	set
+		cycle_prog = p.cycle_prog,
+		typ_dip = p.typ_dip,
+		type_mait = p.type_mait
+	where
+		t.code_prog = p.code_prog and
+		t.no_version_prog = p.no_version_prog
+";
+$sigare->executeSql($sql);
+
+//Privilégier les cycles de prog. les plus élevés ind_doub = 4
+$sql= "
+update session.t_bil t1
+		from session.t_bil t2
+	set
+		ind_doub = 4
+	where
+		t1.cdperm = t2.cdperm and
+		t1.no_session = t2.no_session and
+		t1.cycle_prog < t2.cycle_prog and
+		t1.ind_doub = 1 and
+		t2.ind_doub = 1
+";
+$sigare->executeSql($sql);
+
+//Privilégier le nb. crédits le plus élevés ind_doub = 5
+$sql= "
+update session.t_bil t1
+		from session.t_bil t2
+	set
+		ind_doub = 5
+	where
+		t1.cdperm = t2.cdperm and
+		t1.no_session = t2.no_session and
+		t1.ind_doub = 1 and
+		t2.ind_doub = 1 and
+		t1.nb_cred_act_prg < t2.nb_cred_act_prg
+";
+$sigare->executeSql($sql);
+
+//Privilégier le trim. d'adm. le plus élevé (le plus récent) ind_doub = 6
+$sql= "
+update session.t_bil t1
+		from session.t_bil t2
+	set
+		ind_doub = 6
+	where
+		t1.cdperm = t2.cdperm and
+		t1.no_session = t2.no_session and
+		t1.sess_adm < t2.sess_adm and
+		t1.ind_doub = 1 and
+		t2.ind_doub = 1
+";
+$sigare->executeSql($sql);
+
+//Privilégier les progr. principaux ind_doub = 7
+$sql= "
+	update session.t_bil t1
+			from session.t_bil t2
+		set
+			ind_doub = 7
+		where
+			t1.cdperm = t2.cdperm and
+			t1.no_session = t2.no_session and
+			t1.code_prog!= t2.code_prog and
+			t1.ind_princ_secon = 'S' and
+			t2.ind_princ_secon = 'P' and
+			t1.ind_doub = 1 and
+			t2.ind_doub = 1
+";
+$sigare->executeSql($sql);
+
+//Si il reste encore des doubles dont ind_doub = 1
+//choisir au hasard
+$sql= "
+update session.t_bil t1
+		from session.t_bil t2
+	set
+		ind_doub = 8
+	where
+		t1.cdperm = t2.cdperm and
+		t1.no_session = t2.no_session and
+		t1.ind_doub = 1 and
+		t2.ind_doub = 1 and
+		t1.tid < t2.tid
+";
+$sigare->executeSql($sql);
+
+//Identifier le bon double dont l'autre est de cycle diff. ind_doub = 2
+$sql= "
+update session.t_bil t1
+		from session.t_bil t2
+	set
+		ind_doub = 2
+	where
+		t1.cdperm = t2.cdperm and
+		t1.no_session = t2.no_session and
+		t1.cycle_prog != t2.cycle_prog and
+		t1.ind_doub = 1 and
+		t2.ind_doub >= 3
+";
+$sigare->executeSql($sql);
+
+/* ind_doub = 1 : occurence à garder (l'autre est de même cycle)
+   ind_doub = 2 : occurence à garder (l'autre est de cycle diff)
+*/
+
+//On enlève les doubles moins pertinents
+$sql = "delete from session.t_bil where ind_doub > 2
+";
+$sigare->executeSql($sql);
+
+/* prog. uqac pris dans bilan_sess_prog */
+/* on garde l'information à propos des doubles pour le mentionner sur le web */
+
+$sql= "
+update $nom_table_cse_xx t
+		from session.t_bil b
+	set
+        flag_double = b.ind_doub,
+        code_prog = b.code_prog,
+        no_version_prog = b.no_version_prog
+	where
+		t.cdperm = b.cdperm and
+		t.no_session= b.no_session
+";
+$sigare->executeSql($sql);
+
+$statut = $flag_ncon;
+
+$sql= "
+update $nom_table_cse_xx t
+		from session.t_bil b
+	set
+		statut_etud_n = '" . $statut . "'
+	where
+		t.cdperm = b.cdperm and
+		t.no_session = b.no_session and
+		b.regime_global >= '4' and
+		t.statut_etud_n = ''
+";
+$sigare->executeSql($sql);
+
+/* On force $statut (NCON ou NINS) pour les autorisations d'absence B (régime = 0) */
+$sql= "
+update $nom_table_cse_xx t
+		from session.t_bil b
+	set
+		statut_etud_n = '" . $statut . "'
+	where
+		t.cdperm = b.cdperm and
+		t.no_session = b.no_session and
+		b.regime_global = '0' and
+		t.statut_etud_n = ''
+";
+$sigare->executeSql($sql);
+
+/* RÉGIME GLOBAL = 3 IMPLIQUE ITPL (TEMPS PLEIN) */
+
+$sql= "
+update $nom_table_cse_xx t
+		from session.t_bil b
+	set
+		statut_etud_n = 'ITPL'
+	where
+		t.cdperm = b.cdperm and
+		t.no_session = b.no_session and
+		b.regime_global in ('1','3') and
+		t.statut_etud_n = ''
+";
+$sigare->executeSql($sql);
+
+$sql= "
+update $nom_table_cse_xx t
+		from session.t_bil b
+	set
+		statut_etud_n = 'ITPA'
+	where
+		t.cdperm = b.cdperm and
+		t.no_session = b.no_session and
+		b.regime_global = '2' and
+		t.statut_etud_n = ''
+";
+$sigare->executeSql($sql);
+
+
+/************************
+ * Ajout Mathieu Landry 21-08-2013
+ * Pour tous les étudiants inscrits a deux programmes de cycle différent (ind_doub = 2), on ne peux cumuler les crédits
+ * des programmes pour être considéré Temps Plein, on doit alors prendre le meilleur régime des 2 programmes avec le
+ * champs code_reg
+ ************************/
+$sql= "
+update $nom_table_cse_xx t
+		from session.t_bil b
+	set
+		statut_etud_n = 'ITPL'
+	where
+		t.cdperm = b.cdperm and
+		t.no_session = b.no_session and
+		ind_doub = '2' and
+		b.code_reg in ('1','3')
+";
+$sigare->executeSql($sql);
+
+$sql= "
+update $nom_table_cse_xx t
+		from session.t_bil b
+	set
+		statut_etud_n = 'ITPA'
+	where
+		t.cdperm = b.cdperm and
+		t.no_session = b.no_session and
+		ind_doub = '2' and
+		b.code_reg = '2'
+";
+$sigare->executeSql($sql);
+
+/***************************************************************************/
+
+/* chercher infos. sur abandon SANS REMBOURSEMENT ('X') */
+
+
+
+$sql = "declare global temporary table session.t_abx
+        as    SELECT cdperm, no_session, sum(sum_nb_cred_abx) AS nb_cred_abx
+                FROM (SELECT t.cdperm, t.no_session,  sum(c.nb_credits) AS sum_nb_cred_abx
+                      FROM cse_contact t, est_inscrit e, cours c
+                      WHERE t.cdperm = e.cdperm
+                      AND trim(t.statut_etud_n) != ''
+                      AND t.no_session = e.no_session
+                      AND e.resultat_crs = 'X'
+                      AND e.sta_ins IN ('N', 'A')
+                      AND e.sigle_cours = c.sigle_cours
+                      GROUP BY t.cdperm, t.no_session
+
+                      UNION
+
+                      SELECT t.cdperm, t.no_session,  sum(c.nb_credits) AS sum_nb_cred_abx
+                      FROM cse_contact t, bordereaux_transf e, cours_universel c
+                      WHERE t.cdperm = e.cdperm
+                      AND trim(t.statut_etud_n) != ''
+                      AND t.no_session = e.no_session
+                      AND e.resultat = 'X'
+                      AND e.sta_ins IN ('N', 'A')
+                      AND e.sigle_cours = c.sigle_cours
+                      AND e.code_instit = c.code_instit
+                      GROUP BY t.cdperm, t.no_session) AS test
+                GROUP BY cdperm, no_session
+     on commit preserve rows
+     with norecovery
+";
+
+$sigare->executeSql($sql);
+
+
+$sql= "
+update session.t_bil t
+		from session.t_abx abx
+	set
+        nb_cred_abx = abx.nb_cred_abx
+	where
+		t.cdperm = abx.cdperm and
+		t.no_session = abx.no_session
+";
+$sigare->executeSql($sql);
+
+$sql= "
+update $nom_table_cse_xx t
+		from session.t_bil b
+	set
+		statut_etud_n = 'ABAN'
+	where
+		t.cdperm = b.cdperm and
+		t.no_session = b.no_session and
+		b.nb_cred_abx > 0
+";
+$sigare->executeSql($sql);
+
+
+/* maj nb unit  */
+
+$sql= "update $nom_table_cse_xx t  from session.t_bil b
+set
+        nb_unit_crs_n =
+varchar(int2( b.nb_cred_act_gl * 100))
+where t.cdperm = b.cdperm
+and  t.no_session= b.no_session
+";
+
+$sigare->executeSql($sql);
+
+/************************
+ * Ajout Mathieu Landry 09-09-2013
+ * Pour tous les étudiants inscrits a deux programmes de cycle différent (ind_doub = 2), on ne peux cumuler les crédits
+ * des programmes, on alors le nb_cred_act_prg
+ ************************/
+$sql= "update $nom_table_cse_xx t  from session.t_bil b
+set
+        nb_unit_crs_n =
+varchar(int2( b.nb_cred_act_prg * 100))
+where t.cdperm = b.cdperm
+and  t.no_session= b.no_session
+and ind_doub = '2'
+and b.code_reg in ('1','3')
+";
+
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t  from session.t_bil b
+set
+        nb_unit_crs_n =
+varchar(int2( b.nb_cred_act_prg * 100))
+where t.cdperm = b.cdperm
+and  t.no_session= b.no_session
+and ind_doub = '2'
+and b.code_reg = '2'
+";
+
+$sigare->executeSql($sql);
+
+
+/* chercher infos. sur abandon AVEC REMBOURSEMENT ('Y') */
+
+$sql = "declare global temporary table session.t_aby
+        as select t.cdperm, t.no_session, nb_cred_aby = sum(c.nb_credits),
+        	date_maj = max(e.date_maj)
+                from $nom_table_cse_xx t, est_inscrit e, cours c
+                where t.cdperm = e.cdperm
+                and   trim(t.statut_etud_n) != ''
+                and   t.no_session = e.no_session
+                and   e.resultat_crs = 'Y'
+                and   e.sta_ins in ('N','A')
+                and   e.sigle_cours = c.sigle_cours
+                group by t.cdperm, t.no_session
+            union
+           select t.cdperm, t.no_session, nb_cred_aby = sum(c.nb_credits),
+        	   date_maj = max(e.date_maj)
+                from $nom_table_cse_xx t, bordereaux_transf e,
+                        cours_universel c
+                where t.cdperm = e.cdperm
+                and   trim(t.statut_etud_n) != ''
+                and   t.no_session = e.no_session
+                and   e.resultat = 'Y'
+                and   e.sta_ins in ('N','A')
+                and   e.sigle_cours = c.sigle_cours
+                and   e.code_instit = c.code_instit
+                group by t.cdperm, t.no_session
+     on commit preserve rows
+     with norecovery
+";
+$sigare->executeSql($sql);
+
+$sql= "update session.t_bil t from session.t_aby aby
+set
+        nb_cred_aby = aby.nb_cred_aby
+where t.cdperm = aby.cdperm
+and   t.no_session = aby.no_session
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_bil b
+set
+        statut_etud_n = 'ABRB'
+where t.cdperm = b.cdperm
+and t.no_session = b.no_session
+and b.nb_cred_aby > 0
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_aby aby
+set
+        date_effet_n = concat(varchar(date_part('year',aby.date_maj)),concat(varchar(date_part('month',aby.date_maj)),varchar(date_part('day',aby.date_maj))))
+where t.cdperm = aby.cdperm
+and t.no_session = aby.no_session
+and aby.nb_cred_aby > 0
+and length(varchar(date_part('month',aby.date_maj))) = 2
+and length(varchar(date_part('day',aby.date_maj))) = 2
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_aby aby
+set
+        date_effet_n = concat(varchar(date_part('year',aby.date_maj)),concat(varchar(date_part('month',aby.date_maj)),varchar(date_part('day',aby.date_maj))))
+where t.cdperm = aby.cdperm
+and t.no_session = aby.no_session
+and aby.nb_cred_aby > 0
+and length(varchar(date_part('month',aby.date_maj))) = 2
+and length(varchar(date_part('day',aby.date_maj))) = 2
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_aby aby
+set
+        date_effet_n = concat(varchar(date_part('year',aby.date_maj)),concat('0',concat(varchar(date_part('month',aby.date_maj)),varchar(date_part('day',aby.date_maj)))))
+where t.cdperm = aby.cdperm
+and t.no_session = aby.no_session
+and aby.nb_cred_aby > 0
+and length(varchar(date_part('month',aby.date_maj))) = 1
+and length(varchar(date_part('day',aby.date_maj))) = 2
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_aby aby
+set
+        date_effet_n = concat(varchar(date_part('year',aby.date_maj)),concat('0',concat(varchar(date_part('month',aby.date_maj)),concat('0',varchar(date_part('day',aby.date_maj))))))
+where t.cdperm = aby.cdperm
+and t.no_session = aby.no_session
+and aby.nb_cred_aby > 0
+and length(varchar(date_part('month',aby.date_maj))) = 1
+and length(varchar(date_part('day',aby.date_maj))) = 1
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_aby aby
+set
+        date_effet_n = concat(varchar(date_part('year',aby.date_maj)),concat(varchar(date_part('month',aby.date_maj)),concat('0',varchar(date_part('day',aby.date_maj)))))
+where t.cdperm = aby.cdperm
+and t.no_session = aby.no_session
+and aby.nb_cred_aby > 0
+and length(varchar(date_part('month',aby.date_maj))) = 2
+and length(varchar(date_part('day',aby.date_maj))) = 1
+";
+$sigare->executeSql($sql);
+
+
+/* maj nb unit  */
+
+$sql= "update $nom_table_cse_xx t  from session.t_bil b
+set
+        nb_unit_crs_n =
+varchar(int2((b.nb_cred_act_gl - b.nb_cred_aby) * 100))
+where t.cdperm = b.cdperm
+and  t.no_session= b.no_session
+and statut_etud_n = 'ABRB'
+";
+
+$sigare->executeSql($sql);
+
+
+
+$sql= "update $nom_table_cse_xx t  from session.t_bil b
+set
+        nb_unit_maint_ab_n =
+varchar(int2((b.nb_cred_act_gl-b.nb_cred_abx-b.nb_cred_aby)*100))
+where t.cdperm = b.cdperm
+and  t.no_session= b.no_session
+                and statut_etud_n in ('ABAN', 'ABRB')
+";
+$sigare->executeSql($sql);
+
+/* POUR AJOUTER DES ZÉROS AUX NB. CRÉDITS. */
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_crs_n = '00000'
+        where nb_unit_crs_n = ''
+";
+
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_crs_n = concat('0000',nb_unit_crs_n)
+        where length(nb_unit_crs_n) = 1
+";
+
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_crs_n = concat('000',nb_unit_crs_n)
+        where length(nb_unit_crs_n) = 2
+";
+
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_crs_n = concat('00',nb_unit_crs_n)
+        where length(nb_unit_crs_n) = 3
+";
+
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_crs_n = concat('0',nb_unit_crs_n)
+        where length(nb_unit_crs_n) = 4
+";
+
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_maint_ab_n = '00000'
+        where nb_unit_maint_ab_n = ''
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_maint_ab_n = concat('0000',nb_unit_maint_ab_n)
+        where length(nb_unit_maint_ab_n) = 1
+                and statut_etud_n in ('ABAN','ABRB')
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_maint_ab_n = concat('000',nb_unit_maint_ab_n)
+        where length(nb_unit_maint_ab_n) = 2
+                and statut_etud_n in ('ABAN','ABRB')
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_maint_ab_n = concat('00',nb_unit_maint_ab_n)
+        where length(nb_unit_maint_ab_n) = 3
+                and statut_etud_n in ('ABAN','ABRB')
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_maint_ab_n = concat('0',nb_unit_maint_ab_n)
+        where length(nb_unit_maint_ab_n) = 4
+                and statut_etud_n in ('ABAN','ABRB')
+";
+$sigare->executeSql($sql);
+
+
+/* chercher infos de est_admis pour les NINS, ADMI, NADM, EADM */
+
+$sql = "drop session.t_adm";
+$sigare->executeSql($sql);
+
+// modifié le 9 sept. 2005 and a.ind_etat_prog != 'F'
+
+$sql = "declare global temporary table session.t_adm as
+select distinct
+        a.cdperm, a.code_prog, a.no_version_prog, t.no_session,
+a.ind_etat_prog,
+a.ind_princ_secon,
+a.code_reg,
+sess_adm = max(a.no_session), ind_doub = 0
+from est_admis a, $nom_table_cse_xx t
+where
+        t.statut_etud_n = ''
+and     t.code_prog = ''
+and t.cdperm = a.cdperm
+and t.no_session>= a.no_session
+group by a.cdperm, a.code_prog, a.no_version_prog, t.no_session
+,ind_etat_prog
+,ind_princ_secon
+,code_reg
+     on commit preserve rows
+     with norecovery
+";
+$sigare->executeSql($sql);
+
+/* TRAITEMENT DES DOUBLES */
+
+$sql = "update session.t_adm t1 from session.t_adm t2
+set ind_doub = 2
+where t1.cdperm = t2.cdperm
+and t1.no_session = t2.no_session
+and t1.tid != t2.tid
+";
+$sigare->executeSql($sql);
+
+
+$sql = "update session.t_adm t1 from session.t_adm t2
+set ind_doub = 4
+where t1.cdperm = t2.cdperm
+and t1.no_session = t2.no_session
+and t1.code_prog!= t2.code_prog
+and t1.code_reg > t2.code_reg
+and t1.ind_doub = 2
+and t2.ind_doub = 2
+";
+$sigare->executeSql($sql);
+
+$sql = "update session.t_adm t1 from session.t_adm t2
+set ind_doub = 5
+where t1.cdperm = t2.cdperm
+and t1.no_session = t2.no_session
+and t1.ind_etat_prog = 'R'
+and t2.ind_etat_prog != 'R'
+and t1.ind_doub = 2
+and t2.ind_doub = 2
+";
+$sigare->executeSql($sql);
+
+$sql = "update session.t_adm t1 from session.t_adm t2
+set ind_doub = 5
+where t1.cdperm = t2.cdperm
+and t1.no_session = t2.no_session
+and t1.ind_etat_prog = 'A'
+and t2.ind_etat_prog != 'A'
+and t1.ind_doub = 2
+and t2.ind_doub = 2
+";
+$sigare->executeSql($sql);
+
+$sql = "update session.t_adm t1 from session.t_adm t2
+set ind_doub = 6
+where t1.cdperm = t2.cdperm
+and t1.no_session = t2.no_session
+and t1.ind_etat_prog != 'I'
+and t2.ind_etat_prog = 'I'
+and t1.ind_doub = 2
+and t2.ind_doub = 2
+";
+$sigare->executeSql($sql);
+
+$sql = "update session.t_adm t1 from session.t_adm t2
+set ind_doub = 7
+where t1.cdperm = t2.cdperm
+and t1.no_session = t2.no_session
+and t1.sess_adm   < t2.sess_adm
+and t1.ind_doub = 2
+and t2.ind_doub = 2
+";
+$sigare->executeSql($sql);
+
+$sql = "update session.t_adm t1 from session.t_adm t2
+set ind_doub = 8
+where t1.cdperm = t2.cdperm
+and t1.no_session = t2.no_session
+and t1.code_prog!= t2.code_prog
+and t1.ind_princ_secon = 'S'
+and t2.ind_princ_secon = 'P'
+and t1.ind_doub = 2
+and t2.ind_doub = 2
+";
+$sigare->executeSql($sql);
+
+$sql = "update session.t_adm t1 from session.t_adm t2
+set ind_doub = 9
+where t1.cdperm = t2.cdperm
+and t1.no_session = t2.no_session
+and t1.tid > t2.tid
+and t1.ind_doub = 2
+and t2.ind_doub = 2
+";
+$sigare->executeSql($sql);
+
+$sql = "delete from session.t_adm where ind_doub > 2";
+$sigare->executeSql($sql);
+
+/*  $statut (NCON ou NINS) pour ind_etat_prog = A, B et I et F (sans cours dans EST_INSCRIT) */
+$sql= "update $nom_table_cse_xx t from session.t_adm a
+set statut_etud_n = '" . $statut . "' , code_prog = a.code_prog, no_version_prog = a.no_version_prog, flag_double = a.ind_doub
+where
+ 	t.cdperm = a.cdperm
+and	t.no_session = a.no_session
+and	a.ind_etat_prog in ('I','B','A','F')
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_adm a
+set statut_etud_n = 'ADMI', code_prog = a.code_prog, no_version_prog = a.no_version_prog, flag_double = a.ind_doub
+where
+ 	t.cdperm = a.cdperm
+and	t.no_session = a.no_session
+and	a.ind_etat_prog in ('O','M')
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_adm a
+set statut_etud_n = 'EADM', code_prog = a.code_prog, no_version_prog = a.no_version_prog, flag_double = a.ind_doub
+where
+ 	t.cdperm = a.cdperm
+and	t.no_session = a.no_session
+and	a.ind_etat_prog = 'N'
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_adm a
+set statut_etud_n = 'NADM', code_prog = a.code_prog, no_version_prog = a.no_version_prog, flag_double = a.ind_doub
+where
+	t.cdperm = a.cdperm
+and	t.no_session = a.no_session
+and	a.ind_etat_prog = 'R'
+";
+$sigare->executeSql($sql);
+
+/* Les statuts qui sont restés à blancs sont les étudiants sans inscriptions et sans admissions, on met NADM */
+
+$sql= "update $nom_table_cse_xx
+set statut_etud_n = 'NADM'
+where
+	statut_etud_n = ''
+and	cdperm != ''
+";
+$sigare->executeSql($sql);
+
+
+$sql = "insert into session.t_bil
+select distinct a.cdperm, a.no_session,
+a.code_prog,
+nb_cred_act_gl=0,
+nb_cred_act_prg=0,
+a.code_reg,
+regime_global=a.code_reg,
+nb_cred_abx = 0,
+nb_cred_aby = 0,
+a.ind_doub, a.ind_princ_secon, a.sess_adm,
+cycle_prog = ' ',
+typ_dip = '   ',
+type_mait = ' ',
+a.no_version_prog
+from session.t_adm a
+";
+$sigare->executeSql($sql);
+
+$sql= "update session.t_bil t from programme p
+set
+        cycle_prog = p.cycle_prog,
+        type_mait = p.type_mait
+where t.code_prog = p.code_prog
+and t.no_version_prog = p.no_version_prog
+";
+$sigare->executeSql($sql);
+
+
+$sql= "update $nom_table_cse_xx t from session.t_bil b
+set
+        code_activite_n = 'ET', type_formation_n = 'BA', ind_frais_scol_n = 'V'
+where t.cdperm = b.cdperm
+and t.no_session = b.no_session
+and b.cycle_prog = '1'
+and code_activite_n = ''
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_bil b
+set
+        code_activite_n = 'ET', type_formation_n = 'MS', ind_frais_scol_n = 'V'
+where t.cdperm = b.cdperm
+and t.no_session = b.no_session
+and b.cycle_prog >= '2'
+and b.type_mait != 'B'
+and code_activite_n = ''
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_bil b
+set
+        code_activite_n = 'ET', type_formation_n = 'MR', ind_frais_scol_n = 'F'
+where t.cdperm = b.cdperm
+and t.no_session = b.no_session
+and b.cycle_prog = '2'
+and b.regime_global != '3'
+and b.type_mait = 'B'
+and code_activite_n = ''
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_bil b
+set
+        code_activite_n = 'RE', type_formation_n = 'MR', ind_frais_scol_n = 'F'
+where t.cdperm = b.cdperm
+and t.no_session = b.no_session
+and b.cycle_prog = '2'
+and b.regime_global = '3'
+and b.type_mait = 'B'
+and code_activite_n = ''
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_bil b
+set
+        code_activite_n = 'ET', type_formation_n = 'DO', ind_frais_scol_n = 'F'
+where t.cdperm = b.cdperm
+and t.no_session = b.no_session
+and b.cycle_prog = '3'
+and b.regime_global != '3'
+and b.type_mait = 'B'
+and code_activite_n = ''
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_bil b
+set
+        code_activite_n = 'RE', type_formation_n = 'DO', ind_frais_scol_n = 'F'
+where t.cdperm = b.cdperm
+and t.no_session = b.no_session
+and b.cycle_prog = '3'
+and b.regime_global = '3'
+and b.type_mait = 'B'
+and code_activite_n = ''
+";
+$sigare->executeSql($sql);
+
+
+/* 3809 au trim. hiv. = stage   ATTENTION ATTENTION ATTENTION: VÉRIFIER AVEC
+LUCIE BERGERON À L'HIVER POUR 3809 CAR 10 CRÉDITS SEULEMENT   voir aussi plus haut... */
+/* 3809= dess sc.comptable */
+/* on force ITPL dans statut_etud_n si l'hiver */
+$sql= "update $nom_table_cse_xx
+set
+	statut_etud_n = 'ITPL'
+where
+right(no_session,1) = '1' and code_prog = '3809'
+and statut_etud_n = 'ITPA'
+";
+$sigare->executeSql($sql);
+
+/* on force ST dans code_activite_n si l'hiver */
+$sql= "update $nom_table_cse_xx
+set
+        code_activite_n = 'ST'
+where
+right(no_session,1) = '1' and code_prog = '3809'
+";
+$sigare->executeSql($sql);
+
+$sql = "declare global temporary table session.t_stage
+        as select e.cdperm, e.no_session
+                from est_inscrit e, cours c, $nom_table_cse_xx t
+                where e.cdperm = t.cdperm
+                and   e.code_prog in ('3598','7944','7338','7943','7947','7480')
+                and   e.no_session = t.no_session
+                and   e.sigle_cours = c.sigle_cours
+                and   e.sta_ins in ('N','A')
+                and   e.resultat_crs NOT IN ('X','Y')
+                and   c.code_typ_crs in ('S','W','X','R')
+           union
+          select e.cdperm, e.no_session
+                from bordereaux_transf e, cours_universel c, $nom_table_cse_xx t
+                where e.cdperm = t.cdperm
+                and   e.code_prog in ('3598','7944','7338','7943','7947','7480')
+                and   e.no_session = t.no_session
+                and   e.sigle_cours = c.sigle_cours
+                and   e.code_instit = c.code_instit
+                and   e.sta_ins in ('N','A')
+                and   e.resultat NOT IN ('X','Y')
+                and   c.code_typ_crs in ('S','W','X','R')
+     on commit preserve rows
+     with norecovery
+";
+
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_stage s
+set
+        statut_etud_n = 'ITPL'
+where t.cdperm = s.cdperm
+and t.no_session = s.no_session
+";
+$sigare->executeSql($sql);
+
+/* 2010-12-07
+Les étudiants de tous les programmes qui sont inscrits à des cours de stage (S ou W)
+et qui n’ont pas d’autres cours, auront ‘ST’ comme code d’activité.
+*/
+/* SÉLECTION DE TOUS LES ÉTUDIANTS QUI ONT UN COURS DE STAGE */
+$sql= "declare global temporary table session.t_stage1
+		 AS SELECT t.cdperm, t.no_session
+		 from $nom_table_cse_xx t
+     where
+     EXISTS
+     (SELECT * FROM EST_INSCRIT I
+      WHERE I.CDPERM = T.CDPERM
+      AND I.NO_SESSION = T.NO_SESSION
+      AND I.STA_INS IN ('N','A')
+      AND I.RESULTAT_CRS NOT IN ('X','Y')
+      AND I.SIGLE_COURS IN
+     		(SELECT SIGLE_COURS FROM COURS
+     			WHERE CODE_TYP_CRS IN ('S','W','X','R')
+     		)
+     )
+     on commit preserve rows
+     with norecovery
+";
+$sigare->executeSql($sql);
+
+/* INSERTION DES ÉTUDIANTS QUI ONT UN BORDEREAUX DE STAGE */
+$sql = "insert into session.t_stage1
+			SELECT t.cdperm, t.no_session
+		 from $nom_table_cse_xx t
+     where
+     EXISTS
+     (SELECT * FROM BORDEREAUX_TRANSF I
+      WHERE I.CDPERM = T.CDPERM
+      AND I.NO_SESSION = T.NO_SESSION
+      AND I.STA_INS IN ('N','A')
+      AND I.RESULTAT NOT IN ('X','Y')
+      AND EXISTS
+      		(SELECT * FROM COURS_UNIVERSEL U
+      				WHERE U.SIGLE_COURS = I.SIGLE_COURS
+      					AND U.CODE_INSTIT = I.CODE_INSTIT
+      					AND U.CODE_TYP_CRS IN ('S','W','X','R')
+     		  )
+     )
+";
+$sigare->executeSql($sql);
+
+/* ENLÈVEMENT DE TOUS CEUX QUI ONT D'AUTRES COURS QUE DES STAGES */
+$sql= "delete from session.t_stage1 t
+     where
+     EXISTS
+     (SELECT * FROM EST_INSCRIT I
+      WHERE I.CDPERM = T.CDPERM
+      AND I.NO_SESSION = T.NO_SESSION
+      AND I.STA_INS IN ('N','A')
+      AND I.RESULTAT_CRS NOT IN ('X','Y')
+      AND I.SIGLE_COURS NOT IN
+		     (SELECT SIGLE_COURS FROM COURS
+		      WHERE CODE_TYP_CRS IN ('S','W','X','R')
+     		 )
+     )
+";
+$sigare->executeSql($sql);
+
+/* ENLÈVEMENT DE TOUS CEUX QUI ONT DES COURS EN BORDEREAUX AUTRES QUE DES STAGES */
+$sql= "delete from session.t_stage1 t
+			where
+      EXISTS
+     (SELECT * FROM BORDEREAUX_TRANSF I
+      WHERE I.CDPERM = T.CDPERM
+      AND I.NO_SESSION = T.NO_SESSION
+      AND I.STA_INS IN ('N','A')
+      AND I.RESULTAT NOT IN ('X','Y')
+      AND NOT EXISTS
+      		(SELECT * FROM COURS_UNIVERSEL U
+      				WHERE U.SIGLE_COURS = I.SIGLE_COURS
+      					AND U.CODE_INSTIT = I.CODE_INSTIT
+      					AND U.CODE_TYP_CRS IN ('S','W','X','R')
+     		  )
+     )
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from session.t_stage1 s
+set
+        code_activite_n = 'ST'
+where t.cdperm = s.cdperm
+and t.no_session = s.no_session";
+
+
+$sigare->executeSql($sql);
+/*** Forcer temps plein par Registraire (avec raison) ***/
+$sql= "update $nom_table_cse_xx t  from cse_contact_tcomplet c
+set
+        statut_etud_n = 'ITPL',
+        code_raison_contact = c.code_raison_contact
+where t.cdperm = c.cdperm
+and t.no_session = c.no_session
+and statut_etud_n != 'ITPL'
+";
+$sigare->executeSql($sql);
+
+/* mise a jour des code prog du meq via prog_uqac_sae_cse */
+/** Matieu Landry 04-09-2013
+ *  Ajout du champs trimestre a la table prog_uqac_sae_cse
+ *  Recherche de la derniere version de correspondance de programme du MEQ en fonction du no_session
+ */
+$sql= "update $nom_table_cse_xx t from prog_uqac_sae_cse p
+set code_prog_meq_n = p.code_prog_meq
+where t.code_prog = p.code_prog
+and code_prog_meq_n = ''
+and p.trimestre = (SELECT MAX(p1.trimestre) FROM prog_uqac_sae_cse p1 WHERE p1.trimestre <= t.no_session and p1.code_prog = t.code_prog)
+";
+$sigare->executeSql($sql);
+/** Matieu Landry 04-09-2013 **/
+
+$sql= "update $nom_table_cse_xx
+set code_prog_meq_n = '?????'
+where
+ code_prog_meq_n = ''
+";
+$sigare->executeSql($sql);
+
+/* ne pas modifier le code_activite,... si pas ITPL ni ABAN ni ABRB */
+/* MIS EN FONCTION APRÈS PRODUCTION DU FICHIER DU 14-09-2004) */
+
+$sql= "update $nom_table_cse_xx
+set
+code_prog_meq_n = code_prog_meq,
+code_activite_n = code_activite, type_formation_n = type_formation, ind_frais_scol_n = ind_frais_scol
+where
+statut_etud_n not in ('ITPL','ABAN','ABRB')
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx
+set
+        nb_unit_maint_ab_n = ''
+        where statut_etud_n not in ('ABAN','ABRB')
+";
+$sigare->executeSql($sql);
+
+$sql = "declare global temporary table session.t_fin as
+          select b.cdperm, charge_fin = sum(charge_fin),
+                aj_charge_fin = sum(aj_charge_fin),
+                aju_regu = sum(b.aju_regu),
+                encaisse = sum(encaisse)
+          from bilan_sess_fin b, $nom_table_cse_xx t, parametres_divers p
+          where b.cdperm = t.cdperm and
+                b.no_session > p.dern_ses_fermee and
+                b.no_session < t.no_session
+          group by b.cdperm
+     on commit preserve rows
+     with norecovery
+";
+
+$sigare->executeSql($sql);
+$sql= "update $nom_table_cse_xx t
+          from session.t_fin b
+          set solde_ant = t.solde_age + b.charge_fin + b.aj_charge_fin + b.aju_regu - b.encaisse,
+              solde_sess = t.solde_age + b.charge_fin + b.aj_charge_fin + b.aju_regu - b.encaisse
+          where t.cdperm = b.cdperm
+";
+$sigare->executeSql($sql);
+
+
+$sql = "drop session.t_fin
+";
+$sigare->executeSql($sql);
+
+$sql = "declare global temporary table session.t_fin as
+          select b.cdperm, charge_fin = sum(charge_fin),
+                aj_charge_fin = sum(aj_charge_fin),
+                aju_regu = sum(b.aju_regu),
+                encaisse = sum(encaisse)
+          from bilan_sess_fin b, $nom_table_cse_xx t
+          where b.cdperm = t.cdperm and
+                b.no_session = t.no_session
+          group by b.cdperm
+     on commit preserve rows
+     with norecovery
+";
+$sigare->executeSql($sql);
+
+
+$sql= "update $nom_table_cse_xx t
+          from session.t_fin b
+          set solde_sess = solde_ant +
+                b.charge_fin + b.aj_charge_fin + b.aju_regu - b.encaisse
+          where t.cdperm = b.cdperm
+";
+$sigare->executeSql($sql);
+
+$sql= "update $nom_table_cse_xx t from retenu_inscription e
+        set no_session_epurins = 'X'
+        where t.cdperm = e.cdperm
+		and e.type_retenu in ('B','E','F')";
+
+$sigare->executeSql($sql);
+
+/* Si le statut était PINS et qu'il est devenu NINS (évolution anormale), on le change pour DINS */
+/* correction du 3 fév. 2005 mb */
+/* 2005-09-15 : On met NINS TOUT LE TEMPS (on va avoir des warnings: évolution anormale (on le sait) */
+//$sql = "update $nom_table_cse_xx
+//	set
+//		statut_etud_n = 'DINS'
+//	where statut_etud = 'PINS' and statut_etud_n = 'NINS' ";
+//$sigare->executeSql($sql);
+
+$sql = "update $nom_table_cse_xx
+	set statut_ident_n = 'E'
+	where statut_etud_n = 'NCON'";
+$sigare->executeSql($sql);
+
+/* on copie la même info. aux ambiguous */
+
+$sql = "update $nom_table_cse_xx t2 from $nom_table_cse_xx t1 , session.t_amb ta
+set cdperm = t1.cdperm,
+    code_prog = t1.code_prog,
+    no_version_prog = t1.no_version_prog,
+    code_prog_meq_n = t1.code_prog_meq_n,
+    type_formation_n = t1.type_formation_n,
+    code_activite_n = t1.code_activite_n,
+    ind_frais_scol_n = t1.ind_frais_scol_n,
+    nb_unit_crs_n = t1.nb_unit_crs_n,
+    statut_etud_n = t1.statut_etud_n,
+    date_effet_n = t1.date_effet_n,
+    nb_unit_maint_ab_n = t1.nb_unit_maint_ab_n,
+    motif_recon_n = t1.motif_recon_n,
+    nom_etud = t1.nom_etud,
+    prenom_etud = t1.prenom_etud,
+    mont_depan_etud = t1.mont_depan_etud,
+    solde_sess = t1.solde_sess,
+    solde_ant = t1.solde_ant,
+    solde_age = t1.solde_age,
+    code_entente_fin = t1.code_entente_fin,
+    no_session_epurins = t1.no_session_epurins,
+    flag_double = t1.flag_double
+where t2.cdperm_meq = t1.cdperm_meq
+and t2.cdperm_meq = ta.cdperm_meq
+and t2.cdperm = ''
+and t1.cdperm != ''
+and t2.no_session = ta.no_session
+and t1.no_session = ta.no_session
+";
+
+$sigare->executeSql($sql);
+
+
+$sql = "update cse_info_contact set date_maj_auto = 'now'";
+$sigare->executeSql($sql);
+
+echo '<br>';
+$sql = "select distinct cdperm_meq from $nom_table_cse_xx where cdperm = ''";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant())
+{
+	echo '<br>&nbsp;Étudiant non trouvé dans SIGARE: ' . $sigare->Record["cdperm_meq"] ;
+}
+echo '<br>';
+
+$sql = "update $nom_table_cse_xx
+	set statut_ident_n = 'E',
+	statut_etud_n = 'NCON',
+	code_prog_meq_n = code_prog_meq,
+	code_activite_n = code_activite,
+	type_formation_n = type_formation,
+	ind_frais_scol_n = ind_frais_scol,
+	nb_unit_crs_n = nb_unit_crs,
+        nb_unit_maint_ab_n = nb_unit_maint_ab
+	where cdperm = ''";
+$sigare->executeSql($sql);
+
+echo '<br>';
+$sql = "select cdperm_meq, cdperm from $nom_table_cse_xx where left(cdperm_meq,10) != left(cdperm,10) and cdperm != ''";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant())
+{
+	echo '<br>&nbsp;Début de code permanent (MEQ vs UQAC) DIFFÉRENT: ' . $sigare->Record["cdperm_meq"] . ' vs ' . $sigare->Record["cdperm"] ;
+}
+
+//Requête #23365
+$sql = "update $nom_table_cse_xx
+			set statut_etud_n = 'ITPL',
+			nb_unit_maint_ab_n = ''
+		where 
+			statut_etud_n = 'ABAN' and
+			nb_unit_maint_ab_n >= '01200'";		
+$sigare->executeSql($sql);
+
+echo "<br><br><b>&nbsp;Mise à jour automatique complétée avec SUCCÈS</b>";
+
+echo "<br><br>&nbsp;<A HREF=\"cse_contact.html\">Retour au menu</A></TD>";
+
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

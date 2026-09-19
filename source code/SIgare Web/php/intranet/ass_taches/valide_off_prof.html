@@ -1,0 +1,562 @@
+<?
+/********************************************************************************
+
+	Cette page est appelée par officialise_prof et permet d'enregistrer
+	les officialisations faites dans cette dernière.
+	
+	Auteur: S.L.
+	
+	modifié le: 
+	
+	23-07-03 N.P. standardisation
+	04-04-04 s.l. Amélioration de l'envoie de courrier
+	01-11-04  S.L. Bug dû au float sur le champ pourc_tache
+	09-11-04 S.L. On ne calcule plus les etats_cours 4 et 5 dans le total des tâches
+	02-02-06 S.L. Modification du message envoyé dans le cas des récupérations d'assignation
+	13-06-06 S.L. Encore des problèmes avec le champ pourc_tache (float)
+	12-07-06 S.L. Ajustement pour traiter les ' dans les noms d'étudiants.
+	21-02-07 S.L. Ajustement pour le no de département dans supervise.
+	23-06-09 S.L. Ajout du no. de contrat dans supervise et donne.
+	23-06-09 S.L. Envoyer le courrier à PD7 au lieu de TD7
+	23-06-09 S.L. Erreur dans le message envoyé pour les encadrements.
+	16-11-09 S.L. Identification de la personne qui officialise.
+	13-01-11 S.L. Problème dans l'officialisation des supervisions en rapport avec une variable
+				utilisée mais non initialisée.
+	06-04-2011 M.B. Changer ifnul par ifnull
+	07-04-2011 S.L. ifnull au lieu de ifmull
+	07-04-2011 S.L. Manquait un paramètre dans un ifnull (C'est ben compliqué de mettre des ifnull!)		
+	
+********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//Page imprimable
+$pageAImprimer=false;
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+$grdMessage = "";
+$debut=true;
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+if (isset($_REQUEST["off"])) {
+  while(list($cle,$valeur)=each($_REQUEST["off"])) {
+	$champInfo=explode(";",$cle); /* session-sigle-groupe-noEmp-codeEns-cdperm-nomEtud-prenomEtud-codeProg-codeEncadrement-pourcTache-typeEncadrement-source-noSessionRecup-pourcRecup */
+	$noSession=$champInfo[0];
+	$sigleCours=$champInfo[1];
+	$grpCours=$champInfo[2];
+	$noEmp=$champInfo[3];
+	$codeEns=$champInfo[4];
+	$cdperm=$champInfo[5];
+	$wNomEtud=ereg_replace("'","''",stripslashes($champInfo[6]));
+	$wPrenomEtud=ereg_replace("'","''",stripslashes($champInfo[7]));
+	$codeProg=$champInfo[8];
+	$codeEncadrement=$champInfo[9];
+	$pourcTache=$champInfo[10];
+	$typeEncadrement=$champInfo[11];
+	$source=$champInfo[12];
+	$noSessionRecup=$champInfo[13];
+	$pourcRecup=$champInfo[14];
+	$message='';
+	if ($debut) {
+/* 	On va chercher le nom de l'employé et on prépare le texte pour envoyer un mail	*/
+		$sql = "select nom=concat(concat(squeeze(prenom_emp),' '),squeeze(nom_emp)) from employe where no_emp = '$noEmp'";
+		$sigare->executeSql($sql);
+		while ($sigare->recordSuivant()) {
+			$nom=$sigare->Record["nom"];
+		};
+		$debut=false;
+		$objet="Officialisation de l'assignation de tâche par $xyc";
+		$grdMessage = "Bonjour,\nVeuillez noter la(les) remarque(s) suivante(s) pour l'assignation de tâches de $nom :\n\n";
+	};
+	if (trim($grpCours) != '') { 
+/******    on traite les cours     ************/
+/*	On vérifie si le cours a été annulée */
+		$sql = "select nb=ifnull(count(*),0) from offre_crs_gr 
+			where no_session = '$noSession' 
+			 and sigle_cours = '$sigleCours' 
+			 and grp_cours = '$grpCours' 
+			 and code_sta_offre = 'A'";
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+		$nb = $sigare->Record["nb"];
+		if ($nb>0) $message .= "Cours annulé";
+		else {
+			$sql = "select e.no_dept,nb_tache,nb_superv,ses_ant_rep,fact_ratio_s,
+			nb_inscrits,nb_credits,code_ens, lvc.limitevaleur  
+			from  entree_taches_prof e, offre_crs_gr o, cours_universel c 
+			left join view_get_limite_valeur_cours lvc ON lvc.sigle_cours = c.sigle_cours 
+			 where e.no_session = '".$champInfo[0]."' 
+			 and e.sigle_cours = '".$champInfo[1]."' and e.grp_cours = '".$champInfo[2]."' 
+			 and e.no_emp = '".$champInfo[3]."' and e.code_ens = '".$champInfo[4]."' and 
+			 o.no_session = e.no_session and o.sigle_cours = e.sigle_cours 
+			 and o.grp_cours = e.grp_cours and e.sigle_cours = c.sigle_cours
+			 and flag_off != '2'";
+			$sigare->executeSql($sql);
+			while ($sigare->recordSuivant()) {
+				$noDept = $sigare->Record["no_dept"];
+				$nbTache = number_format($sigare->Record["nb_tache"],3);
+				$nbSuperv = number_format($sigare->Record["nb_superv"],3);
+				$sesAntRep = trim($sigare->Record["ses_ant_rep"]);
+				$factRatioS = number_format($sigare->Record["fact_ratio_s"],3);
+				$nbInscrits = $sigare->Record["nb_inscrits"];
+				$nbCredits = $sigare->Record["nb_credits"];
+				$codeEnseignement = $sigare->Record["code_ens"];
+				$limiteValeur = $sigare->Record["limitevaleur"];
+			};
+						
+			if ($_REQUEST["session1"] != $noSession) { 
+/* c'est une utilisation de la banque d'anticipées */
+				if ($nbSuperv != 0.0) { 
+/* on parle de supervision */
+					$sql = "select nb_superv from supervise 
+						where no_emp = '$noEmp' and
+						no_session = '$noSession' and
+						sigle_cours = '$sigleCours' and
+						grp_cours = '$grpCours' and 
+						code_ens = 'B'";
+					$sigare->executeSql($sql);
+					$sigare->recordSuivant();
+					$nb_superv = number_format($sigare->Record["nb_superv"],3);
+/*	on vérifie si le nombre de supervisions spécifié ne dépasse pas
+	le nombre de supervisions anticipées */
+					if ($nbSuperv > $nb_superv) {
+						$message .= "Récupération de supervisions > que permis;";
+					} elseif ($nbSuperv == $nb_superv) {
+/* 	s'il est égal, on met la session courante dans le champs ses_ant_rep
+	et on spécifie que la tâche a été utilisée en tâche normale (code_ens = 1) */ 
+						$sql = "update supervise
+							set ses_ant_rep = '".$_REQUEST["session1"]."',
+							code_ens = '".($codeEnseignement == "V" ? "V" : 1)."' 
+							where no_emp = '$noEmp' and
+							no_session = '$noSession' and
+							sigle_cours = '$sigleCours' and
+							grp_cours = '$grpCours' and 
+							code_ens = 'B'";
+						$sigare->executeSql($sql);
+					} else {
+/*	s'il est inférieur, on modifie le nombre de supervisions de la table
+	supervise en y soustrayant le nombre de supervisions utilisé du nombre
+	anticipé pour l'occurence existante pour représenter ce qui reste de 
+	l'anticipation et on insère une nouvelle occurence pour représenter
+	l'utilisation de l'anticipation en tâche normale à la session courante */
+						$sql = "update supervise
+							set nb_superv=".($nb_superv-$nbSuperv).",
+								pourc_superv=".($factRatioS*($nb_superv-$nbSuperv)). " 
+							where no_emp = '$noEmp' and
+							no_session = '$noSession' and
+							sigle_cours = '$sigleCours' and
+							grp_cours = '$grpCours' and 
+							code_ens = 'B'";
+						$sigare->executeSql($sql);
+						$sql = "insert into supervise (code_ens, sigle_cours, no_emp, no_dept, no_session, grp_cours, nb_superv, pourc_superv, ses_ant_rep, no_cont)
+							values ('".($codeEnseignement == "V" ? "V" : 1)."','$sigleCours','$noEmp',
+							'$noDept','$noSession','$grpCours',$nbSuperv,".($nbSuperv*$factRatioS).",
+							'".$_REQUEST["session1"]."',' ')";
+						$sigare->executeSql($sql);
+					};
+				} else {	
+	/* ce n'est pas une supervision mais un cours régulier (nbSuperv = 0)	*/
+					$sql = "select pourc_tache from donne 
+						where no_emp = '$noEmp' and
+						no_session = '$noSession' and
+						sigle_cours = '$sigleCours' and
+						grp_cours = '$grpCours' and 
+						code_ens = 'B'";
+					$sigare->executeSql($sql);
+					$sigare->recordSuivant();
+					$pourc_tache = number_format($sigare->Record["pourc_tache"],3);
+/*	On vérifie si le nb de tâche utilisé de la banque d'anticipation est > que
+	ce qui est disponible. Si oui => message 	*/
+					if ($nbTache > $pourc_tache) {
+						$message .= "Utilisation de tâche > que permis;";
+					} elseif ($nbTache == $pourc_tache) {
+/*	si le nb de tâche utilisé de la banque d'anticipation est égal à ce qui est
+	disponible, on update donne pour mettre le trimestre courant dans ses_ant_rep
+	et on modifie le code_ens = 1 (tâche normale)	*/
+						
+						$sql = "update donne
+							set ses_ant_rep = '".$_REQUEST["session1"]."',
+							code_ens = '".($codeEnseignement == "V" ? "V" : 1)."' 
+							where no_emp = '$noEmp' and
+							no_session = '$noSession' and
+							sigle_cours = '$sigleCours' and
+							grp_cours = '$grpCours' and 
+							code_ens = 'B'";
+						$sigare->executeSql($sql);
+					} else {
+/*	si le nb de tâche utilisé de la banque d'anticipation est inférieur à ce qui est
+	disponible, on va faire un update de donne pour soustraire ce qui est utilisé
+	et on va créer une nouvelle occurence pour représenter ce qui a été utilisé à
+	la session courante comme tâche normale	*/
+						
+						
+						$sql = "update donne
+							set pourc_tache=".($pourc_tache-$nbTache)." 
+							where no_emp = '$noEmp' and
+							no_session = '$noSession' and
+							sigle_cours = '$sigleCours' and
+							grp_cours = '$grpCours' and 
+							code_ens = 'B'";
+						$sigare->executeSql($sql);
+						
+						$sql = "insert into donne (no_session, no_emp, code_ens, sigle_cours, grp_cours, etat_cours, pourc_tache, pourc_charg, ses_ant_rep, no_dept, code_attrib, no_cont)
+							values ('$noSession','$noEmp','".($codeEnseignement == "V" ? "V" : 1)."','$sigleCours',
+							'$grpCours','',".$nbTache.",0.0,'".$_REQUEST["session1"]."',
+							'".$noDept."','',' ')";
+						$sigare->executeSql($sql);
+					};
+				};
+				$sessionAffich=$_REQUEST["session1"]." (Récupération de $noSession)" ;
+			} else {	/* ce n'est pas une récupération d'anticipé */
+				if ($factRatioS == 0.0) { /* cours régulier */
+/*	on vérifie si le cours a déjà été assigné à cet enseignant pour le même code d'enseignement	*/			
+					$sql = "select nb=ifnull(count(*),0) from donne 
+						where no_session = '$noSession' and 
+						 sigle_cours = '$sigleCours' 
+						 and grp_cours = '$grpCours' and
+						 no_emp = '$noEmp' 
+						 and code_ens = '$codeEns'";
+					$sigare->executeSql($sql);
+					$sigare->recordSuivant();
+					$nb = $sigare->Record["nb"];
+/* 	si oui => message */
+					if ($nb>0) $message .= "Cours-groupe déjà assigné à cet(te) enseignant(e)";
+					else {		
+/* 	Si non, on va totaliser le nombre de tâches qui a déjà été assigné pour ce
+	cours		*/
+						$sql = "select nb=ifnull(sum(pourc_tache+pourc_charg),0) from donne 
+							where no_session = '$noSession' and 
+							 sigle_cours = '$sigleCours' 
+							 and grp_cours = '$grpCours' and etat_cours not in ('4','5')";
+						$sigare->executeSql($sql);
+						$sigare->recordSuivant();
+						$nb = number_format($sigare->Record["nb"],3);
+				
+						$sql = "select nbc=ifnull(sum(pourc_tache),0) from contrat 
+							where no_session = '$noSession' and
+							 sigle_cours = '$sigleCours' 
+							 and grp_cours = '$grpCours' and
+							 no_emp = '$noEmp' 
+							 and code_ens = '$codeEns' 
+							 and phase in ('P','V') and etat_cours not in ('4','5')";
+						$sigare->executeSql($sql);
+						$sigare->recordSuivant();
+						$nbc = number_format($sigare->Record["nbc"],3);
+/*	Si le total + ce qu'on veut assigner dépasse ce qui est permis => message */						
+						if (($nb + $nbc + $nbTache) > number_format($limiteValeur,3)) 
+							$message .= "Le nombre de tâches dépasse la limite pour ce cours-groupe;";
+					}
+				} else { /* c' est une supervision */
+/* 	On vérifie si cette supervision a déjà été assigné à cet enseignant pour le 
+	même code d'enseignement	*/
+					$sql = "select nb=ifnull(count(*),0) from supervise 
+						where no_session = '$noSession' and 
+						 sigle_cours = '$sigleCours' 
+						 and grp_cours = '$grpCours' and
+						 no_emp = '$noEmp' 
+						 and code_ens = '$codeEns'";
+					$sigare->executeSql($sql);
+					$sigare->recordSuivant();
+					$nb = $sigare->Record["nb"];
+/*	Si oui => message */
+					if ($nb>0) $message .= "Cours-groupe déjà assigné à cet(te) enseignant(e);";
+					else {
+/*	Si non, on va totaliser le nombre de supervisions déjà assignées pour cette
+	supervision + ce qu'on veut assigner et si ça dépasse ce qui est permis => message */
+						$sql = "select nb=ifnull(sum(nb_superv),0) from supervise s
+                             	where no_session = '$noSession' and
+                      				sigle_cours = '$sigleCours'
+              					and grp_cours = '$grpCours' and
+							 not exists (
+     						select * from contrat c where
+     						c.no_session = s.no_session and
+     						c.sigle_cours = s.sigle_cours and
+     						c.grp_cours = s.grp_cours and
+     						c.no_emp = s.no_emp and
+     						c.code_ens = s.code_ens and
+     						c.etat_cours in ('4','5'))";
+						$sigare->executeSql($sql);
+						$sigare->recordSuivant();
+						$nb = number_format($sigare->Record["nb"],3);
+				
+						$sql = "select nbc=ifnull(sum(nb_etudiants),0) from contrat 
+							where no_session = '$noSession' and 
+							 sigle_cours = '$sigleCours' 
+							 and grp_cours = '$grpCours' and
+							 no_emp = '$noEmp' 
+							 and code_ens = '$codeEns' 
+							 and phase in ('P','V') and
+     						etat_cours not in ('4','5')";
+						$sigare->executeSql($sql);
+						$sigare->recordSuivant();
+						$nbc = number_format($sigare->Record["nbc"],3);
+						if ($nb + $nbc + $nbSuperv > $nbInscrits) 
+							$message .= "Le nombre de supervisions dépasse la limite pour ce cours-groupe;";
+					}		
+			
+				}
+				if ($message == '') {
+/*	S'il n'y a pas eu encore d'erreur, on vérifie s'il n'y aurait pas eu de contrat
+	pour ce cours et cet enseignant pour le même code d'enseignement */
+					$sql = "select nb=ifnull(count(*),0) from contrat 
+						where no_session = '$noSession' and 
+						 sigle_cours = '$sigleCours' 
+						 and grp_cours = '$grpCours' and
+						 no_emp = '$noEmp' 
+						 and code_ens = '$codeEns' and phase in('P','V')";
+					$sigare->executeSql($sql);
+					$sigare->recordSuivant();
+					$nb = $sigare->Record["nb"];
+					if ($nb>0) 
+/*	Si oui => message */
+						$message .= "Cours-groupe déjà assigné à cet(te) enseignant(e);";
+			
+					else {
+/* 	Si non, on insère une occurence dans DONNE ou SUPERVISE tout dépendant si 
+	c'est un cours régulier ou une supervision	*/
+					    if ($factRatioS == 0.0) {
+						$sql = "insert into donne (no_dept,no_session,sigle_cours,
+							grp_cours,no_emp,ses_ant_rep,code_ens,pourc_tache,
+							pourc_charg,code_attrib,etat_cours,no_cont) 
+							 values ('".$noDept."','$noSession',
+							 '$sigleCours','$grpCours','$noEmp',
+							 '$sesAntRep','$codeEns',
+							 $nbTache,0.0,' ',' ',' ')";
+						$sigare->executeSql($sql);
+					    } else {
+						$sql = "insert into supervise (no_dept,no_session,sigle_cours,
+							grp_cours,no_emp,ses_ant_rep,code_ens,pourc_superv,nb_superv,no_cont) 
+							 values ('".$noDept."','$noSession',
+							 '$sigleCours','$grpCours','$noEmp',
+							 '".$sesAntRep."','$codeEns',".
+							 ($nbSuperv*$factRatioS).",$nbSuperv,' ')";
+						$sigare->executeSql($sql);
+					    };
+					}		
+				};
+				$sessionAffich=$noSession;
+
+			};
+			if ($message == '') {
+/*	s'il n'y a pas eu d'erreur, on met à jour entre_taches_prof pour indiquer
+	que l'assignation a été officialisée (flag_off = 2)*/			
+				$sql = "update entree_taches_prof set flag_off = '2' 
+						where no_session = '$noSession' and 
+						 sigle_cours = '$sigleCours' 
+						 and grp_cours = '$grpCours' and
+						 no_emp = '$noEmp' 
+						 and code_ens = '$codeEns' 
+						 and flag_off != '2' and nb_tache = $nbTache and
+						 nb_superv = ".$nbSuperv;
+				$sigare->executeSql($sql);
+				
+				$sigare->commit();
+				
+				$sigare->autocommit(true);
+		
+				if ($message == ''){$message="Assignation officialisée";};
+			}
+		}
+		$grdMessage .=" cours $sigleCours-$grpCours au trimestre $sessionAffich : $message\n\n";
+
+	} else { /**************** ce n'est pas un cours ******************/
+	    if (trim($champInfo[1]) != '') {		 
+/***********************************************************	    	
+************ on traite les dégagements *******************
+**************************************************************/
+			$nb=0;
+/* On vérifie si le dégagement a déjà été assigné à cet enseignant */
+			$sql = "select nb=ifnull(count(*),0) from  entree_degage_prof e 
+				 where e.no_session = '$noSession' 
+				 and e.code_degage = '$sigleCours' 
+				 and e.no_emp = '$noEmp' and flag_off != '0'";
+		
+			$sigare->executeSql($sql);
+			$sigare->recordSuivant();
+			$nb = number_format($sigare->Record["nb"],3);
+/* si oui => message */
+			if ($nb>0) $message .= "Dégagement déjà assigné à cet enseignant";
+			else {
+				$sql = "select e.*,desc_degage from  entree_degage_prof e, degagement d 
+				 where e.no_session = '$noSession' 
+				 and e.code_degage = '$sigleCours' 
+				 and e.no_emp = '$noEmp' and flag_off = '0'
+				 and e.code_degage = d.code_degage";
+		
+				$sigare->executeSql($sql);
+				while ($sigare->recordSuivant()) {
+					$nbDegage = number_format($sigare->Record["nb_degage"],3);
+					$descDegage = $sigare->Record["desc_degage"];
+					$remarqueDegage = $sigare->Record["remarque_degage"];
+				};
+				$remarqueDegage=ereg_replace("'","''",$remarqueDegage);
+/* si non, on insère une occurence dans EST_DEGAGE */
+				$sql="insert into est_degage (no_session,no_emp,code_degage,
+					nb_degage,remarque_degage)
+					values ('$noSession','$noEmp','$sigleCours',
+					$nbDegage,'$remarqueDegage')";
+				$sigare->executeSql($sql);
+				
+				if ($message == '') {
+/* et on modifie ENTREE_DEGAGE_PROF pour indiquer que le dégagement est officialisé */			
+					$sql = "update entree_degage_prof set flag_off = '2' 
+							where no_session = '$noSession' and 
+							 code_degage = '$sigleCours' and
+							 no_emp = '$noEmp' and
+							 nb_degage=".$nbDegage;
+					$sigare->executeSql($sql);
+			
+					$message="Assignation officialisée";
+				}
+			}
+	/* on va chercher le nom du prof et on se prépare à envoyer un mail */
+			$sql = "select nom=concat(concat(squeeze(prenom_emp),' '),squeeze(nom_emp)) from employe where no_emp = '$noEmp'";
+			$sigare->executeSql($sql);
+			while ($sigare->recordSuivant()) {
+				$nom=$sigare->Record["nom"];
+			};
+			$grdMessage .="Dégagement ".$descDegage." au trimestre $noSession :$message\n\n";
+	    } else {  
+/********************************************************************************
+	 on traite les récupérations d'encadrements de mémoire
+*********************************************************************************/
+			$nb_encad=0.0;
+/* on vérifie s'il reste de l'encadrement dans la banque pour l'étudiant encadré */
+			$sql = "select nb_encad=pourc_tache from encadrement_restant e
+				where no_emp = '$noEmp' and
+					cdperm = '$cdperm' and
+					nom_etud = '$wNomEtud' and
+					prenom_etud = '$wPrenomEtud' and
+					code_prog = '$codeProg' and
+					code_encadrement = '$codeEncadrement' and
+					decimal(decimal(int4(1000*(pourc_tache+.0001)),7,3)/1000,5,3) = $pourcTache and
+					type_encadrement = '$typeEncadrement' and
+					source = '$source' and
+					no_session = '$noSession'";
+			$sigare->executeSql($sql);
+			$sigare->recordSuivant();
+			$nb_encad=number_format($sigare->Record["nb_encad"],3);
+/* reste pas d'encadrement à récupérer => message */
+			if ($nb_encad == 0.0) $message = "Aucun encadrement restant";
+			else {
+/* on vérifie si le nombre récupéré est > que ce qui reste à récupérer */
+			    $sql = "select cdperm,nom_etud,prenom_etud,code_prog,code_encadrement,
+			    pourc_tache,type_encadrement,source,no_session,tot_encad=sum(pourc_recup) 
+			    from entree_encadrement e
+				where no_emp = '$noEmp' and
+					cdperm = '$cdperm' and
+					nom_etud = '$wNomEtud' and
+					prenom_etud = '$wPrenomEtud' and
+					code_prog = '$codeProg' and
+					code_encadrement = '$codeEncadrement' and
+					decimal(decimal(int4(1000*(pourc_tache+.0001)),7,3)/1000,5,3) = $pourcTache and
+					type_encadrement = '$typeEncadrement' and
+					source = '$source' and
+					no_session = '$noSession' and
+					flag_off = '0'
+					group by cdperm,nom_etud,prenom_etud,code_prog,code_encadrement,
+			    			pourc_tache,type_encadrement,source,no_session";
+			    $sigare->executeSql($sql);
+			    $sigare->recordSuivant();
+			    $tot_encad=number_format($sigare->Record["tot_encad"],3);
+	/* si oui => message */
+			    if ($tot_encad > $nb_encad) $message = "Le nombre total récupéré dépasse ce qui reste";		    
+			    else {
+/* si le nombre récupéré = au restant, on enlève ce qui reste de ENCADREMENT_RESTANT */
+			    	if ($pourcRecup == $nb_encad) {
+			    		$sql = "delete from encadrement_restant 
+						where no_emp = '$noEmp' and
+						cdperm = '$cdperm' and
+						nom_etud = '$wNomEtud' and
+						prenom_etud = '$wPrenomEtud' and
+						code_prog = '$codeProg' and
+						code_encadrement = '$codeEncadrement' and
+						decimal(decimal(int4(1000*(pourc_tache+.0001)),7,3)/1000,5,3) = $pourcTache and
+						type_encadrement = '$typeEncadrement' and
+						source = '$source' and
+						no_session = '$noSession'";
+			    		$sigare->executeSql($sql);
+			    	} elseif ($pourcRecup < $nb_encad) {
+/* Si le nombre récupéré est < que ce qui reste, on va modifier ENCADREMENT_RESTANT
+	en soustrayant le nombre récupéré de ce qui reste */
+			    		$sql = "update encadrement_restant 
+						set pourc_tache=pourc_tache-".$pourcRecup." 
+						where no_emp = '$noEmp' and
+						cdperm = '$cdperm' and
+						nom_etud = '$wNomEtud' and
+						prenom_etud = '$wPrenomEtud' and
+						code_prog = '$codeProg' and
+						code_encadrement = '$codeEncadrement' and
+						decimal(decimal(int4(1000*(pourc_tache+.0001)),7,3)/1000,5,3) = $pourcTache and
+						type_encadrement = '$typeEncadrement' and
+						source = '$source' and
+						no_session = '$noSession'";
+			    		$sigare->executeSql($sql);
+			    	}
+/* on modifie ENTREE_ENCADREMENT pour spécifier que l'officialisation a été faite */
+			    	$sql = "update entree_encadrement 
+						set flag_off = '2' 
+						where no_emp = '$noEmp' and
+						cdperm = '$cdperm' and
+						nom_etud = '$wNomEtud' and
+						prenom_etud = '$wPrenomEtud' and
+						code_prog = '$codeProg' and
+						code_encadrement = '$codeEncadrement' and
+						decimal(decimal(int4(1000*(pourc_tache+.0001)),7,3)/1000,5,3) = $pourcTache and
+						type_encadrement = '$typeEncadrement' and
+						source = '$source' and
+						no_session = '$noSession' and
+						code_ens = '$codeEns' and
+						no_session_recup = '$noSessionRecup'";
+			    	$sigare->executeSql($sql);
+			    }		
+			}
+			if ($message=='') $message = "Récupération officialisée";
+/* on va chercher le nom et on se prépare à envoyer un mail */
+			$grdMessage .="Récupération d'encadrement de $wPrenomEtud $wNomEtud au trimestre $noSessionRecup : $message\n\n";
+	
+	    } /* encadrements de mémoires */
+	}
+  }	/* while */
+};
+mail("sigare@uqac.ca","$objet","$grdMessage");
+$entetes="Cc:pd".$_REQUEST["noDept1"]."@uqac.ca,sd".$_REQUEST["noDept1"]."@uqac.ca\n";
+ if ($mail_enabled)mail($respAcad."@uqac.ca",$objet,$grdMessage,$entetes);
+
+$_SESSION["message_off_prof"] = $message;
+
+$adresse = "entree_taches.html?noDept=".$_REQUEST["noDept1"]."&session=".$_REQUEST["session1"];
+include ($ferme_base);
+header("Location: $adresse");
+//echo 'validation complétée';
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+// Impression de l'output
+ob_end_flush();
+?>

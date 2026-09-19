@@ -1,0 +1,137 @@
+<?
+/***********************************************************************************************************************
+	
+  Sigare
+ 
+  $RCSfile: comptes.html,v $
+  $Revision: 1.1 $
+  $Date: 2010/06/17 12:42:24 $
+ 
+  @author Nicolas Proulx
+  @copyright Service des technologie de l'information UQAC 2010
+                                                                                                                                
+  Description: vérifier le compte d'un étudiant
+  
+  Modifications:
+
+************************************************************************************************************************/
+
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//Sélection des bases de données
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Vérifier les comptes des étudiants";
+
+// Inclure le header
+$fic_css_section = $fic_css_new;
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+   
+//classe LDAP
+include($c_ldap);
+   
+//Ajout du gestionnaire d'erreurs
+include($c_gestion_erreurs);
+$gestion_erreur = new GestionErreur();
+		
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+?>   
+
+<script type='text/javascript'>
+
+function form_action(sender)
+{
+	var error = false;
+	
+	//search
+	if(sender = "search" && document.form1.cdperm.value == '')
+	{
+		error = true;
+		<?=$gestion_erreur->AlertError("Vous devez entrer un code permanent.");?>
+	}
+	
+	//submit
+	if(!error)
+	{
+		document.form1.sender.value = sender;
+		document.form1.submit();
+	}
+}
+
+</script>
+
+<h1><?=$titrePage;?></h1>
+	
+<form name='form1' action='comptes_search.html' method='post'>
+<input type='hidden' name='sender' value='' />
+
+<fieldset>
+<legend>Messages d'erreur</legend>
+	<ul>
+
+<?
+
+//connection au domain AD
+$ad = new ClassAD($conf["adetu"]["domain"], $conf["adetu"]["container"]);
+
+//connexion réussi
+if($ad->connexion($conf["ad"]["user"],$conf["ad"]["pwd"],$conf["adetu"]["domain_user"])) 
+	$ad->deconnexion;
+else
+{
+?>
+		<li style='color:red;font-weight:bold;font-size:16px;'>L'authentification pour le Dossier Étudiant n'est pas disponible pour le moment.
+	      	<ul>
+	      		<li style='color:green;'>Attendre la disponibilité des serveurs.</li>
+	      	</ul>
+      		</li>
+<?
+}
+
+?>
+
+	</ul>
+</fieldset>
+
+<fieldset>
+<legend>Rechercher un compte</legend>	
+	<label>Code permanent</label>
+	<input type='text' name='cdperm' />
+	<input type='button' name='btn_rechercher' value='Rechercher' onclick='form_action("search");' />
+</fieldset>
+
+</form>
+
+<?   
+
+$gestion_erreur->ShowError();
+
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+ob_end_flush();
+
+?>

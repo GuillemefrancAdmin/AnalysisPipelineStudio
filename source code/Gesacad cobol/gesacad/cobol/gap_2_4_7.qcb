@@ -1,0 +1,560 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. gap_2_4_7 initial.
+*>*********************************************************************
+*>* Modifications :
+*>*
+*>*  25-09-2001 (F.T) Problème avec nom de table temporaire trop long 
+*>*	(dbmsinfo('_bintim'). J'extrais les 8 derniers caractères du '_bintim'
+*>*
+*>*  14/07/99 (A.D.) : Changement du format de la date.  
+*>*			
+*>*		Ancien format : JJ/MM/AAAA
+*>*		Nouveau format : AAAA/MM/JJ
+*>*
+*>*  08/06/99 (A.D.) : Ajout de 2 caractères à l'année
+*>*
+*>*
+*>*  Programme de selection pour imprimer la liste des enseignants ayant
+*>*  donne des cours pour un module 
+*>*
+*>*  les variables:
+*>*	f_selection_1 	--> session de debut
+*>*	f_selection_2 	--> session de fin 
+*>*	code_module 	--> le ou les code(s) de module
+*>*	f_selection_3 	--> selection des statuts enseignants
+*>*
+*>*********************************************************************
+ENVIRONMENT DIVISION.
+INPUT-OUTPUT SECTION.
+FILE-CONTROL.
+	select prod assign to EXTERNAL DISK "prod.com" line sequential
+		file status is prod_err.
+
+DATA DIVISION.
+FILE SECTION.
+	FD  PROD.
+	01  prod_out	pic x(170).
+
+WORKING-STORAGE SECTION.
+## DECLARE
+## 01 no_mess pic 9999 usage comp.
+## 01  DATE-N.
+##     02 DATE-A.
+##        03 DAT-AN PIC 9999.
+##     02 DATE-M.
+##        03 DAT-MS PIC 99.
+##     02 DATE-J.
+##       03 DAT-JR PIC 99.
+## 01 DATE_ECLATE.
+##      03 DATE-A PIC XXXX.
+##      03 FILLER PIC X VALUE "/".
+##      03 DATE-M PIC XX.
+##      03 FILLER PIC X VALUE "/".
+##      03 DATE-J PIC XX.
+## 01 nomform pic x(12) value "GAF_2_4_7".
+## 01 compteur pic 9 value 0.
+## 01 compteur1 pic 9 value 0.
+## 01 compteur2 pic 9 value 0.
+## 01 f_code_usager pic x(12).
+## 01 finprog pic 9 value 0.
+## 01 finboucle pic 9 value 0.
+## 01 operation pic s9(9) usage is comp value 0.
+## 01 poubelle pic x(20) value spaces.
+## 01 VAR_FORME.
+##	03 f_dateform pic x(10) value spaces.
+## 	03 f_gesacad_id pic x(7) value "GESACAD".
+##	03 f_selection_1 pic xxxxx value spaces.
+##	03 f_selection_2 pic xxxxx value spaces.
+##	03 f_no_session pic xxxxx value spaces.
+##	03 f_selection_3 pic x value spaces.
+##	03 f_selection_4 pic x value spaces.
+##	03 f_code_sta_ens pic xx value spaces.
+##	03 f_code_module pic xxxx value spaces.
+## 01 f_nom_table pic x(12) value spaces.
+## 01 f_tab_modu pic x(32) value spaces.
+## 01 f_tab_stat pic x(32) value spaces.
+## 01 f_tab_cycl pic x(9) value spaces.
+## 01 wclause1 pic x value spaces.
+## 01 wclause2 pic x value spaces.
+## 01 wclause3 pic x value spaces.
+## 01 rcount pic s9(9) comp value 0.
+
+## 01 nomchamps pic x(12) value spaces.
+## 01 dernlign pic s9(9) comp-5 value 0.
+## 01 n pic s9(9) comp value 0.
+## 01 j pic s9(9) comp value 0.
+## 01 resultat pic 9 comp value 0.
+## 01 statut pic 9 value 0.
+## 01 erreur pic 9 value 0.
+## 01 nom_rapport pic x(12) value spaces.
+## 01 nom_table_1 pic x(32) value spaces.
+## 01 nom_table_2 pic x(32) value spaces.
+## 01 iiobjname pic x(32) value spaces.
+
+	77  prod_err	pic xx value "00".
+	01 flag_blanc_trouve	pic xxx.
+	   88   blanc_trouve		value 'oui'.
+	01 flag_select 	pic 9 value 0.
+	01 ind_depart	pic 999.
+	01 ind_fin	pic 999.
+	01 ind		pic 99.
+## include "/ln/__ENV__/sources/includes/cobol/global_working_storage.cbl".
+
+
+PROCEDURE DIVISION.
+
+
+
+DECLARATIVES.
+100-prod-probleme section.
+    use after standard error procedure on prod.
+END DECLARATIVES.
+
+TIMESTAMP SECTION.
+	CALL "SYSTEM" USING "/ln/current/bin/system/timestamp.sh gap_2_4_7.qcb".
+END-TIMESTAMP.
+
+ 
+
+DEPART-000 SECTION.
+
+DEBUT.
+
+##  include "/ln/__ENV__/sources/includes/cobol/global_procedure_division.cbl".
+	call 'add_gaf_2_4_7'.
+		call 'setfrs' using 'frs', NULL, 'previousfield', 'activate', '1'
+
+                MOVE FUNCTION CURRENT-DATE TO  DATE-N.
+		MOVE CORRESPONDING DATE-N TO DATE_ECLATE.
+		MOVE DATE_ECLATE TO F_DATEFORM.
+
+		perform 40_lecture thru 40_exit.
+
+		close prod.
+
+		exit program.
+
+
+00_prompt.
+	move SPACES to poubelle.
+	CALL "prompt_message" USING "mes_qes_162", BY REFERENCE poubelle.
+
+
+40_LECTURE.
+##	inittable nomform GAT_2_4_7_1 fill
+##	inittable nomform GAT_2_4_7_2 fill
+##	display nomform fill
+##	initialize (dateform=f_dateform,
+##		gesacad_id=f_gesacad_id)
+##	{
+		open input prod.
+		if prod_err = '00'
+
+			perform 00_prompt until poubelle (1:1) = 'c' or 'n' or 'C' or 'N'
+			close prod
+
+			if poubelle (1:1) = 'c' or 'C'
+				open extend prod
+			else
+				open output prod
+			end-if
+		else
+			close prod
+			open output prod
+
+		end-if.
+
+##		retrieve (f_code_usager=DBMSINFO("username")).
+
+##		retrieve (f_no_session=sessions.no_session)
+##			sort by #f_no_session
+
+##		retrieve (f_code_sta_ens=statut_ens.code_sta_ens)
+##		{
+##			loadtable nomform GAT_2_4_7_2 
+##						(code_sta_ens=f_code_sta_ens)
+##		}
+##		retrieve (f_code_sta_ens=statut_ens.code_sta_ens)
+##	}
+
+##/*
+*>***** selection_1 --> session de debut  *****
+##*/
+##	activate field selection_1:
+##	{
+##		getform (f_selection_1 = selection_1)
+##		retrieve (rcount=count (sessions.no_session
+##			where
+##			  sessions.no_session = f_selection_1))
+		if rcount not > 0   then
+			move 110  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clear field selection_1
+##			resume 
+		end-if.
+##		resume next
+##	}
+
+##/*
+*>***** selection_2 --> session de FIN  *****
+##*/
+
+
+##	activate field selection_2:
+##	{
+##		getform (f_selection_2 = selection_2)
+##		retrieve (rcount=count (sessions.no_session
+##			where
+##			  sessions.no_session = f_selection_2))
+		if (rcount not > 0)  or (f_selection_2 < f_selection_1)   then
+			move 110  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field selection_2
+##			resume 
+		end-if.
+##		resume next
+##	}
+
+##	activate column GAT_2_4_7_1 code_module:
+##	{
+##		resume next
+##	}
+
+
+##/*
+*>***** selection_3 --> selection des statuts enseignants *****
+##*/
+
+##	activate column GAT_2_4_7_2 selection_3:
+##	{
+##		getrow nomform GAT_2_4_7_2 (f_selection_3 = selection_3)
+		if f_selection_3 not = "X" and not = space
+			move 58  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clearrow nomform gat_2_4_7_2 (selection_3)
+##			resume
+		else
+##			resume next
+		end-if.
+##	}
+
+##	activate menuitem "ok"
+##	{
+##		getform (f_selection_1=selection_1,
+##			f_selection_2=selection_2)
+		if f_selection_1 = " " or  f_selection_2 = " "
+		then
+			move 224 to no_mess
+			call "imprime_message_cbl" using no_mess.
+
+		move spaces to nom_table_1 nom_table_2 iiobjname.
+
+##		retrieve (iiobjname = right(squeeze(dbmsinfo('_bintim')) ,8))
+ 
+		string  'tt_t_' delimited by size
+			iiobjname delimited by ' ' 
+'_a' delimited by size
+		into nom_table_1.
+
+		string  'tt_t_' delimited by size
+			iiobjname delimited by ' ' 
+'_b' delimited by size
+		into nom_table_2.
+
+##		create nom_table_1(code_module=c4 not null with default)
+##		with location = (ii_database)
+
+		move spaces to wclause1  wclause2 wclause3.
+##		unloadtable nomform gat_2_4_7_1 (f_code_module = code_module)
+##		{
+			if f_code_module not = spaces 
+			then
+			  move 1 to wclause1 
+			  if f_code_module = '*'
+			  then
+##				append to nom_table_1 (
+##					code_module=MODULES.code_module)
+##				endloop
+			  else
+##				append to nom_table_1(
+##					code_module=f_code_module)
+			end-if.
+##		}
+
+		if wclause1 = spaces   
+		then
+			move 224  to no_mess
+			call "imprime_message_cbl" using no_mess
+##		     	resume field GAT_2_4_7_1 
+         	end-if.
+
+
+##		create nom_table_2(code_sta_ens=c2 not null with default)
+##		with location = (ii_database)
+
+		move 0 to compteur1 compteur2.
+##		unloadtable nomform gat_2_4_7_2 (f_selection_3 = selection_3,
+##					       f_code_sta_ens= code_sta_ens)
+##		{
+			if f_selection_3 = "X"
+			then
+			  if f_code_sta_ens = '05' or f_code_sta_ens = '06'
+			  then
+				move 1 to compteur2
+			  else
+			    if f_code_sta_ens = '21' 
+			    then
+				move 2 to compteur2
+			    else
+				if compteur2 not = 1
+				then
+				    move 1 to compteur1
+				end-if
+			    end-if
+			  end-if
+				move 1 to wclause2
+##				append to nom_table_2 (
+##					code_sta_ens=f_code_sta_ens)
+			end-if.
+##		}
+
+		if wclause2 = spaces   
+		then
+			move 224  to no_mess
+			call "imprime_message_cbl" using no_mess
+##		     	resume field GAT_2_4_7_2
+         	end-if.
+
+	move nom_table_1 to f_tab_modu.
+	move nom_table_2 to f_tab_stat.
+
+	if compteur1 = 1
+	then
+	  move spaces to prod_out
+	  string  "$report -d " delimited by size
+        vnode delimited by spaces 
+" - " delimited by size
+        into prod_out
+	  write prod_out
+		move spaces to prod_out
+    string "gar_2_4_7_1 (tab_modu=""" delimited by size
+		   f_tab_modu delimited by spaces 
+""",s1=""" delimited by size
+		   f_no_session delimited by size  
+""",s2=""" delimited by size 
+		   f_selection_1 delimited by size  
+""",s3=""" delimited by size 
+		   f_selection_2 delimited by size  
+""",tab_stat=""" delimited by size 
+		   f_tab_stat delimited by spaces 
+'",t_1="tt_t_' delimited by size
+		   iiobjname delimited by spaces 
+'_1",-' delimited by Size
+	     into prod_out
+	  write prod_out
+
+	  move spaces to prod_out
+	  string  't_2="tt_t_' delimited by size
+		iiobjname delimited by spaces 
+'_2",t_3="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_3",t_4="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_4",t_5="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_5",t_6="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_6")' delimited by Size
+	  into prod_out
+	  write prod_out
+	end-if.
+	
+	if compteur2 = 1    then
+	  move spaces to prod_out
+	  string  "$report -d " delimited by size
+        vnode delimited by spaces 
+" - " delimited by size
+        into prod_out
+	  write prod_out
+		move spaces to prod_out
+    string "gar_2_4_7_2 (tab_modu=""" delimited by size
+		   f_tab_modu delimited by spaces 
+""",s1=""" delimited by size
+		   f_no_session delimited by size  
+""",s2=""" delimited by size 
+		   f_selection_1 delimited by size  
+""",s3=""" delimited by size 
+		   f_selection_2 delimited by size  
+""",tab_stat=""" delimited by size 
+		   f_tab_stat delimited by spaces 
+'",t_1="tt_t_' delimited by size
+		   iiobjname delimited by spaces 
+'_1",-' delimited by Size
+	     into prod_out
+	  write prod_out
+
+	  move spaces to prod_out
+	  string  't_2="tt_t_' delimited by size
+		iiobjname delimited by spaces 
+'_2",t_3="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_3",t_4="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_4",t_5="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_5",t_6="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_6")' delimited by Size
+	  into prod_out
+	  write prod_out
+	end-if.
+
+	if compteur2 = 2    then
+	  move spaces to prod_out
+	  string  "$report -d " delimited by size
+        vnode delimited by spaces 
+" - " delimited by size
+        into prod_out
+	  write prod_out
+		move spaces to prod_out
+    string "gar_2_4_7_3 (tab_modu=""" delimited by size
+		   f_tab_modu delimited by spaces 
+""",s1=""" delimited by size
+		   f_no_session delimited by size  
+""",s2=""" delimited by size 
+		   f_selection_1 delimited by size  
+""",s3=""" delimited by size 
+		   f_selection_2 delimited by size  
+""",tab_stat=""" delimited by size 
+		   f_tab_stat delimited by spaces 
+'",t_1="tt_t_' delimited by size
+		   iiobjname delimited by spaces 
+'_1",-' delimited by Size
+	     into prod_out
+	  write prod_out
+
+	  move spaces to prod_out
+	  string  't_2="tt_t_' delimited by size
+		iiobjname delimited by spaces 
+'_2",t_3="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_3",t_4="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_4",t_5="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_5",t_6="tt_t_' delimited by Size
+		iiobjname delimited by spaces 
+'_6")' delimited by Size
+	  into prod_out
+	  write prod_out
+	end-if.
+
+
+	move spaces to prod_out.
+    string  "$quel " delimited by size
+       vnode  delimited by space
+       into prod_out    write prod_out.
+
+	move spaces to prod_out.
+	string " destroy " delimited by size
+		nom_table_1 delimited by ' ' 
+', ' delimited by size
+		nom_table_2 delimited by ' '
+	into prod_out.
+
+	write prod_out.
+	move spaces to prod_out.
+	move " \g\q " to prod_out  write prod_out.
+
+	if compteur2 = 1  and compteur1 = 1
+	then
+		move spaces to prod_out
+		move "$copy gar_2_4_7_1.lis,gar_2_4_7_2.lis gar_2_4_7.lis" 
+		  to prod_out
+		write prod_out
+	else
+	    if compteur2 = 2 and compteur1 = 1
+	    then
+		move spaces to prod_out
+		move "$copy gar_2_4_7_1.lis,gar_2_4_7_3.lis gar_2_4_7.lis" 
+		  to prod_out
+		write prod_out
+	    else
+	  	if compteur1 = 1    
+		then
+		    move spaces to prod_out
+		    move "$rename gar_2_4_7_1.lis gar_2_4_7.lis" to prod_out
+		    write prod_out
+	  	else
+		    if compteur2 = 1
+	  	    then
+			move spaces to prod_out
+			move "$rename gar_2_4_7_2.lis gar_2_4_7.lis" to prod_out
+			write prod_out
+	  	    else
+			move spaces to prod_out
+			move "$rename gar_2_4_7_3.lis gar_2_4_7.lis" to prod_out
+			write prod_out
+	  	    end-if
+		end-if
+	    end-if
+	end-if.
+
+	perform 49_prompt thru 49_exit 
+		until poubelle (1:1) = 'v' or 'm' or 'V' or 'M'.
+	move spaces to prod_out.
+
+	if poubelle (1:1) = 'V'  or  'v'     
+	then
+		move "$ rename GAR_2_4_7.lis  GAR_2_4_7.vax " to prod_out   
+		write prod_out
+		move spaces to prod_out
+		move  "$ shell filemanager -c -t lpr2pdf -b -i -s gar_2_4_7.vax "
+		   to prod_out   write prod_out
+
+	else
+		move "$ rename GAR_2_4_7.lis  GAR_2_4_7.mac " to prod_out   
+		write prod_out
+	end-if.
+
+	move spaces to prod_out
+	move "$ purge/keep=3 gar_2_4_7*.* "    to prod_out   write prod_out.
+
+	call "gerepile" using "depile" poubelle poubelle.
+
+	move 66  to no_mess.
+	call "imprime_message_cbl" using no_mess.
+
+##	enddisplay
+##	}
+
+
+##	activate menuitem "non"
+##	{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_151", BY REFERENCE poubelle
+		if poubelle (1:1) = "o" or "O"
+			call "gerepile" using "depile" poubelle poubelle
+			move 129  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			enddisplay
+		else
+##			resume
+		end-if.
+##	}
+
+##	finalize ()
+
+	close prod.
+40_EXIT.	EXIT.
+
+
+49_PROMPT.
+	move SPACES to poubelle.
+	CALL "prompt_message" USING "mes_qes_169", BY REFERENCE poubelle.
+49_EXIT.     EXIT.
+
+

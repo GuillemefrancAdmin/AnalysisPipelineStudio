@@ -1,0 +1,59 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. enregistre_date initial.
+*>*
+*>***************************************************************************
+*>*
+*>*  Ce programme manipule une date de façon à permettre son enregistrement
+*>*  dans Sigare.  Ainsi, les séparateurs "/" sont remplacés par "_".
+*>*
+*>*       
+*>***************************************************************************
+*>*
+ENVIRONMENT DIVISION.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+
+	01      var_date.
+	        03 var_aa.
+			05 var_aa_12 pic xx.
+			05 var_aa_34 pic xx.
+	        03 var_mm pic xx.
+	        03 var_jj pic xx.
+	01	var_date_finale.
+		03 var_aa_finale pic xx.
+		03 var_mm_finale pic xx.
+		03 var_jj_finale pic xx.
+	01 	date_traitee.
+		03 annee_i	pic x(4).
+		03 separateur_1	pic x(1).
+		03 mois_i	pic x(2).
+		03 separateur_2	pic x(1).
+		03 jour_i	pic x(2).
+	01	buff_delim 	pic x(2).
+LINKAGE SECTION.
+	01	date_a_traiter pic x(10).
+
+PROCEDURE DIVISION USING date_a_traiter.
+10_DEBUT.
+
+        unstring  date_a_traiter delimited by "/"
+                into var_aa delimiter buff_delim
+                     var_mm delimiter buff_delim
+                     var_jj delimiter buff_delim.	
+
+	if var_aa_34 = spaces
+	then  
+*>* on a une annee avec seulement 2 caractères
+		move var_aa_12 to var_aa_finale
+		move var_mm to var_mm_finale
+		move var_jj to var_jj_finale
+		move var_date_finale to date_a_traiter
+	else
+		move spaces to date_traitee
+		move date_a_traiter to date_traitee
+		move "_" to separateur_1
+		move "_" to separateur_2
+		move date_traitee to date_a_traiter
+	end-if.
+
+	exit program.

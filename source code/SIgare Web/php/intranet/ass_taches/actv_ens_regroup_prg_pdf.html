@@ -1,0 +1,1066 @@
+<?
+/*******************************************************************************
+	Cette page permet de générer un fichier PDF et EXCEL contenant les enseignants ayant donné des cours ou
+	encadrements de mémoires dans un regroupement de programme donné pour un période donnée (trimestre de 
+	début et trimestre de fin). Les trimestres sont passés en paramètre.
+
+	Auteur: S.L. 19-07-07
+	
+	modifié le:
+
+	26-08-09 S.L. On ne prend que les diplômes complétés.
+	09-10-07 S.L. Ajout d'un selectlist pour choisir les statuts d'enseignants.
+	11-10-07 S.L. Changer la méthode de passage en paramètre le selectlist multiple.
+	01-11-07 S.L. Restreindre les code_ens en fonction des code_sta_ens passés en paramètre.
+	21-01-08 S.L. Ajout de l'affichage de l'information et fichier excel.
+	20-04-09 S.L. Ajout des informations suivantes: formation, année d'embauche, trimestre du dernier 
+					cours donné, adresse de courrier électronique	
+					
+*******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+require_once "../php_writeexcel/class.writeexcel_workbook.inc.php";
+require_once "../php_writeexcel/class.writeexcel_worksheet.inc.php";
+
+// Header à ajouter en début de page
+ob_start();
+
+//vider la cache
+session_cache_limiter("private, must-revalidate");
+
+//ouverture de session
+//session_start();
+
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//classe de connexion ad
+include($c_ldap);
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//vérification du matricule
+if (!isset($_SESSION["matricule"])){
+	$url=$erreur_login;
+	header("Location: $url");
+	exit;
+};
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare = 2; //ouvrir 2 instance de la base vs ou vx
+
+//Page imprimable
+$pageAImprimer=false;
+include ($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//récupération du # d'employé
+$noRegroup=isset($_REQUEST["module"])?$_REQUEST["module"]:"";
+$codeProg=isset($_REQUEST["codeProg"])?$_REQUEST["codeProg"]:"";
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16);
+/*	Le nom du fichier excel qui contiendra l'information */
+$nomFichXcel="../Fichiers/".$matricule."_".$maintenant.".xls";
+$nomFichPdf="../Fichiers/".$matricule."_".$maintenant.".pdf";
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+/* On constitue le whereclause pour le statut d'enseignant. */
+$vecteur_statuts="";
+$whereClause="";
+if(isset($_REQUEST["vec_statuts"])){
+	$vecteur_statuts=ereg_replace(" ","','",trim($_REQUEST["vec_statuts"]));
+	if (trim($vecteur_statuts)!=""){
+		$vecteur_statuts="('".$vecteur_statuts."')";
+		$whereClause= " and a.code_sta_ens in $vecteur_statuts";
+	}
+}
+
+/* on constitue le whereclause pour le code d'enseignement */
+$vecteur_ens="";
+if ($vecteur_statuts!= ""){
+	if (ereg('(01|02|13|14|15|17)',$vecteur_statuts)) $vecteur_ens.="'1','2','3','6','7','B','C'";
+	if (ereg('(05|07|18|21)',$vecteur_statuts)) $vecteur_ens.=($vecteur_ens!=""?",":"")."'4','5','7','9'";
+	if (ereg('(06)',$vecteur_statuts)) $vecteur_ens.=($vecteur_ens!=""?",":"")."'8'";
+	if (ereg('(16)',$vecteur_statuts)) $vecteur_ens.=($vecteur_ens!=""?",":"")."'1','3'";
+	if (ereg('(20)',$vecteur_statuts)) $vecteur_ens.=($vecteur_ens!=""?",":"")."'7'";
+};
+
+if ($vecteur_ens != "") $vecteur_ens = " and code_ens in ($vecteur_ens) ";
+
+/* on va chercher le nom et prénom */
+
+$sql = "select nom_long_module from modules
+	where code_module = '$noRegroup'";
+$sigare->executeSql($sql);
+$sigare->recordSuivant();
+$nomLongModule = $sigare->Record["nom_long_module"];
+
+if ($codeProg != "tous") {
+	$sql = "select nom_long_pro from programme
+		where code_prog = '$codeProg'";
+	$sigare->executeSql($sql);
+	$sigare->recordSuivant();
+	$nomLongPro = $sigare->Record["nom_long_pro"];
+} else 
+	$nomLongPro="";
+
+/* on définit le trimestre du début et le trimestre de fin */
+$trimDebut=(strlen(trim($_REQUEST["trimDebut"]))!=0)?$_REQUEST["trimDebut"]:"";
+$trimFin=(strlen(trim($_REQUEST["trimFin"]))!=0)?$_REQUEST["trimFin"]:"";
+
+$tableProf=array(); /* Contiendra les no. d'employés ainsi que leur nom */
+$tableTache=array();/* contiendra les no. d'employés ainsi que le pourcentage total des tâches données 
+						ainsi que le pourcentage total des supervisions données */
+
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+
+/* Pour le titre on veut avoir les trimestres au long */
+$trimDebL=$saisons[strpos($sequence,substr($_REQUEST["trimDebut"],4,5))]. " " . substr($_REQUEST["trimDebut"],0,4);
+$trimFinL=$saisons[strpos($sequence,substr($_REQUEST["trimFin"],4,5))]. " " . substr($_REQUEST["trimFin"],0,4);
+
+/* pour générer un fichier en format PDF on utilisera la classe FPDF */
+define('FPDF_FONTPATH',$path_app."font/");
+require($fpdf);
+/* Une extension pour définir le haut et bas de page */
+class PDF extends FPDF
+{
+	var $tcel=array();
+	var $tableTitre=array();
+	var $titre='';
+	function Header()
+	{
+	    //Police Arial gras 12
+	    $this->SetFont('Arial','',10);
+		$L0=$this->GetStringWidth($this->titre0);
+		$L1=$this->GetStringWidth($this->titre1);
+		$L2=$this->GetStringWidth($this->titre2);
+	    //Décalage
+	    //$this->Cell(1);
+	    //Titre 
+	    $this->Cell(((7.5-($L0+$L1+$L2))/2),.25,' ',0,0,'C');
+	    $this->Cell($L0,.25,$this->titre0,0,0,'C');
+	    $this->SetFont('Arial','B',10);
+	    $this->Cell($L1,.25,$this->titre1,0,0,'C');
+	    $this->SetFont('Arial','',10);
+	    $this->Cell($L2,.25,$this->titre2,0,1,'C');
+	    $this->SetFont('Arial','B',10);
+	    $this->Cell(0,.25,$this->titresuite,0,1,'C');
+	    $this->SetFont('Arial','',10);
+	    $this->Cell(0,.25,$this->titresuite2,0,1,'C');
+	    $this->Ln();
+		$this->SetFont('Helvetica','B',6);
+		for ($i=0;$i<count($this->tCel);$i++){
+	$this->Cell($this->tCel[$i],.25,$this->tableTitre[$i],1,0,'C');
+	};
+	$this->SetFont('Helvetica','',7);
+	$this->Ln();
+	}
+	function Footer()
+	{
+	//Positionnement à .5 pouce du bas
+	$this->SetY(-.3);
+	//Police Arial italique 8
+	$this->SetFont('Arial','I',8);
+	//Numéro et nombre de pages
+	$this->Cell(0,.2,'Page '.$this->PageNo().'/{nb}',0,0,'C');
+	$this->Cell(0,.2,date('j-m-Y'),0,0,'R');
+	}
+	}
+	function position_tableau(&$tableau,$cle) {
+	$x=0;
+	foreach($tableau as $i=>$v) {
+	if($cle===$i) return $x;
+	$x++;
+	}
+	return false;
+	}
+
+	$workbook =& new writeexcel_workbook($nomFichXcel);
+	$myxls =& $workbook->addworksheet('Tableau 1');
+	$myxls2 =& $workbook->addworksheet('Tableau 2');
+	$myxls3 =& $workbook->addworksheet('Tableau 3');
+
+
+	// Création des formats pour le fichier excel
+
+	$heading  =& $workbook->addformat(array(
+	bold    => 1,
+	color   => 'blue',
+	size    => 14,
+	align	=> 'left',
+	border	=> 3
+	));
+
+	$col_format =& $workbook->addformat(array(
+	align 	=> 'center'
+	));
+	$col_format_left =& $workbook->addformat(array(
+	align 	=> 'left'
+	));
+
+	$tit_col_format  =& $workbook->addformat(array(
+	bold    => 1,
+	size    => 12,
+	align 	=> 'vjustify',
+	align 	=> 'center',
+	border	=> 2,
+	text_wrap => 1
+	));
+	$tit_col_format_merge_right  =& $workbook->addformat(array(
+	bold    => 1,
+	size    => 10,
+	align 	=> 'right',
+	border	=> 2,
+	merge	=>1
+	));
+	$tit_col_format_merg  =& $workbook->addformat(array(
+	bold    => 1,
+	size    => 12,
+	align 	=> 'vjustify',
+	align 	=> 'center',
+	merge	=> 1,
+	border	=> 2,
+	text_wrap => 1
+	));
+
+	$tot_col_format  =& $workbook->addformat(array(
+	bold    => 1,
+	border	=> 2,
+	align	=> 'center'));
+	$tot_col_format_right  =& $workbook->addformat(array(
+	bold    => 1,
+	border	=> 2,
+	align	=> 'right'));
+	$tot_col_int_format  =& $workbook->addformat(array(
+	bold    => 1,
+	border	=> 2,
+	num_format => '###',
+	align	=> 'center'
+	));
+	$tot_col_dec_format  =& $workbook->addformat(array(
+	bold    => 1,
+	border	=> 2,
+	num_format => '##0.00',
+	align	=> 'center'
+	));
+
+	$dec_format =& $workbook->addformat(array(
+	num_format => '#,##0.00',
+	align	=> 'center'));
+	$int_format =& $workbook->addformat(array(
+	num_format => '###',
+	align	=> 'center'));
+
+
+
+	/******************************************************************************************************
+
+	RAPPORT SUR LES ENCADREMENTS
+
+	******************************************************************************************************/
+	/* On crée une instance de PDF . On travaillera en pouces format lettre*/
+	$pdf=new PDF('L','in','letter');
+
+	/* Pour mémoriser le nombre de pages */
+	$pdf->AliasNbPages();
+	$tableTitre=array('MATRICULE','ENSEIGNANT','STATUT','TRIMESTRE','CODE PERM.','ÉTUDIANT','PROG.','ENCADREMENT','%','TYPE');
+
+	$pdf->tableTitre=$tableTitre; /* tableau des largeurs de colonnes	*/
+
+	$pdf->tCel=array(.5,1.5,.5,.5,.8,1.5,.3,.7,.4,1);
+
+	/* On définit le titre*/
+	$titre0="Liste des enseignants ayant effectué des ";
+	$pdf->titre0=$titre0;
+	$titre1=" encadrements ";
+	$pdf->titre1=$titre1;
+	if ($nomLongPro == ""){
+	$titre2=" dans un des programmes du regroupement ";
+	$pdf->titre2=$titre2;
+	$titresuite="$noRegroup - $nomLongModule";
+	$pdf->titresuite=$titresuite;
+	}
+	else {
+	$titre2=" dans le programme  ";
+	$pdf->titre2=$titre2;
+	$titresuite="$codeProg - $nomLongPro";
+	$pdf->titresuite=$titresuite;
+
+	}
+	$titresuite2="de l'$trimDebL à l'$trimFinL";
+	$pdf->titresuite2=$titresuite2;
+
+	/* on ouvre le document de sortie */
+	$pdf->Open();
+
+	/* Saut de page automatique marge de .5 pouce en haut et en bas */
+	$pdf->SetAutoPageBreak(true,0.5);
+
+	/* marges de gauche et droite */
+	$pdf->setMargins(.5,.5);
+
+	$largeur=array_sum($pdf->tCel);
+
+	$pdf->AddPage();
+	$pdf->SetFont('Helvetica','B',10);
+
+	?>
+	<p><center><b><?="$titre0$titre1<br>$titre2$titresuite<br>$titresuite2"?></b></center><br>
+		Fichier <a href="<?=$nomFichXcel?>" target="Encadrements et cours">EXCEL</a> ou <a href="<?=$nomFichPdf?>" target="Encadrements et cours">PDF</a></p>
+	<table border="1" width="100%">
+		<tr>
+			<?
+			$myxls->write(1, 0, "$titre0$titre1",$heading);
+			$myxls->write(2, 0, "$titre2$titresuite",$heading);
+			$myxls->write(3, 0,$titresuite2,$heading);
+			$comptCol=0;
+			foreach ($tableTitre as $colonne) {
+			echo "<td><b>$colonne</b></td>";
+			$myxls->write(5, $comptCol, $colonne,$tit_col_format);
+			$comptCol++;
+			}
+			?>
+		</tr>
+		<?
+		/* On crée un tableau contenant les codes et descriptions d'encadrements */
+		$sql = "select * from code_encadrement order by code_encadrement";
+		$sigare->executeSql($sql);
+		while ($sigare->recordSuivant()) {
+		$tableEnc[$sigare->Record["code_encadrement"]]=$sigare->Record["desc_code_encadre"];
+		}
+
+		/* On crée un tableau contenant les types et descriptions d'encadrements */
+		$sql = "select * from type_encadrement order by type_encadrement";
+		$sigare->executeSql($sql);
+		while ($sigare->recordSuivant()) {
+		$tableType[$sigare->Record["type_encadrement"]]=$sigare->Record["desc_type_encadre"];
+		}
+		$tableEns=array(1=>'normale',3=>'appoint','R'=>'Fonds rech.',' '=>'');
+		$tableStat=array('0'=>'Non officialisé','2'=>'officiel',' '=>'');
+
+		/*	On crée une table contenant les encadrements pour la période donnée */
+		if ($nomLongPro == "")
+		$sql = "declare global temporary table session.t10 as
+		select distinct h.*,a.nom_emp,a.prenom_emp,a.code_sta_ens,a.uid
+		from encadrement_histo h, employe a, programme p
+		where a.no_emp = h.no_emp and h.code_prog = p.code_prog and p.code_module_p = '$noRegroup' and
+		no_session between '$trimDebut' and '$trimFin'
+		$whereClause
+		on commit preserve rows
+		with norecovery";
+		else
+		$sql = "declare global temporary table session.t10 as
+		select h.*,a.nom_emp,a.prenom_emp,a.code_sta_ens,a.uid
+		from encadrement_histo h, employe a
+		where a.no_emp = h.no_emp and h.code_prog  = '$codeProg' and
+		no_session between '$trimDebut' and '$trimFin'
+		$whereClause
+		on commit preserve rows
+		with norecovery";
+
+		$sigare->executeSql($sql);
+
+		$filtreRech="(|";
+		$comptLigne=6;
+		$noEmpAvant="";
+		$ensAvant="";
+		$grdTotTache=0.0;
+		$totTache=0.0;
+		/* On lit les encadrements */
+		$sql = "select * from session.t10
+		order by nom_emp, prenom_emp, no_session";
+		$sigare->executeSql($sql);
+
+		while ($sigare->recordSuivant()) {
+		$cdperm = trim($sigare->Record["cdperm"]);
+		$nomEtud = $sigare->Record["nom_etud"];
+		$prenomEtud = $sigare->Record["prenom_etud"];
+		$codeProg = $sigare->Record["code_prog"];
+		$codeEncadrement = trim($tableEnc[$sigare->Record["code_encadrement"]]);
+		$pourcTache = number_format($sigare->Record["pourc_tache"],3);
+		$typeEncadrement = trim($tableType[$sigare->Record["type_encadrement"]]);
+		$noSession = $sigare->Record["no_session"];
+		$noEmp = trim($sigare->Record["no_emp"]);
+		$prenomEmp = trim($sigare->Record["prenom_emp"]);
+		$nomEmp = trim($sigare->Record["nom_emp"]);
+		$codeStaEns = trim($sigare->Record["code_sta_ens"]);
+		$ens="$nomEmp, $prenomEmp";
+
+		$tableProf[$noEmp]=$ens;
+		if ($ensAvant != $ens){
+		if ($ensAvant != '') { /* Impression du total par ens. */
+		/*	On écrit dans le fichier PDF */
+		$pdf->SetFont('Helvetica','B',8);
+		$pdf->Cell($pdf->tCel[0]+$pdf->tCel[1]+$pdf->tCel[2]+$pdf->tCel[3]+$pdf->tCel[4]+$pdf->tCel[5]+$pdf->tCel[6]+$pdf->tCel[7],.25,'Total encadrement '.$ensAvant,1,0,'R');
+		$pdf->Cell($pdf->tCel[8],.25,number_format($totTache,3),1,0,'C');
+		$pdf->Cell($pdf->tCel[9],.25,' ',1,1,'C');
+		$pdf->SetFont('Helvetica','',6);
+		$tableTache[$noEmpAvant]["encad"]+=$totTache;
+		$tableTache[$noEmpAvant]["tottache"]+=$totTache;
+		/* 	On écrit dans le fichier HTML */
+		echo "<tr><td colspan=8 align=\"right\"><b>Total encadrement $ensAvant</b></td><td><b>".number_format($totTache,3)."</b></td><td>&nbsp;</td></tr>";
+		/* 	On écrit dans le fichier EXCEL */
+		$myxls->merge_cells($comptLigne,0,$comptLigne,7);
+		$myxls->write($comptLigne, 5, "Total $ensAvant",$tit_col_format_merge_right);
+		$myxls->write_blank($comptLigne, 6,$tit_col_format_merge_right);
+		$myxls->write_blank($comptLigne, 7,$tit_col_format_merge_right);
+		$myxls->write($comptLigne, 8, number_format($totTache,3),$tot_col_dec_format);
+		}
+		$ensAvant = $ens;
+		$noEmpAvant=$noEmp;
+		$grdTotTache+=$totTache;
+		$totRecup=0.0;
+		$totTache=0.0;
+		$comptLigne++;
+		};
+		$pdf->SetFont('Helvetica','',6);
+		/* Dans les instructions qui suivent, dans le fichier PDF,  on s'assure d'avoir le matricule, nom de l'enseignant et statut au début de
+		chaque page et une cellule encadrée par le bas à la fin de chaque page et encadrée par le haut au début
+		de chaque page. */
+		$pdf->Cell($pdf->tCel[0],.25,($totTache==0)?"$noEmp":"",($pdf->getY()==10.25)?'LB':'L',0,'C');
+		if ($totTache==0 or $pdf->GetY() == 1.75){
+		$pdf->SetFont('Helvetica','B',6);
+		$pdf->Cell($pdf->tCel[1],.25,$ens,($pdf->getY()==10.25)?'B':'',0,'C');
+		$pdf->SetFont('Helvetica','',6);
+		} else
+		/*	Fichier PDF */
+		$pdf->Cell($pdf->tCel[1],.25,' ',($pdf->getY()==10.25)?'B':'',0,'C');
+		$pdf->Cell($pdf->tCel[2],.25,($totTache==0)?"$codeStaEns":"",($pdf->getY()==10.25)?'RB':'R',0,'C');
+		$pdf->Cell($pdf->tCel[3],.25,$noSession,1,0,'C');
+		$pdf->Cell($pdf->tCel[4],.25,$cdperm,1,0,'C');
+		$pdf->Cell($pdf->tCel[5],.25,"$nomEtud,$prenomEtud",1,0,'C');
+		$pdf->Cell($pdf->tCel[6],.25,$codeProg,1,0,'C');
+		$pdf->Cell($pdf->tCel[7],.25,$codeEncadrement,1,0,'C');
+		$pdf->Cell($pdf->tCel[8],.25,$pourcTache,1,0,'C');
+		$pdf->Cell($pdf->tCel[9],.25,$typeEncadrement,1,1,'C');
+		/*	Fichier EXCEL */
+		$myxls->write($comptLigne, 0, ($totTache==0?$noEmp:" "),$col_format);
+		$myxls->write($comptLigne, 1, ($totTache==0?$ens:" "),$col_format_left);
+		$myxls->write($comptLigne, 2, ($totTache==0?$codeStaEns:" "),$col_format);
+		$myxls->write($comptLigne, 3, $noSession,$col_format);
+		$myxls->write($comptLigne, 4, $cdperm,$col_format);
+		$myxls->write($comptLigne, 5, "$nomEtud,$prenomEtud",$col_format);
+		$myxls->write($comptLigne, 6, $codeProg,$col_format);
+		$myxls->write($comptLigne, 7, $codeEncadrement,$col_format);
+		$myxls->write($comptLigne, 8, number_format($pourcTache,3),$dec_format);
+		$myxls->write($comptLigne, 9, $typeEncadrement,$col_format);
+		/*	fichier HTML	*/
+        echo "
+        <tr>
+            ".($totTache==0?"
+            <td>$noEmp</td>
+            <td>$ens</td>
+            <td>$codeStaEns</td>":"
+            <td colspan=3>&nbsp;</td>")."
+            <td>$noSession</td>
+            <td>$cdperm</td>
+            <td>$nomEtud,$prenomEtud</td>
+            <td>$codeProg</td>
+            <td>$codeEncadrement</td>
+            <td>$pourcTache</td>
+            <td>$typeEncadrement</td>
+        </tr>";
+		$totTache+=$pourcTache;
+		$comptLigne++;
+
+		};
+		$grdTotTache+=$totTache;
+		/* On imprime le total du dernier ens. */
+		/*	fichier PDF */
+		$pdf->SetFont('Helvetica','B',8);
+		$pdf->Cell($pdf->tCel[0]+$pdf->tCel[1]+$pdf->tCel[2]+$pdf->tCel[3]+$pdf->tCel[4]+$pdf->tCel[5]+$pdf->tCel[6]+$pdf->tCel[7],.25,'Total encadrement '.$ensAvant,1,0,'R');
+		$pdf->Cell($pdf->tCel[8],.25,number_format($totTache,3),1,0,'C');
+		$pdf->Cell($pdf->tCel[9],.25,' ',1,1,'C');
+		$tableTache[$noEmpAvant]["encad"]+=$totTache;
+		$tableTache[$noEmpAvant]["tottache"]+=$totTache;
+		/*	Fichier HTML */
+		echo "<tr><td colspan=8 align=\"right\"><b>Total encadrement $ensAvant</b></td><td><b>".number_format($totTache,3)."</b></td><td>&nbsp;</td></tr></table>";
+	/* 	Fichier EXCEL */
+	$myxls->merge_cells($comptLigne,0,$comptLigne,7);
+	$myxls->write($comptLigne, 5, "Total $ensAvant",$tit_col_format_merge_right);
+	$myxls->write_blank($comptLigne,6,$tit_col_format_merge_right);
+	$myxls->write_blank($comptLigne,7,$tit_col_format_merge_right);
+	$myxls->write($comptLigne, 8, number_format($totTache,3),$tot_col_dec_format);
+	$comptLigne+=6;
+
+	/**********************************************************************************************
+
+	RAPPORT SUR LES COURS DONNÉS
+
+	**********************************************************************************************/
+	/* On va chercher le trimestre du statut d'enseignant le plus récent pour tous les enseignants */
+	$sql="declare global temporary table session.t1
+	as select no_session = max(no_session), no_emp from a_un_sta_ens where no_session != ' '
+	group by no_emp
+	on commit preserve rows with norecovery";
+	$sigare->executeSql($sql);
+
+	/* On crée une table contenant le statut d'enseignant le plus récent, le trimestre de départ de ce statut,
+	et le matricule  pour les enseignants trouvés
+	dans la table précédente en tenant compte des statuts d'enseignants sélectionnés */
+	$sql="declare global temporary table session.t2 as
+	select a.no_emp,a.no_session, a.code_sta_ens,s.desc_sta_ens
+	from a_un_sta_ens a, session.t1 b, statut_ens s
+	where a.no_emp = b.no_emp and a.no_session = b.no_session
+	$whereClause and s.code_sta_ens  = a.code_sta_ens
+	on commit preserve rows with norecovery";
+	$sigare->executeSql($sql);
+
+	$sql="select no_emp,desc_sta_ens from session.t2";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()){
+	$tableStatProf[$sigare->Record["no_emp"]]=$sigare->Record["desc_sta_ens"];
+	};
+
+	/* On crée une table contenant les cours donnés par les enseignants sélectionnés dans la table précédente
+	pour la période donnée */
+	$sql="declare global temporary table session.t3 as
+	select d.no_emp,d.no_session,d.code_ens,d.grp_cours,d.sigle_cours,
+	d.no_dept,d.code_attrib,d.etat_cours,d.pourc_tache,d.pourc_charg,
+	d.ses_ant_rep from donne d
+	where d.no_session between '$trimDebut' and '$trimFin' $vecteur_ens
+	on commit preserve rows with norecovery";
+	$sigare->executeSql($sql);
+
+	/* On crée une table contenant les cours sous la responsabilité du regroupement de programmes passé
+	en paramètre ou les cours du programme passé en paramètre pour la période donnée */
+
+	if ($nomLongPro == "")
+	$sql="declare global temporary table session.t4 as
+	select f.sigle_cours,f.code_module,f.grp_cours,f.no_session
+	from offre_crs_gr f
+	where f.code_module = '$noRegroup' and f.no_session between '$trimDebut' and '$trimFin'
+	on commit preserve rows with norecovery";
+	else
+	$sql="declare global temporary table session.t4 as
+	select distinct f.sigle_cours,f.code_module,f.grp_cours,f.no_session
+	from offre_crs_gr f
+	where f.sigle_cours in (select sigle_cours from cours_bloc where code_prog = '$codeProg'
+	and no_version = '2') and f.no_session between '$trimDebut' and '$trimFin'
+	on commit preserve rows with norecovery";
+
+	$sigare->executeSql($sql);
+
+	/* On crée une table contenant les cours donnés par les enseignants dans le regroupement de programme
+	pour la période donnée */
+	$sql="declare global temporary table session.t5 as
+	select d.no_emp, a.code_sta_ens, d.no_session,
+	d.code_ens,     f.sigle_cours,  d.grp_cours,
+	d.no_dept,      d.code_attrib,  d.etat_cours,
+	d.pourc_tache,  d.pourc_charg,  d.ses_ant_rep,
+	money(0) as nb_superv,money(0) as pourc_superv,
+	f.code_module, cpt_emp = 0,
+	nom_module='                             '
+	from employe e, session.t3 d, session.t2 a, session.t4 f
+	where   e.no_emp = d.no_emp and
+	e.dat_depart= ' ' and
+	a.no_emp=d.no_emp and
+	f.sigle_cours = d.sigle_cours and
+	f.no_session = d.no_session  and
+	f.grp_cours = d.grp_cours
+	on commit preserve rows with norecovery";
+	$sigare->executeSql($sql);
+
+	/* On crée une table contenant les supervisions données dans la période donnée */
+	$sql="declare global temporary table session.t6 as
+	select s.no_emp,s.no_session,s.nb_superv,
+	s.code_ens,s.grp_cours,s.sigle_cours,
+	s.no_dept, s.pourc_superv
+	from supervise s
+	where   s.no_session between '$trimDebut' and '$trimFin' $vecteur_ens
+	on commit preserve rows with norecovery";
+	$sigare->executeSql($sql);
+
+	/* Des cours trouvés dans t6, on insère dans t5 ceux qui étaient sous la responsabilité du
+	regroupement de programme en paramètre donnés par les profs spécifiés dans t2 pour la
+	période donnée */
+	$sql="insert into session.t5
+	(no_emp,        code_sta_ens,   no_session,
+	code_ens,       sigle_cours,    grp_cours,
+	no_dept,        code_attrib,    etat_cours,
+	pourc_tache,    pourc_charg,    ses_ant_rep,
+	nb_superv,      pourc_superv,   code_module, cpt_emp,nom_module)
+	select  s.no_emp,       a.code_sta_ens, s.no_session,
+	s.code_ens,     f.sigle_cours,  s.grp_cours,
+	s.no_dept,      code_attrib=' ',etat_cours=' ',
+	money(0) as pourc_tache,money(0) as pourc_charg,
+	ses_ant_rep=' ',
+	s.nb_superv,    s.pourc_superv, f.code_module, cpt_emp = 0
+	,nom_module='  '
+	from employe e, session.t6 s, session.t2 a, session.t4 f
+	where   e.no_emp = a.no_emp and
+	e.dat_depart= ' ' and
+	a.no_emp=s.no_emp and
+	f.no_session = s.no_session  and
+	f.grp_cours = s.grp_cours and
+	f.sigle_cours = s.sigle_cours";
+	$sigare->executeSql($sql);
+
+	/***********************************************************************************************************/
+	/* On définit le titre pour les cours donnés */
+
+	$tableTitre=array('MATRICULE','ENSEIGNANT','STATUT','TRIMESTRE','DÉPT.','ENS.','COURS','GRP','ÉT.','%TÂCHE','TRIM.ANT.','NBSUP.','%SUP.','TOTAL');
+	$pdf->tableTitre=$tableTitre;
+
+	/* On définit le titre*/
+	$titre0="Liste des enseignants ayant donné des ";
+	$pdf->titre0=$titre0;
+	$titre1=" cours ";
+	$pdf->titre1=$titre1;
+
+	/* tableau des largeurs de colonnes */
+	$pdf->tCel=array(.5,1.5,.5,.5,.3,.3,1,.3,.3,.5,.5,.5,.5);
+
+	$pdf->addPage();
+
+	?>
+	<p><center><b><?="$titre0$titre1<br>$titre2$titresuite<br>$titresuite2</b></p>"?>
+	<table border="1" width="100%">
+		<tr>
+			<?
+			$myxls2->write(0, 0, "$titre0$titre1",$heading);
+			$myxls2->write(1, 0, "$titre2$titresuite",$heading);
+			$myxls2->write(2, 0,$titresuite2,$heading);
+			$comptLigne=4;
+			$comptCol=0;
+			foreach ($tableTitre as $colonne) {
+			echo "<td><b>$colonne</b></td>";
+			$myxls2->write($comptLigne, $comptCol, $colonne,$tit_col_format);
+			$comptCol++;
+			}
+			$comptLigne++;
+			?>
+		</tr>
+		<?
+
+		/* On visite les cours donnés */
+		$sql="select t5.*,concat(e.nom_emp,concat(',',e.prenom_emp)) as ens
+		from session.t5 t5, employe e
+		where t5.no_emp =  e.no_emp order by ens, no_session";
+		$sigare->executeSql($sql);
+
+		$ensAvant="";
+		$noEmpAvant="";
+		$grdTotTache=0.0;
+		$totTache=0.0;
+		$totSuperv=0.0;
+		while ($sigare->recordSuivant()) {
+		$noEmp = $sigare->Record["no_emp"];
+		$codeStaEns = $sigare->Record["code_sta_ens"];
+		$noSession = $sigare->Record["no_session"];
+		$codeEns = $sigare->Record["code_ens"];
+		$sigleCours = $sigare->Record["sigle_cours"];
+		$grpCours = $sigare->Record["grp_cours"];
+		$noDept = $sigare->Record["no_dept"];
+		$codeAttrib = $sigare->Record["code_attrib"];
+		$etat = $sigare->Record["etat_cours"];
+		$pourcCharge = number_format($sigare->Record["pourc_charg"],3);
+		$sesAntRep =$sigare->Record["ses_ant_rep"];
+		$ens=trim($sigare->Record["ens"]);
+		$pourcTache = number_format($sigare->Record["pourc_tache"],3);
+		$nbSuperv = number_format($sigare->Record["nb_superv"],3);
+		$pourcSuperv = number_format($sigare->Record["pourc_superv"],3);
+
+		$tableProf[$noEmp]="$ens";
+
+		if ($ensAvant != $ens){
+		if ($ensAvant != '') {
+		/*	Fichier PDF */
+		$pdf->SetFont('Helvetica','B',8);
+		$pdf->Cell($pdf->tCel[0]+$pdf->tCel[1]+$pdf->tCel[2]+$pdf->tCel[3]+$pdf->tCel[4]+$pdf->tCel[5]+$pdf->tCel[6]+$pdf->tCel[7]+$pdf->tCel[8],.25,'Total '.$ensAvant,1,0,'R');
+		$pdf->Cell($pdf->tCel[9],.25,number_format($totTache,3),1,0,'C');
+		$pdf->Cell($pdf->tCel[10]+$pdf->tCel[11],.25,' ',1,0,'C');
+		$pdf->Cell($pdf->tCel[12],.25,number_format($totSuperv,3),1,0,'C');
+		$pdf->Cell(.5,.25,number_format($totSuperv+$totTache,3),1,1,'C');
+		$pdf->SetFont('Helvetica','',6);
+		$tableTache[$noEmpAvant]["tache"]+=$totTache+$totSuperv;
+		$tableTache[$noEmpAvant]["tottache"]+=$totTache+$totSuperv;
+		/*	Fichier HTML */
+		echo "
+		<tr>
+			<td colspan=9 align=\"right\"><b>Total $ensAvant</b></td>
+			<td>
+				<b>
+					".number_format($totTache,3).
+					"
+				</b>
+			</td>
+			<td colspan=2>&nbsp;</td>
+			<td><b>".number_format($totSuperv,3)."</b></td>
+			<td><b>".number_format($totSuperv+$totTache,3)."</b></td>
+		</tr>";
+		/*  Fichier EXCEL */
+		$myxls2->merge_cells($comptLigne,0,$comptLigne,8);
+		$myxls2->write($comptLigne, 6, "Total ".$ensAvant,$tit_col_format_merge_right);
+		$myxls2->write_blank($comptLigne,7,$tit_col_format_merge_right);
+		$myxls2->write_blank($comptLigne,8,$tit_col_format_merge_right);
+		$myxls2->write($comptLigne, 9, number_format($totTache,3),$tot_col_dec_format);
+		$myxls2->write_blank($comptLigne, 10,$col_format);
+		$myxls2->write_blank($comptLigne, 11,$col_format);
+		$myxls2->write($comptLigne, 12, number_format($totSuperv,3),$tot_col_dec_format);
+		$myxls2->write($comptLigne, 13, number_format($totSuperv+$totTache,3),$tot_col_dec_format);
+		}
+		$noEmpAvant = $noEmp;
+		$ensAvant = $ens;
+		$grdTotTache+=$totTache;
+		$totSuperv=0.0;
+		$totTache=0.0;
+		$comptLigne++;
+		};
+		$pdf->SetFont('Helvetica','',6);
+		$pdf->Cell($pdf->tCel[0],.25,(($totTache+$totSuperv)==0)?"$noEmp":"",($pdf->getY()==10.25)?'LB':'L',0,'C');
+
+		/*	Saut de page fichier PDF */
+		if (($totTache+$totSuperv)==0 or $pdf->GetY() == 1.75){
+		$pdf->SetFont('Helvetica','B',6);
+		$pdf->Cell($pdf->tCel[1],.25,$ens,($pdf->getY()==10.25)?'B':'',0,'C');
+		$pdf->SetFont('Helvetica','',6);
+
+		} else
+		$pdf->Cell($pdf->tCel[1],.25,' ',($pdf->getY()==10.25)?'B':'',0,'C');
+		/*	Fichier PDF */
+		$pdf->Cell($pdf->tCel[2],.25,(($totTache+$totSuperv)==0)?"$codeStaEns":"",($pdf->getY()==10.25)?'RB':'R',0,'C');
+		$pdf->Cell($pdf->tCel[3],.25,$noSession,1,0,'C');
+		$pdf->Cell($pdf->tCel[4],.25,$noDept,1,0,'C');
+		$pdf->Cell($pdf->tCel[5],.25,$codeEns,1,0,'C');
+		$pdf->Cell($pdf->tCel[6],.25,$sigleCours,1,0,'C');
+		$pdf->Cell($pdf->tCel[7],.25,$grpCours,1,0,'C');
+		$pdf->Cell($pdf->tCel[8],.25,$etat,1,0,'C');
+		$pdf->Cell($pdf->tCel[9],.25,(($pourcTache+$pourcCharge)!=0)?number_format($pourcTache+$pourcCharge,3):' ',1,0,'C');
+		$pdf->Cell($pdf->tCel[10],.25,$sesAntRep,1,0,'C');
+		$pdf->Cell($pdf->tCel[11],.25,($nbSuperv!=0)?$nbSuperv:' ',1,0,'C');
+		$pdf->Cell($pdf->tCel[12],.25,($pourcSuperv!=0)?$pourcSuperv:' ',1,1,'C');
+		/* 	Fichier HTML */
+		echo "
+		<tr>
+			".($totTache+$totSuperv==0?"
+			<td>$noEmp</td>
+			<td>$ens</td>
+			<td>$codeStaEns</td>":"
+			<td colspan=3>&nbsp;</td>")."
+			<td>$noSession</td>
+			<td>$noDept</td>
+			<td>$codeEns</td>
+			<td>$sigleCours</td>
+			<td>$grpCours</td>
+			<td>".((trim($etat)!="")?$etat:"&nbsp;")."</td>
+			<td>
+				".((($pourcTache+$pourcCharge)!=0)?number_format($pourcTache+$pourcCharge,3):"&nbsp;").
+				"
+			</td>
+			<td>".(trim($sesAntRep)!=""?$sesAntRep:"&nbsp;")."</td>
+			<td>".(($nbSuperv!=0)?$nbSuperv:"&nbsp;")."</td>
+			<td>
+				".
+				(($pourcSuperv!=0)?number_format($pourcSuperv,3):'&nbsp;')."
+			</td>
+			<td>&nbsp;</td>
+		</tr>";
+		/*  Fichier EXCEL */
+		$myxls2->write($comptLigne, 0, ($totTache+$totSuperv==0?$noEmp:" "),$col_format);
+		$myxls2->write($comptLigne, 1, ($totTache+$totSuperv==0?$ens:" "),$col_format_left);
+		$myxls2->write($comptLigne, 2, ($totTache+$totSuperv==0?$codeStaEns:" "),$col_format);
+		$myxls2->write($comptLigne, 3, $noSession,$col_format);
+		$myxls2->write($comptLigne, 4, $noDept,$col_format);
+		$myxls2->write($comptLigne, 5, $codeEns,$col_format);
+		$myxls2->write($comptLigne, 6, $sigleCours,$col_format);
+		$myxls2->write($comptLigne, 7, $grpCours,$col_format);
+		$myxls2->write($comptLigne, 8, $etat,$col_format);
+		$myxls2->write($comptLigne, 9, number_format($pourcTache+$pourcCharge,3),$dec_format);
+		$myxls2->write($comptLigne, 10, $sesAntRep,$col_format);
+		$myxls2->write($comptLigne, 11, $nbSuperv,$dec_format);
+		$myxls2->write($comptLigne, 12, number_format($pourcSuperv,3),$dec_format);
+		$totTache+=$pourcTache+$pourcCharge;
+		$totSuperv+=$pourcSuperv;
+		$comptLigne++;
+		};
+		$grdTotTache+=$totTache;
+		/* 	Fichier PDF */
+		$pdf->SetFont('Helvetica','B',8);
+		$pdf->Cell($pdf->tCel[0]+$pdf->tCel[1]+$pdf->tCel[2]+$pdf->tCel[3]+$pdf->tCel[4]+$pdf->tCel[5]+$pdf->tCel[6]+$pdf->tCel[7]+$pdf->tCel[8],.25,'Total '.$ensAvant,1,0,'R');
+		$pdf->Cell($pdf->tCel[9],.25,number_format($totTache,3),1,0,'C');
+		$pdf->Cell($pdf->tCel[10]+$pdf->tCel[11],.25,' ',1,0,'C');
+		$pdf->Cell($pdf->tCel[12],.25,number_format($totSuperv,3),1,0,'C');
+		$pdf->Cell(.5,.25,number_format($totSuperv+$totTache,3),1,1,'C');
+		$pdf->SetFont('Helvetica','',6);
+		$tableTache[$noEmpAvant]["tache"]+=$totTache+$totSuperv;
+		$tableTache[$noEmpAvant]["tottache"]+=$totTache+$totSuperv;
+		/*	Fichier HTML */
+		echo "
+		<tr>
+			<td colspan=9 align=\"right\"><b>Total $ensAvant</b></td>
+			<td>
+				<b>
+					".number_format($totTache,3).
+					"
+				</b>
+			</td>
+			<td colspan=2>&nbsp;</td>
+			<td><b>".number_format($totSuperv,3)."</b></td>
+			<td><b>".number_format($totSuperv+$totTache,3)."</b></td>
+		</tr>";
+		echo "
+	</table>";
+	/*	Fichier EXCEL */
+	$myxls2->merge_cells($comptLigne,0,$comptLigne,8);
+	$myxls2->write($comptLigne, 6, "Total $ensAvant",$tit_col_format_merge_right);
+	$myxls2->write_blank($comptLigne,7,$tit_col_format_merge_right);
+	$myxls2->write_blank($comptLigne,8,$tit_col_format_merge_right);
+	$myxls2->write($comptLigne, 9, number_format($totTache,3),$tot_col_dec_format);
+	$myxls2->write_blank($comptLigne, 10,$col_format);
+	$myxls2->write_blank($comptLigne, 11,$col_format);
+	$myxls2->write($comptLigne, 12, number_format($totSuperv,3),$tot_col_dec_format);
+	$myxls2->write($comptLigne, 13, number_format($totSuperv+$totTache,3),$tot_col_dec_format);
+	$comptLigne++;
+
+	/******************************************************************************************************
+	*
+	* 		On va chercher les informations manquantes pour le tableau final: Année d'embauche, dernière charge de cours
+	* 		adresse de courrier, sexe
+	*/
+
+	$sql = "declare global temporary table session.t20 as
+	select distinct no_emp
+	from session.t5
+	union
+	select distinct no_emp
+	from session.t10
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+	$filtreRech="(|";
+
+	$tableUidNoemp = array();
+	/* 	On va chercher la date d'embauche et le sexe et on bâtit le filtre pour aller chercher l'adresse de courrier.
+	* TableUidNoemp va contenir les matricules d'employés et le samaccountname de ActiveDirectory correspondant */
+
+	$sql = "select  e.no_emp,dat_embauche,sexe_emp,uid from session.t20 t20, employe e
+	where t20.no_emp = e.no_emp";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+	if (trim($sigare->Record["uid"])!="")
+	$filtreRech .= "(uid=" . strtolower($sigare->Record["uid"]).")";
+	$tableTache[$sigare->Record["no_emp"]]["dat_embauche"]=$sigare->Record["dat_embauche"];
+	$tableTache[$sigare->Record["no_emp"]]["sexe_emp"]=$sigare->Record["sexe_emp"];
+	$tableUidNoemp[$sigare->Record["uid"]]["noemp"]=$sigare->Record["no_emp"];
+	}
+	$filtreRech .= ")";
+
+	/* 	On va chercher l'adresse de courrier électronique */
+
+	//connection au serveur ActiveDirectory
+	$ad = new ClassAD($conf["ad"]["domain"],$conf["ad"]["container"]);
+
+	if(!$ad->connexion($conf["ad"]["user"],$conf["ad"]["pwd"])) //connexion echec
+	{
+	$ad->deconnexion();
+	include($ferme_base);
+	exit;
+	}
+
+	$attribut = array("samaccountname","sn","givenname","mail");
+	$information = $ad->findByFilter("", $filtreRech, $attribut);
+
+	/*	On ajoute à tableTache l'adresse de courrier électronique */
+
+	for ($i=0; $i< count($information); $i++) {
+	if (trim($information[$i]["sn"][0]) != "") {
+	$indice=$information[$i]["samaccountname"][0];
+	$tableTache[$tableUidNoemp[$indice]["noemp"]]["courrier"]=$information[$i]["mail"][0];
+	}
+	}
+
+	//deconnexion ActiveDirectory
+	$ad->deconnexion();
+
+	/* On va chercher le trimestre du dernier cours ou encadrement donné */
+
+	$sql = "declare global temporary table session.t21 as
+	select no_emp,dern_session= max(no_session)
+	from session.t10
+	group by no_emp
+	union
+	select no_emp,dern_session=max(no_session)
+	from session.t5
+	group by no_emp
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	$sql = "select no_emp,dern_session= max(dern_session)
+	from session.t21
+	group by no_emp";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+	$tableTache[$sigare->Record["no_emp"]]["dern_session"]=$sigare->Record["dern_session"];
+	}
+
+	/* On va chercher la formation de l'enseignant */
+
+	$sql = "declare global temporary table session.t31 as
+	select t20.no_emp,dern_dipl= max(code_dip)
+	from session.t20 t20, possede p
+	where t20.no_emp = p.no_emp
+	and p.dip_scol_com = 'O'
+	group by t20.no_emp
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	$sql = "select t31.no_emp,desc_dip,desc_clarder
+	from session.t31 t31, possede p, diplome di, clarder c
+	where t31.no_emp = p.no_emp and t31.dern_dipl = p.code_dip and
+	p.code_dip = di.code_dip and p.code_dom_etu = c.code_clarder";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+	if (trim($tableTache[$sigare->Record["no_emp"]]["formation"])!= "")
+	$tableTache[$sigare->Record["no_emp"]]["formation"].=' + '.trim($sigare->Record["desc_dip"])." ".trim($sigare->Record["desc_clarder"]);
+	else
+	$tableTache[$sigare->Record["no_emp"]]["formation"].=trim($sigare->Record["desc_dip"])." ".trim($sigare->Record["desc_clarder"]);
+
+	}
+
+
+	/********************************************************************************************************
+
+	SOMMAIRE
+
+	********************************************************************************************************/
+	foreach ($tableTache as $cle => $ligne){
+	$tott[$cle] = $ligne["tottache"];
+	};
+	arsort($tott);
+
+	$tableTitre=array('Matr.','Enseignant','Statut','Formation','Année emb.','Dern. tâche ens.','Encadrements','Cours','Total','Adresse courrier','Sexe','Rang');
+
+	$pdf->tableTitre=$tableTitre;
+
+	/* On définit le titre*/
+	$titre0="Sommaire des professeurs ayant oeuvré";
+	$pdf->titre0=$titre0;
+	$titre1=" ";
+	$pdf->titre1=$titre1;
+
+	$pdf->tCel=array(.4,1.25,1.5,1.75,.65,.75,.65,.5,.5,1.25,.5,.5);
+	$pdf->addPage();
+
+	?>
+	<p><center><b><?="$titre0$titre1<br>$titre2$titresuite<br>$titresuite2</b></p>"?>
+	<table border="1" width="100%">
+		<tr>
+			<?
+			$myxls3->write(0, 0, "$titre0$titre1",$heading);
+			$myxls3->write(1, 0, "$titre2$titresuite",$heading);
+			$myxls3->write(2, 0,$titresuite2,$heading);
+			$comptLigne=4;
+			$comptCol=0;
+			foreach ($tableTitre as $colonne) {
+			echo "
+			<td><b>$colonne</b></td>";
+			$myxls3->write($comptLigne, $comptCol, $colonne,$tit_col_format);
+			$comptCol++;
+			}
+			?>
+		</tr>
+		<?
+		$comptLigne++;
+
+		/* On trie et on lit le tableau contenant les noms de profs et leurs pourcentages de taches et supervisions */
+		asort($tableProf);
+		foreach ($tableProf as $noEmp => $nom) {
+		/* 	Fichier PDF */
+		$pdf->Cell($pdf->tCel[0],.25,$noEmp,1,0,'C');
+		$pdf->Cell($pdf->tCel[1],.25,$nom,1,0,'L');
+		$pdf->Cell($pdf->tCel[2],.25,$tableStatProf[$noEmp],1,0,'C');
+		$pdf->Cell($pdf->tCel[3],.25,$tableTache[$noEmp]["formation"],1,0,'C');
+		$pdf->Cell($pdf->tCel[4],.25,substr($tableTache[$noEmp]["dat_embauche"],0,10),1,0,'C');
+		$pdf->Cell($pdf->tCel[5],.25,$tableTache[$noEmp]["dern_session"],1,0,'C');
+		$pdf->Cell($pdf->tCel[6],.25,number_format($tableTache[$noEmp]["encad"],3),1,0,'C');
+		$pdf->Cell($pdf->tCel[7],.25,number_format($tableTache[$noEmp]["tache"],3),1,0,'C');
+		$pdf->Cell($pdf->tCel[8],.25,number_format($tableTache[$noEmp]["tottache"],3),1,0,'C');
+		$pdf->Cell($pdf->tCel[9],.25,$tableTache[$noEmp]["courrier"],1,0,'C');
+		$pdf->Cell($pdf->tCel[10],.25,$tableTache[$noEmp]["sexe_emp"],1,0,'C');
+		$position=1+position_tableau($tott,$noEmp);
+		$pdf->Cell($pdf->tCel[11],.25,$position,1,1,'C');
+		/* Fichier HTML */
+		echo "
+		<tr>
+			<td>$noEmp</td>
+			<td>$nom</td>
+			<td>".$tableStatProf[$noEmp]."</td>
+			<td>
+				".
+				$tableTache[$noEmp]["formation"]."
+			</td>
+			<td>".$tableTache[$noEmp]["dat_embauche"]."</td>
+			<td>
+				".
+				$tableTache[$noEmp]["dern_session"]."
+			</td>
+			<td>
+				".
+				(($tableTache[$noEmp]["encad"]!=0)?number_format($tableTache[$noEmp]["encad"],3):"0.000").
+				"
+			</td>
+			<td>".($tableTache[$noEmp]["tache"]!=0?number_format($tableTache[$noEmp]["tache"],3):"0.000")."</td>
+			<td>
+				".
+				number_format($tableTache[$noEmp]["tottache"],3)."
+			</td>
+			<td>
+				".
+				$tableTache[$noEmp]["courrier"]."
+			</td>
+			<td>".$tableTache[$noEmp]["sexe_emp"]."</td>
+			<td>
+				".
+				$position."
+			</td>
+		</tr>";
+		/* 	Fichier EXCEL */
+		$myxls3->write($comptLigne, 0, $noEmp,$col_format);
+		$myxls3->write($comptLigne, 1, $nom,$col_format_left);
+		$myxls3->write($comptLigne, 2, $tableStatProf[$noEmp],$col_format);
+		$myxls3->write($comptLigne, 3, $tableTache[$noEmp]["formation"],$col_format);
+		$myxls3->write($comptLigne, 4, substr($tableTache[$noEmp]["dat_embauche"],0,10),$col_format);
+		$myxls3->write($comptLigne, 5, $tableTache[$noEmp]["dern_session"],$col_format);
+		$myxls3->write($comptLigne, 6, (($tableTache[$noEmp]["encad"]!=0)?number_format($tableTache[$noEmp]["encad"],3):"0.000"),$dec_format);
+		$myxls3->write($comptLigne, 7, ($tableTache[$noEmp]["tache"]!=0?number_format($tableTache[$noEmp]["tache"],3):"0.000"),$dec_format);
+		$myxls3->write($comptLigne, 8, number_format($tableTache[$noEmp]["tottache"],3),$dec_format);
+		$myxls3->write($comptLigne, 9, $tableTache[$noEmp]["courrier"],$col_format);
+		$myxls3->write($comptLigne, 10, $tableTache[$noEmp]["sexe_emp"],$col_format);
+		$myxls3->write($comptLigne, 11, $position,$col_format);
+		$comptLigne++;
+		}
+		echo "</table>";
+	$pdf->Output($nomFichPdf,'F');
+	$workbook->close();
+
+
+	// ******************************************************
+	// *			Fin de l'affichage de la page			*
+	// ******************************************************
+
+	//fermer les bases de données
+	include ($ferme_base);
+
+	//inclure les fichiers importants apres le footer
+	include($fin_page);
+
+	// Impression de l'output
+	ob_end_flush();
+	?>

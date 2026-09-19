@@ -1,0 +1,277 @@
+/*************************  MODIFICATIONS        ************************
+*
+************************************************************************/
+/*  
+      GAR_1_5_8_2a_CC - FICHES DE RÉTROACTIVITÉ DE CONTRATS 
+			trié par nom et prenom
+
+	à partir de la table tempor. $t5 (ind_trait='OUI')
+         créer par GAR_1_5_8_2_CC
+
+	prendre une copie dans BCK_RETRO_CC_...année....
+		de la table des rétros 'tt_retro_cc'
+		
+ exemple de fiche :
+ =================
+
+ UNIVERSITÉ DU QUÉBEC À CHICOUTIMI                                        A60375
+
+
+
+                       FICHE DE RÉTROACTIVITÉ DE CONTRATS
+
+                  POUR LES TRIMESTRES D'HIVER 2006, 2007 ET 2008
+
+
+
+ MATRICULE     : A60375
+
+ NOM           : ALBANESE             NATHALIE
+
+ DÉPARTEMENT   : SCIENCES ECONOMIQUES ET ADM.
+
+            ********************************************************
+
+
+                        -- CALCUL DE LA RÉTROACTIVITÉ --
+
+
+ TRIMESTRE CLASS.   NO         HONORAIRE        HONORAIRE     INDEM.   RAJUSTE-
+                  CONTRAT        VERSÉ           RAJUSTÉ      FÉRIÉ    MENT
+                            (incluant férié)  (selon class.) RAJUSTÉ
+
+
+ HIV-2007   B01   23363         $6683.44           $97.50      $0.00     $97.50
+
+ HIV-2008   B01   25260         $6888.52          $100.69      $1.45    $102.14
+
+
+                                                                   ------------
+                                                          TOTAL         $199.64
+
+
+
+
+
+
+ 26/03/2008                        RESPONSABLE:_________________________________
+
+                                               SERVICE DES RESSOURCES HUMAINES
+****************************************************************************
+*/
+.name 	GAR_1_5_8_2a_CC
+.output gar_1_5_8_2a_cc.lis
+.formfeeds
+
+.setup
+  SET LOCKMODE SESSION WHERE READLOCK=NOLOCK;
+  set autocommit on;
+
+  drop table tt_retro_cc;
+  CREATE TABLE tt_retro_cc as
+	select no_emp, no_cont, mnt_ajust   from $t5 ;  
+	
+.query
+        select t.*,e.nom_emp,e.prenom_emp,d.desc_dept,no_dept_socio = d.no_dept
+          from $t5 t, employe e, departement d
+          where t.no_emp = e.no_emp  and
+                e.no_uni_adm = d.no_uni_adm 
+
+.sort nom_emp, prenom_emp, no_emp, no_session, no_cont
+
+.header	REPORT
+        .pl 78
+	.leftmargin 1
+	.rightmargin 80
+
+.header	no_emp
+	.newpage
+	.nl   	.t 1 .pr "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+		.rt .pr no_emp
+	.nl 4 	.ce .pr 
+		  "FICHE DE RÉTROACTIVITÉ DE CONTRATS" 
+	.nl 2 	
+/***********
+	.t 28 .pr "À COMPTER DU "   $dat1
+***********/
+
+/*********************
+     .if $sess2 != ' '     .then
+        .if right($sess1 ,1) = "1"  .then
+                .T 18 .pr 
+	 	"POUR LE TRIMESTRE D'HIVER " left($sess1,4)(c4)
+        .elseif right($sess1 ,1) = "2"  .then
+                .T 18 .pr 
+		"POUR LE TRIMESTRE D'ÉTÉ " left($sess1 ,4)(c4)
+             .else
+                .T 18 .pr 
+		"POUR LE TRIMESTRE D'AUTOMNE " left($sess1 ,4)(c4) 
+        .endif
+        .if right($sess2,1) = "1"  .then
+                .pr
+	 	" ET D'HIVER " left($sess2 ,4)(c4)
+        .elseif right($sess2 ,1) = "2"  .then
+                .pr 
+		" ET D'ÉTÉ " left($sess2,4)(c4)
+             .else
+                .pr 
+		" ET D'AUTOMNE " left($sess2,4)(c4) 
+        .endif
+
+      .else
+        .if right($sess1 ,1) = "1"  .then
+                .T 25 .pr 
+	 	"POUR LE TRIMESTRE D'HIVER " left($sess1 ,4)(c4)
+        .elseif right($sess1 ,1) = "2"  .then
+                .T 26 .pr 
+		"POUR LE TRIMESTRE D'ÉTÉ " left($sess1 ,4)(c4)
+             .else
+                .T 24 .pr 
+		"POUR LE TRIMESTRE D'AUTOMNE " left($sess1 ,4)(c4) 
+        .endif
+      .endif
+**********************/
+
+	.T 18 .pr 
+	"POUR LES TRIMESTRES D'HIVER " left($sess1,4)(c4)
+	.pr ", "  varchar(int4(left($sess1,4)) +1)
+	.pr " ET " left($sess2 ,4)(c4)
+
+	.nl 4
+	.t 1 .pr "MATRICULE     : " no_emp
+	.nl 2
+	.t 1 .PR "NOM           : " nom_emp " " prenom_emp
+	.nl 2
+/********************
+	.t 1 .PR "CLASSIFICATION: " classe_echelon_ccss
+	.nl 2
+***********************/
+	.t 1 .pr "DÉPARTEMENT   : " desc_dept
+	.nl 2
+	.ce
+	.pr
+		"********************************************************"
+	.nl 3
+	.ce
+	.pr
+		"-- CALCUL DE LA RÉTROACTIVITÉ --"
+	.nl 2 .t 1 .PR
+"TRIMESTRE CLASS.   NO         HONORAIRE          HONORAIRE         RAJUSTEMENT"
+	.nl .t 1 .pr	
+"                 CONTRAT        VERSÉ             RAJUSTÉ "
+	.nl .t 1 .pr	
+"                           (incluant férié)    (incluant férié)"
+	.nl .t 1 .pr	
+"                                                (selon class.) "
+
+/***************
+	.nl 2 .t 1 .PR
+"TRIMESTRE CLASS.   NO         HONORAIRE        HONORAIRE     INDEM.   RAJUSTE-"
+	.nl .t 1 .pr	
+"                 CONTRAT        VERSÉ           RAJUSTÉ      FÉRIÉ    MENT"
+	.nl .t 1 .pr	
+"                           (incluant férié)  (selon class.) RAJUSTÉ"
+ TRIMESTRE CLASS.   NO         HONORAIRE        HONORAIRE     INDEM.   RAJUSTE-
+                  CONTRAT        VERSÉ           RAJUSTÉ      FÉRIÉ    MENT
+                            (incluant férié)  (selon class.) RAJUSTÉ
+ AUT-2004   XXX   XXXXXXXXXX  $$$$$$N.NN       $$$$$$N.NN  $$$$$N.NN $$$$$$N.NN
+ 123456789 123456789 123456789 123456789 123456789 123456789 123456789 123456789 1
+
+ TRIMESTRE CLASS.   NO         HONORAIRE          HONORAIRE         RAJUSTEMENT
+                  CONTRAT        VERSÉ             RAJUSTÉ          
+                            (incluant férié)    (incluant férié)
+                                                 (selon class.) 
+ AUT-2004   XXX   XXXXXXXXXX  $$$$$$N.NN         $$$$$$N.NN         $$$$$$N.NN
+ 123456789 123456789 123456789 123456789 123456789 123456789 123456789 123456789 1
+****************/
+	.nl 2
+	.nl
+        .if right(no_session ,1) = "1"  .then
+                .T 1 .pr 'HIV-' left(no_session ,4)(c4)
+        .elseif right(no_session ,1) = "2"  .then
+                .T 1 .pr 'ÉTÉ-' left(no_session ,4)(c4)
+        .elseif right(no_session ,1) = "3"  .then
+                .T 1 .pr 'AUT-' left(no_session ,4)(c4)
+        .endif
+
+
+.header	no_session
+	.if not break(no_emp)  .then
+		.nl
+	        .if right(no_session ,1) = "1"  .then
+	                .T 1 .pr 'HIV-' left(no_session ,4)(c4)
+	        .elseif right(no_session ,1) = "2"  .then
+	                .T 1 .pr 'ÉTÉ-' left(no_session ,4)(c4)
+	        .elseif right(no_session ,1) = "3"  .then
+	                .T 1 .pr 'AUT-' left(no_session ,4)(c4)
+	        .endif
+	.endif
+
+.detail
+	.t 12 .pr CLASSE_ECHELON
+	.t 18 .pr no_cont 
+	.t 30 .pr mnt_contrat("$$$$$$N.NN")
+	.if retro_recu > 0  .then
+		.t 41 .pr '*'
+	.endif
+	.t 49 .pr mnt_indexe("$$$$$$N.NN") 
+
+/*****************
+  	   .t 60 .pr   mnt_ferie_nouv("$$$$N.NN") 
+           .if mnt_ferie_nouv < 0.0 and  mnt_ajust > 0.0   .then
+                        .pr '-' 
+           .endif
+******************/
+	.t 68 .pr mnt_ajust("$$$$$$N.NN")
+	.nl
+        .if line_number > 61   .then
+                .newpage
+                .nl
+                  .rt .pr no_emp
+                .nl 6
+	        .if right(no_session ,1) = "1"  .then
+	                .T 1 .pr 'HIV-' left(no_session ,4)(c4)
+	        .elseif right(no_session ,1) = "2"  .then
+	                .T 1 .pr 'ÉTÉ-' left(no_session ,4)(c4)
+	        .elseif right(no_session ,1) = "3"  .then
+	                .T 1 .pr 'AUT-' left(no_session ,4)(c4)
+	        .endif
+	.endif
+
+.footer no_emp
+	.nl 2
+	.t 67 .pr "------------"
+	.nl
+	.t 58 .pr "TOTAL " 
+	.t 67 .pr sum(mnt_ajust)("$$$$$$$N.NN")
+
+.foot page
+	.need 10
+	  .if ind_retro_recu = 'OUI'  .then
+	   .t 1 .pr 
+'* La rétroactivité déjà payée au trimestre d''hiver 2006 est incluse dans la '
+	   .nl  .t 1 .pr
+'  colonne honoraire versé.'
+
+	  .else
+		   .nl 
+	  .endif
+
+		.nl 3 .t 1 .pr current_date(d"03/02/1901")
+		.pr 
+        "                        RESPONSABLE:_________________________________"
+        .nl 2
+        .PR
+ "                                              SERVICE DES RESSOURCES HUMAINES"
+	.nl 4
+
+.footer	report
+	.newpage
+        .nl 4
+        .t 2 .pr "Nombre de Chargés de cours: " countu(no_emp)("zzzn")
+        .nl 2
+        .t 2 .pr "Nombre total de Contrats QUI ONT DES FICHES : " 
+                countu(no_cont)("zzZzn")
+        .nl 2  .t 2 .pr "GRAND TOTAL à payer (ajustements) : "
+           .t 45 .pr (sum(mnt_ajust))("$$$$$$$N.NN")
+	.noformfeeds

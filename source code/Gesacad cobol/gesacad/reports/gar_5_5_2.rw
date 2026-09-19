@@ -1,0 +1,66 @@
+/*********************************************************************
+* Modifications :
+*
+*  2007-02-05 (FT) Enlever le compteur de départ. 5 (compt4 )
+*********************************************************************
+      GAR_5_5_2 - NOMBRE DE CHARGÉS DE COURS DÉGAGÉS
+      ===============================================================
+   */
+
+.name 	GAR_5_5_2
+.output gar_5_5_2.lis
+.pl 60
+.rm 132
+
+.query
+
+	retrieve (TT_T_553.ALL)
+.formfeeds
+
+.sort code_charge
+
+.header REPORT
+	.newpage
+
+.header	PAGE
+	.nl   	.pr "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+		.rt .pr "PAGE:" ,page_number(f3)
+	.nl 2 	.pr "(GAR_5_5)"
+		.ce .pr "NOMBRE DE CHARGÉS DE COURS DÉGAGÉS "
+		.pr " (" .pr $annee(c9) .pr ")"
+		.rt .pr current_date(d'03/02/1901')
+        .nl 3 .U .t 54 .pr "ÉCON" .t 63 .pr "ÉDUC" .t 72 .pr "HUM" 
+                .t 81 .pr "FOND"
+                .t 90 .pr "APPL" .t 99 .pr "ARTS" .t 108 .pr "INF"
+		.t 127 .pr "TOTAL"
+	.nl .NOU .pr " "
+
+
+.head CODE_CHARGE
+	.nl 2 .t 1 .pr code_charge(c50) 
+
+.detail 
+	.t 53 .pr compt1("zn.nn") .t 62 .pr compt2("zn.nn") 
+        .t 71 .pr compt3("zn.nn") .t 80 .pr compt5("zn.nn") 
+        .t 89 .pr compt6("zn.nn") .t 98 .pr compt7("zn.nn") 
+        .t 107 .pr compt8("zn.nn") 
+	.t 126 .pr tott("zzn.nn")
+
+.foot REPORT
+	.nl 2  .t 52 .pr "------" .t 61 .pr "------" .t 70 .pr "------" 
+		.t 79 .pr "------" .t 88 .pr "------" .t 97 .pr "------" 
+		.t 106 .pr "------"  
+		.t 126 .pr "------"
+	.nl 2 .t 1 .pr "TOTAL" 
+		.t 52 .pr sum(compt1)("zzn.nn") 
+		.t 61 .pr sum(compt2)("zzn.nn")
+		.t 70 .pr sum(compt3)("zzn.nn")
+		.t 79 .pr sum(compt5)("zzn.nn") 
+		.t 88 .pr sum(compt6)("zzn.nn") 
+		.t 97 .pr sum(compt7)("zzn.nn") 
+		.t 106 .pr sum(compt8)("zzn.nn") 
+		.t 126 .pr sum(tott)("zzn.nn")
+	.nl 5 .ul .t 20 
+	.pr "NOTE:  Les calculs sont faits à partir des pourcentages de charge"
+	.noformfeeds
+

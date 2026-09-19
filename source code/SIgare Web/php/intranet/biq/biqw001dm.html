@@ -1,0 +1,218 @@
+<?
+// =====================================================================
+// Programme      : BIQW001DM.HTML
+// Description    : Formulaire de validation du formulaire principal BIQW001D.HTML
+// Auteur         : Daniel Savoie
+// Date           : 05/11/2008
+// Version        : 1.00
+// =====================================================================
+
+$vars = $_POST;
+
+//Démarrer la recuperation des erreurs server
+$gestion_erreur->StartBuffer();
+
+if ($vars["sender"] == "delete")
+{
+	effacer_question();
+}
+elseif ($vars["sender"] == "copy")
+{
+	copier_question();
+} 
+
+
+
+				//---------------------------------------------------------
+				//------------------  DÉBUT DES FONCTIONS -----------------
+				//---------------------------------------------------------
+
+
+
+//#############################################################################
+// EFFACER UNE QUESTION
+//#############################################################################
+// En fait on ne fait que changer l'état de la question afin de le rendre NON_DISPONIBLE (D = disabled)
+function effacer_question()
+{
+	global $sigare_biq,	$vars, $no_banque, $gestion_erreur;
+
+     // TABLE BIQ_QUESTION
+     $sql = "UPDATE BIQ_QUESTION
+             SET etat_question = 'D'
+             WHERE no_question = ".$vars["no_question"]."
+               AND no_version_question = ".$vars["version"];
+     $sigare_biq->executeSql($sql);
+     
+     $gestion_erreur->AlertSuccess("MSG_DELETE");	
+}// effacer_question
+
+
+//#############################################################################
+// COPIER UNE QUESTION
+//#############################################################################
+function copier_question()
+{
+	global $sigare_biq,	$vars, $no_banque, $gestion_erreur;
+
+	//--------------------
+	//PARTIE BIQ_QUESTION
+	//--------------------
+     // TROUVER DONNÉES À COPIER DANS BIQ_QUESTION
+     $sql = "SELECT no_version_question, no_banque, etat_question, type_question, question, explication_question,
+             complement_info, retroaction_positive 
+             FROM BIQ_QUESTION 
+             WHERE no_question = ".$vars["no_question"]."
+               AND no_banque = ".$no_banque."
+               AND no_version_question = ".$vars["version"];
+     $sigare_biq->executeSql($sql);
+     if ($sigare_biq->recordSuivant())
+     { //1
+	     $ver           = 1;   //DS:2009-01-16  $sigare_biq->Record["no_version_question"];
+	     $etat          = $sigare_biq->Record["etat_question"];
+	     $typequestion  = $vars["type_question"];
+	     $laquestion    = "Copie - ".$sigare_biq->Record["question"];
+	     $explication   = $sigare_biq->Record["explication_question"];
+	     $complement    = $sigare_biq->Record["complement_info"];
+	     $retro         = $sigare_biq->Record["retroaction_positive"];
+	    
+	     // INSERER UNE COPIE DANS LA TABLE BIQ_QUESTION
+	     $sql = "INSERT INTO BIQ_QUESTION (no_version_question, no_banque, etat_question, type_question, question, explication_question,
+	             					    complement_info, retroaction_positive)
+	             VALUES ($ver, $no_banque, '$etat', '$typequestion', \"$laquestion\", \"$explication\", \"$complement\", \"$retro\")";
+	     $sigare_biq->executeSql($sql);
+	     
+	     //TROUVER MAINTENANT LE DERNIER NUMÉRO DE QUESTION QUI VIENT D'ÊTRE AJOUTER DANS BIQ_QUESTION
+	     $sql = "SELECT max(no_question) as nouveau_no
+	             FROM BIQ_QUESTION		             
+	             WHERE no_banque = ".$no_banque;
+	     $sigare_biq->executeSql($sql);
+	    
+	 	if ($sigare_biq->recordSuivant())
+	     { //2
+		     //$new_no est important, c'est le nouveau numéro de référence pour l'ajout dans les autres tables
+		     $new_no = $sigare_biq->Record["nouveau_no"];
+		     
+		     If (trim($typequestion == "C"))
+		     { //3
+			     //----------------------------
+			     //PARTIE BIQ_QUESTION_CHOIX
+			     //----------------------------
+			     // TROUVER DONNÉES À COPIER DANS BIQ_QUESTION_CHOIX
+		          $sql = "SELECT no_version_question, nbr_reponses, type_affichage, caractere_gras, caractere_italique, grosseur_fonte,
+		                  		type_pointage 
+		                  FROM BIQ_QUESTION_CHOIX
+		                  WHERE no_question = ".$vars["no_question"]."
+		                    AND no_version_question = ".$vars["version"];
+		          $sigare_biq->executeSql($sql);
+		          if ($sigare_biq->recordSuivant())
+		          {
+			          $ver        = 1;//DS:2009-01-16  $sigare_biq->Record["no_version_question"];
+			          $nbrep      = $sigare_biq->Record["nbr_reponses"];
+			          $affichage  = $sigare_biq->Record["type_affichage"];
+			          $gras       = $sigare_biq->Record["caractere_gras"];
+			          $italic     = $sigare_biq->Record["caractere_italique"];
+			          $fonte      = $sigare_biq->Record["grosseur_fonte"];
+			          $pointage   = $sigare_biq->Record["type_pointage"];
+			          
+			          // INSERER UNE COPIE DANS LA TABLE BIQ_QUESTION_CHOIX
+			          $sql = "INSERT INTO BIQ_QUESTION_CHOIX (no_question, no_version_question, nbr_reponses, type_affichage, caractere_gras, caractere_italique, grosseur_fonte,
+			                                                  type_pointage)
+			                  VALUES ($new_no, $ver, $nbrep, $affichage, '$gras', '$italic', $fonte, '$pointage')";
+			          $sigare_biq->executeSql($sql);
+			   
+				     //----------------------------
+				     //PARTIE BIQ_CHOIX
+				     //----------------------------
+				     // TROUVER DONNÉES À COPIER DANS BIQ_CHOIX
+			          $sql = "SELECT no_version_question, no_choix, texte_choix, bonne_reponse, retroaction, nbr_points_choix, txt_rapport,
+			                  no_ordre_choix
+			                  FROM BIQ_CHOIX
+			                  WHERE no_question = ".$vars["no_question"]."
+			                    AND no_version_question = ".$vars["version"];
+			          $sigare_biq->executeSql($sql);
+			    
+					$montableau = array();
+			          $i=0;
+			          //Boucler sur les données et insérer dans un tableau
+			          while ($sigare_biq->recordSuivant())
+			          {
+			               $j=0;
+			               $montableau[$i][$j] = $sigare_biq->Record["no_version_question"];
+			               $j++;
+			               $montableau[$i][$j] = $sigare_biq->Record["no_choix"];
+			               $j++;
+			               $montableau[$i][$j] = $sigare_biq->Record["texte_choix"];
+			               $j++;
+			               $montableau[$i][$j] = $sigare_biq->Record["bonne_reponse"];
+			               $j++;
+			               $montableau[$i][$j] = $sigare_biq->Record["retroaction"];
+			               $j++;
+			               $montableau[$i][$j] = $sigare_biq->Record["nbr_points_choix"];
+			               $j++;
+			               $montableau[$i][$j] = $sigare_biq->Record["txt_rapport"];
+			               $j++;
+			               $montableau[$i][$j] = $sigare_biq->Record["no_ordre_choix"];
+			               $i++;
+			          } //while				          
+			
+			          //Boucle pour l'insertion 
+			          for ($fois = 0; $fois < $i; $fois++)
+			          {
+			               $ver         = 1;//DS:2009-01-16   $montableau[$fois][0];
+			               $nochoix     = $montableau[$fois][1];
+			               $txt_choix   = $montableau[$fois][2];
+			               $bonne_rep   = $montableau[$fois][3];
+			               $retro       = $montableau[$fois][4];
+			               $pts         = $montableau[$fois][5];
+			               $txt_rapport = $montableau[$fois][6];
+			               $ordre       = $montableau[$fois][7];
+			                              
+			               // INSERER UNE COPIE DE TOUTES LES OCCURENCES DU TABLEAU DANS LA TABLE BIQ_CHOIX
+			               $sql = "INSERT INTO BIQ_CHOIX (no_question, no_version_question, no_choix, texte_choix, bonne_reponse, 
+			                                             retroaction, nbr_points_choix, txt_rapport, no_ordre_choix) 
+			                       VALUES ($new_no, $ver, $nochoix, \"$txt_choix\", 
+			                              '$bonne_rep', \"$retro\", $pts, \"$txt_rapport\", $ordre)";
+			               $sigare_biq->executeSql($sql);
+			          }
+			     } //if ($typequestion == "C")
+			   
+			} //3 
+		     //-------------------------
+		     //PARTIE BIQ_QUESTION_OUVERTE
+		     //-------------------------     
+		     Else
+		     {
+		          // TROUVER DONNÉES À COPIER DANS BIQ_QUESTION_OUVERTE
+		          $sql = "SELECT no_version_question, reponse_question_ouverte, nbr_colonnes_devl, nbr_caracteres_max, sensible_casse, 
+		                  type_pointage, type_affichage
+		                  FROM BIQ_QUESTION_OUVERTE
+		                  WHERE no_question = ".$vars["no_question"]."
+		                    AND no_version_question = ".$vars["version"];
+		          $sigare_biq->executeSql($sql);
+		          if ($sigare_biq->recordSuivant())
+			     {
+			          
+			          $ver        = 1; //DS:2009-01-16  $sigare_biq->Record["no_version_question"];
+			          $reponse    = $sigare_biq->Record["reponse_question_ouverte"];
+			          $nb_col     = $sigare_biq->Record["nbr_colonnes_devl"];
+			          $nb_char    = $sigare_biq->Record["nbr_caracteres_max"];
+			          $case       = $sigare_biq->Record["sensible_casse"];
+			          $pointage   = $sigare_biq->Record["type_pointage"];
+			          $affichage  = $sigare_biq->Record["type_affichage"];
+			          
+			          // INSERER UNE COPIE DANS LA TABLE BIQ_QUESTION_OUVERTE
+			          $sql = "INSERT INTO BIQ_QUESTION_OUVERTE (no_question, no_version_question, reponse_question_ouverte, nbr_colonnes_devl,
+			                  nbr_caracteres_max, sensible_casse,type_pointage, type_affichage)
+			                  VALUES ($new_no, $ver, \"$reponse\", $nb_col, $nb_char, '$case', '$pointage', '$affichage')";
+			          $sigare_biq->executeSql($sql);
+			     }
+		   	}
+		}//2
+		$gestion_erreur->AlertSuccess("MSG_COPIE");
+	}//1
+}// copier_question
+
+//Arrêter la recuperation des erreurs server
+$gestion_erreur->StopBuffer();
+?>

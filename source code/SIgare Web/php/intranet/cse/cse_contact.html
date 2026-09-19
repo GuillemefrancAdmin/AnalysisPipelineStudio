@@ -1,0 +1,530 @@
+<?php
+/******************************************************************************************************
+ * Projet : Confirmation des renseignement scolaire												  *
+ *																									  *
+ * Par :
+ *	 Nicolas Proulx																			  *
+ *       Service de l'informatique UQAC																  *
+ *																									  *
+ * Fichier : cse_contact.html                                                                              *                                         
+ * Description : Page principale pour accéder aux options reliés à la confirmation des renseignement scolaires																		  *
+ ******************************************************************************************************/
+ 
+ // ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Gérer les statuts d'études";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/// Permet d'obtenir le nombre de fichier de chaque type
+function NumberOfFiles($type, $list) {
+    $nbFile = 0;
+    if($list != null){
+	    foreach($list as $key => $file) {
+	        if(substr($file, 0, 2) == $type)
+	            $nbFile++;
+	    }
+	}
+  return $nbFile;
+}
+
+/// Permet d'obtenir la liste de fichier dans un répertoire
+$listInFiles = scandir($melsFichCSEContactIn);
+
+// On vérifie les ACLs
+recupAcl('contact');
+
+if(verifAcl('contact')) {
+//********************************************************************
+//Style
+?>
+<style>
+.borduretout {
+	BACKGROUND-COLOR:#DEE7EE;
+	BORDER-RIGHT: #3D6D9D 1px  solid; BORDER-TOP: #3D6D9D 1px solid; BORDER-LEFT: #3D6D9D 1px solid; BORDER-BOTTOM: #3D6D9D 1px solid
+}
+</style>
+<?php
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+//$localFich = $path_app . "Fichiers/cse.txt";
+$localFich = $localFichCSE . "cse.txt";
+//$localFichPGP = $path_app . "Fichiers/csep";
+$localFichPGP = $localFichCSE . "csep";
+
+//Détruire les fichiers locaux
+if (file_exists($localFich)) unlink($localFich);
+if (file_exists($localFichPGP)) unlink($localFichPGP);
+
+$date_import_ua = "";
+$date_import_up = "";
+$date_import_uc = "";
+
+//Lire les dates des fichiers exportés
+$selectListeDateF = "<select name='date_f' onchange=" . '\\' . '"window.opener.location.href=' . "'" . '" + url + "&affiche=all&date_f=' . "' + this.value.substring(0,8) + '&type_t=' + this.value.substring(9,11);window.close(); " . '\\' . '" >';
+$selectListeDateF .="<option></option>";
+
+$sql = "select distinct date_fichier, nb_trans, type_trans from cse_histo order by date_fichier";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) 
+{
+	$date_fichier = $sigare->Record["date_fichier"];
+	$nb_trans = $sigare->Record["nb_trans"];
+	$type_trans = $sigare->Record["type_trans"];
+	$selectListeDateF .= "<option value='$date_fichier"."-". "$type_trans'>$date_fichier"."-". "$type_trans (". $nb_trans . " étud.)</option>";
+}	
+$selectListeDateF .= "</select>";
+
+//fonctions javascript
+?>
+<script language='javascript'>
+
+function fenetre_liste(type)
+{
+	titre = 'Lister';
+	if (type == 'cg')
+		url = 'cse_mod_cg.html'
+	else 
+	     if (type == 'histo')
+		url = 'cse_histo.html'
+	     else
+	     {
+	     	titre = 'Lister/Modifier';
+		url = 'cse_mod_contact.html';
+	     }
+		
+	
+	url += "?menu_nom=Retour au menu";
+	
+		var contenu;
+		
+		contenu = "<html>"
+		contenu += "<head><title>" + titre + "</title></head>"
+		contenu += "<body BGCOLOR='#FDFBDE'>"
+		contenu += " <form name='cse_contact' method='post'>"
+		contenu += "    <h3 align='center'>" + titre + "</h3>"
+		
+		if (type == 'histo')
+		{
+			contenu += "    <h4 align='left'>Recherche dans l'historique des exportations</h4>"
+			contenu += "    <table align='center'><tr><td valign='center'>"
+			contenu += "	Choisir la date du fichier:"
+			contenu += "	</td><td valign='center'>"
+			contenu += "	<?php echo $selectListeDateF ; ?>"
+			contenu += "    </td></tr></table>"
+			contenu += "    </td></tr></table><br>"
+			contenu += "    <h4 align='left'>Affichage par code permanent</h4>"
+			contenu += "    <table align='center'><tr><td valign='center'>"
+			contenu += "	Code permanent:&nbsp;&nbsp;&nbsp;"
+			contenu += "	</td><td valign='center'>"
+			contenu += "	<input type='text' name='code_etud' size='15' onkeypress=\"if (event.keyCode==13){window.opener.location.href='" + url + "&affiche=all&code_etud=' + code_etud.value ;window.close();}\">&nbsp;&nbsp;&nbsp;&nbsp;<a href='#' onclick=\"window.opener.location.href='" + url + "&affiche=all&code_etud=' + code_etud.value ;window.close();\">continuer</a>"
+			contenu += "    </td></tr></table>"			
+		}
+		else
+		{
+			contenu += "    <h4 align='left'>Affichage par page</h4>"
+			contenu += "	<table align='center'><tr><td valign='top'>"
+			contenu += "	Combien voulez-vous afficher d\'étudiants à la fois?"
+			contenu += "	</td><td valign='top'>"
+			contenu += "	<select name='affiche' onchange=\"window.opener.location.href='" + url + "&affiche=' + this.value ;window.close();\" >"
+			contenu += "	<option></option>"
+			contenu += "	<option value='10'>10</option>"
+			contenu += "	<option value='20'>20</option>"
+			contenu += "	<option value='50'>50</option>"
+			contenu += "	<option value='100'>100</option>"
+			contenu += "	<option value='500'>500</option>"
+			contenu += "	<option value='all' selected>Tous</option>"
+			contenu += "	</select>"
+			contenu += "	<a href='#' onclick=\"window.opener.location.href='" + url + "&affiche=all' ;window.close();\">continuer</a>"
+			contenu += "    </td></tr></table><br>"
+			contenu += "    <h4 align='left'>Affichage par code permanent</h4>"
+			contenu += "    <table align='center'><tr><td valign='center'>"
+			contenu += "	Code permanent:&nbsp;&nbsp;&nbsp;"
+			contenu += "	</td><td valign='center'>"
+			contenu += "	<input type='text' name='code_etud' size='15' onkeypress=\"if (event.keyCode==13){window.opener.location.href='" + url + "&affiche=all&code_etud=' + code_etud.value ;window.close();}\">&nbsp;&nbsp;&nbsp;&nbsp;<a href='#' onclick=\"window.opener.location.href='" + url + "&affiche=all&code_etud=' + code_etud.value ;window.close();\">continuer</a>"
+			contenu += "    </td></tr></table>"
+		}
+		
+		contenu += "    </form>"
+		contenu += "</body>"
+		contenu += "</head>"
+
+	var newWindow = window.open("","newWindow","status=no,toolbar=no,scrollbars=no,resizable=no,height=250,width=400,top=200,left=300");
+	
+	newWindow.document.getElementsByTagName('body')[0].innerHTML = '';
+	newWindow.document.write(contenu)
+	
+}
+
+function maj_confirmation(type)
+{
+	var flag_ncon, question;
+	question = "Mise à jour automatique.\n\nNote: Les modifications manuelles ne seront pas perdues (Après la mise à jour, vérifiez ces dernières pour voir si elles sont toujours appropriées)\n\nVoulez-vous poursuivre ?";
+	if (type == 'cg') question = "Mise à jour automatique.\n\nVoulez-vous poursuivre ?";
+	if (document.Form1.date_export.value == "-" || type == 'cg')
+	{
+		if(confirm(question))
+		    if (type == 'cg')
+			location.href='cse_maj_cg.html';
+		    else
+		    {
+			if (confirm("Appuyez sur 'OK' pour forcer 'NCON' (Non confirmé: pour qu'ils reviennent sur le prochain fichier) au lieu de 'NINS' (Non inscrit)"))
+		    		flag_ncon = 'NCON';
+			else
+		    		flag_ncon = 'NINS';
+		    	location.href='cse_maj_contact.html?flag_ncon='+flag_ncon;
+		    }
+	}
+	else
+		alert("Vous ne pouvez pas faire de mise à jour\ncar le fichier a été exporté.");
+}
+
+function import_confirmation(type)
+{
+    nbFiles = 0;
+    stringType = "";
+    switch(type)
+    {
+        case "A": 
+            stringType = "Autorisation de prêt"; 
+            nbFiles = <?php echo NumberOfFiles("UA", $listInFiles); ?>;
+            break;
+        case "C":
+            stringType = "Certificat de garantie"; 
+            nbFiles = <?php echo NumberOfFiles("UC", $listInFiles); ?>;
+            break;
+        case "P": stringType = ""; 
+            stringType = "Mise a jour de périodique d'exemption"; 
+            nbFiles = <?php echo NumberOfFiles("UP", $listInFiles); ?>;
+            break;
+         case "cg":
+            stringType = "Certificat de garantie"; 
+            nbFiles = <?php echo NumberOfFiles("LE", $listInFiles); ?>;
+            break;
+    }
+    
+    if(nbFiles == 0) {
+        alert("Il n'y a aucun fichier "+ stringType +" disponible sur le serveur");
+        return;
+    }
+    
+    if(confirm("Importation.\nVoulez-vous poursuivre ?")) {
+        if (type == 'cg')
+            location.href='cse_in_cg.html';
+        else
+            location.href='cse_in_contact.html?type='+type;
+    }
+}
+
+function export_confirmation(mode)
+{
+	if (document.Form1.date_export.value == "-")
+	{
+	    if (document.Form1.date_maj_auto.value == "-")
+	    	alert("Vous ne pouvez exporter, aucune mise-à-jour automatique n'a été effectuée");
+	    else
+		if (mode == 'S')
+		{
+			if(confirm("Exportation (SIMULATION).\nVoulez-vous poursuivre ?"))
+				location.href='cse_out_contact.html?mode=S';
+		}
+		if (mode == 'P')
+		{
+			if(confirm("Exportation (PRODUCTION).\nVoulez-vous poursuivre ?"))
+				location.href='cse_out_contact.html?mode=P';
+		}
+	}
+	else
+		alert("Le fichier a été exporté en production.");
+}
+
+function delete_fich(nom_fich)
+{
+		if(confirm("Vous demandez de détruire les fichier du MELS.\nVoulez-vous poursuivre ?"))
+			location.href='cse_del_cg.html';
+}
+
+</script>
+
+<?php
+
+//Récupération et validation des dates**************************************************
+	$sql = "select * from cse_info_contact";
+	$sigare->executeSql($sql);
+	$sigare->recordSuivant(); 	
+	
+    switch($type_trans) {
+        case "AP": 
+            $date_import_ua = $sigare->Record["date_import"];
+            $nb_trans_ua = $nb_trans;
+            break;
+        case "PX":
+            $date_import_up = $sigare->Record["date_import"];
+            $nb_trans_up = $nb_trans;
+            break;
+        case "CG":
+            $date_import_uc = $sigare->Record["date_import"];
+            $nb_trans_uc = $nb_trans;
+            break;
+    }
+    
+	$date[0] = $sigare->Record["date_import"];		
+	$date[1] = $sigare->Record["date_maj_auto"];		
+	$date[2] = $sigare->Record["date_maj"];		
+	$date[3] = $sigare->Record["date_export"];   
+	$type_trans = $sigare->Record["type_trans"];
+	$nb_trans = $sigare->Record["nb_trans"];
+	
+	$lettre_fichier = substr($type_trans,0,1);
+	
+	for ($i = 0;$i < count($date);$i++)
+	{	
+		if ($date[$i] != "") {
+			$dateJour = explode("-", $date[$i]);
+			$dateHeure = explode(" ", $dateJour[2]);
+			    
+			$jour = $dateHeure[0];
+			$mois = $dateJour[1];
+			$annee = $dateJour[0];
+		
+			if ($jour == 31 && $mois == 12 && $annee == 9999)
+				$date[$i] = "-";
+		} else 
+			$date[$i] = "-";
+	}
+	
+    
+	$date_import = $date[0];		
+	$date_maj_auto = $date[1];		
+	$date_maj = $date[2];	
+	$date_export = $date[3]; 
+	//$date_export = "-";
+	
+	//*************************************************************************
+
+	$sql = "select * from cse_info_cg";
+	$sigare->executeSql($sql);
+	$sigare->recordSuivant(); 	
+	
+	$date[0] = $sigare->Record["date_import"];		
+	$date[1] = $sigare->Record["date_maj_auto"];		
+	
+	for ($i = 0;$i < count($date);$i++)
+	{	
+		if ($date[$i] != "") {
+			$dateJour = explode("-", $date[$i]);
+			$dateHeure = explode(" ", $dateJour[2]);
+			    
+			$jour = $dateHeure[0];
+			$mois = $dateJour[1];
+			$annee = $dateJour[0];
+		
+			if ($jour == 31 && $mois == 12 && $annee == 9999)
+				$date[$i] = "-";
+		} else 
+			$date[$i] = "-";
+	}
+	
+    $date_import_uc = $sigare->Record["date_fichier"];
+	$date_import_cg = $date[0];		
+	$date_maj_auto_cg = $date[1];	
+	
+	
+
+
+?>
+
+
+<h2 align="center">GÉRER LES STATUTS D'ÉTUDES</h2>
+	
+<form name="Form1" method="post">
+
+<input type="hidden" name="date_export" value="<?=$date_export?>">
+<input type="hidden" name="date_maj_auto" value="<?=$date_maj_auto?>">
+
+<table  cellspacing="20" border="0" width="50%" align='center'>
+<tr align="left">
+    <td align="left" nowrap colspan='2'>
+        <h3>Choisissez une option :</h3>
+    </td>
+</tr>
+<tr align="left">
+    <td align="left" nowrap colspan='2'>
+     Importation:
+   </td>
+</tr>
+<tr align="left">
+    <td align="left" nowrap>
+       <A HREF="javascript:import_confirmation('A');" title="Récupérer les fichiers du MEQ UA978003.TXT: Autorisation de Prêt (AP)">Fichiers d'autorisation de Prêt (AP)</A> <b>(<?php echo NumberOfFiles("UA", $listInFiles) ?>)</b><br>
+       <A HREF="javascript:import_confirmation('C');" title="Récupérer les fichiers du MEQ UC978003.TXT: Certification de Garantie (CG)">Fichiers de certification de Garantie (CG)</A> <b>(<?php echo NumberOfFiles("UC", $listInFiles) ?>)</b><br>
+       <A HREF="javascript:import_confirmation('P');" title="Récupérer les fichiers du MEQ UP978003.TXT: Mise à jour des Périodes d'exemption (PX)">Fichiers de mise à jour des Périodes d'exemption (PX)</A> <b>(<?php echo NumberOfFiles("UP", $listInFiles) ?>)</b><br>
+    </td>
+   <td ALIGN="LEFT"  NOWRAP WIDTH="70%">
+       <?php if($date_import_ua != "") { ?>Dernière:&nbsp;&nbsp;<b><?=$date_import_ua;?></b>&nbsp;&nbsp;nb.étud.:<?=$nb_trans_ua?><?php } ?><br>
+       <?php if($date_import_uc != "") { ?>Dernière:&nbsp;&nbsp;<b><?=$date_import_uc;?></b>&nbsp;&nbsp;nb.étud.:<?=$nb_trans_uc?><?php } ?><br>
+       <?php if($date_import_up != "") { ?>Dernière:&nbsp;&nbsp;<b><?=$date_import_up;?></b>&nbsp;&nbsp;nb.étud.:<?=$nb_trans_up?><?php } ?><br>
+    </td>
+ </tr>
+
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="30%">
+	      <A HREF="javascript:maj_confirmation();" title="Mise à jour à partir des données de SIGARE">Mise à jour automatique</A></TD>
+	    <td ALIGN="LEFT"  NOWRAP WIDTH="70%">Dernière:&nbsp;&nbsp;<b><?=$date_maj_auto?></b>&nbsp;&nbsp;</td>
+	  </TR>
+	  
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP colspan='2'>
+	      <A HREF="cse_cdperm_contact.html" title="Permet d'associer des étudiant aux codes permanents manquants">Demande de codes permanents</A></TD>
+	  </TR>
+	  
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="30%">
+	      <A HREF="javascript:fenetre_liste();" title="Permet de consulter le fichier à jour et d'apporter des modifications manuelles (avant exportation)">Lister / Modifier</A></TD>
+            <td ALIGN="LEFT"  NOWRAP WIDTH="70%">Dernière:&nbsp;&nbsp;<b><?=$date_maj?></b>&nbsp;&nbsp;</td>
+	  </TR>
+	  <tr ALIGN="LEFT">
+	    <td colspan='2' ALIGN="LEFT">
+	    <table border="0" ALIGN="LEFT" WIDTH="90%" class="borduretout">
+	      <TR ALIGN="LEFT" >
+		<TD ALIGN="LEFT"  NOWRAP WIDTH="40%" BORDER="0">
+		<b>Exportation</b>
+		</TD>
+	        <td ALIGN="left"  NOWRAP WIDTH="60%">&nbsp;Dernière:&nbsp;&nbsp;<b><?=$date_export?></b>&nbsp;&nbsp;</td>
+	      </TR>
+	      <tr>
+	        <td ALIGN="LEFT">
+	        <br>
+	        &nbsp;&nbsp;Mode simulation:
+	        </td>
+	        <td ALIGN="left"  NOWRAP WIDTH="60%"><br>&nbsp;<A HREF="javascript:export_confirmation('S');" title="Envoyer le fichier final (<?=$lettre_fichier?>cseuqac.ctc) en SIMULATION au MEQ">Exporter le fichier</a></td>
+	      </tr>
+	      <tr>
+	        <td ALIGN="LEFT">
+	        &nbsp;&nbsp;Mode production:
+	        <br><br>
+	        </td>
+	        <td ALIGN="left"  NOWRAP WIDTH="60%">&nbsp;<A HREF="javascript:export_confirmation('P');" title="Envoyer le fichier final (<?=$lettre_fichier?>cseuqac.ctc) en PRODUCTION au MEQ">Exporter le fichier</a><br><br></td>
+	      </tr>
+	      </table>
+	    </td>
+	  </tr>
+	 
+	 <TR>
+	 </TR>
+	 
+	  <TR>
+	  	<td colspan=3 ALIGN="CENTER"><H2>LISTE DES CERTIFICATS DE GARANTIE</TD>
+	  </TR>	 
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="30%">
+	      <A HREF="javascript:import_confirmation('cg');" title="Récupérer le fichier du MEQ LE978003.TXT: Liste des certificats de garantie">Importation des Fichiers de Certificat de Garantie (<?php echo NumberOfFiles("LE", $listInFiles) ?>)</A></TD>
+	    <td ALIGN="LEFT"  NOWRAP WIDTH="70%">Dernière:&nbsp;&nbsp;<b><?=$date_import_cg?></b>&nbsp;&nbsp;</td>
+	  </TR>
+
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="30%">
+	      <A HREF="javascript:maj_confirmation('cg');" title="Mise à jour à partir des données de SIGARE">Mise à jour automatique (Certificats de garantie)</A></TD>
+	    <td ALIGN="LEFT"  NOWRAP WIDTH="70%">Dernière:&nbsp;&nbsp;<b><?=$date_maj_auto_cg?></b>&nbsp;&nbsp;</td>
+	  </TR>
+	  	  
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="30%">
+	      <A HREF="javascript:fenetre_liste('cg');" title="Permet de consulter le fichier">Lister (Certificats de garantie)</A></TD>
+            <td ALIGN="LEFT"  NOWRAP WIDTH="70%">&nbsp;&nbsp;</td>
+	  </TR>
+
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="30%">
+	      <A HREF="javascript:delete_fich('LE978003.TXT');" title="Déruire les fichiers de Certificat de Garantie(au MELS)">Déruire les fichiers de Certificat de Garantie(au MELS)</A></TD>
+            <td ALIGN="LEFT"  NOWRAP WIDTH="70%">&nbsp;&nbsp;</td>
+	  </TR>
+
+	 <TR>
+	 </TR>
+
+	  <TR>
+	  	<td colspan=3 ALIGN="CENTER"><H2>RECHERCHE DANS L'HISTORIQUE DES EXPORTATIONS</TD>
+	  </TR>	 
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="30%">
+	      <A HREF="javascript:fenetre_liste('histo');" title="Faire des recherches dans l'historique">Lister (fichiers exportés en production)</A></TD>
+	    <td ALIGN="LEFT"  NOWRAP WIDTH="70%">&nbsp;&nbsp;</td>
+	  </TR>
+      
+	 <TR>
+	 </TR>
+     
+	  <TR>
+	  	<td colspan=3 ALIGN="CENTER"><H2>METTRE À JOUR LA CORRESPONDANCE DES PROGRAMMES DU MEQ</TD>
+	  </TR>
+	  <tr>
+	  	<td align="left" colspan=3>
+	  		<A HREF="<?php echo "cse_ajouter_meq.php" ?>"><?php echo "Ajouter une nouvelle correspondance UQAC/MEQ";?></A>
+	  	</td>
+	</tr>
+	<tr>
+	  	<td align="left" colspan=3>
+            <A HREF="<?php echo "cse_gerer_meq.php" ?>"><?php echo "Gérer les programmes du MEQ";?></A>
+	  	</td>
+	</tr>
+	<tr>
+	  	<td align="left" colspan=3>
+	  		<A HREF="<?php echo "cse_voir_meq.php" ?>"><?php echo "Visualiser les correspondances avec le MEQ";?></A>
+	  	</td>
+	</tr>	
+	</TABLE>
+<?php 
+       } 
+       else 
+       { ?>
+<div style="text-align: center;">
+	<h1>Vous ne possédez pas les droits. Veuillez communiquer avec le Service des Technologies de l'Information (6000) pour plus d'informations.</h1>
+	<hr>
+	<br><br>
+</div>
+<?php 
+} 
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

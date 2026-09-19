@@ -1,0 +1,60 @@
+/*************************  MODIFICATIONS        ************************
+*
+* 2003-11-10 (FT) Ajouter l'année traitée et le nbre de prof. sélectionné
+* 99-06-28	A.D.	- Ajout de 2 caractères à l'année lors 
+*				  de l'impression
+*
+************************************************************************/
+  /*
+      LISTE DES PROFESSEURS PERMANENTS À ÊTRE ÉVALUÉS
+   */
+
+.name   GAR_3_3_1
+.output gar_3_3_1.lis
+.formfeeds
+
+.pl 60
+.leftmargin 1
+.rightmargin 132
+
+.query
+
+       retrieve (TT_T_3_3.all,employe.no_uni_adm,unite_adm.desc_uni_adm)
+	where TT_T_3_3.no_emp = employe.no_emp and
+	employe.no_uni_adm = unite_adm.no_uni_adm
+.sort  no_uni_adm,nom_emp, prenom_emp
+
+.head   PAGE
+        .nl      .pr  "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+                 .rt  .pr  "PAGE:" ,page_number
+        .nl      .pr   "(GAR_3_3_1)"
+                 .ce   .pr
+			"LISTE DES PROFESSEURS PERMANENTS À ÊTRE ÉVALUÉS" 
+		.pr ' (' $cod1 ')'
+                 .rt   .pr  current_date(d"03/02/1901")
+        .nl      .ce   .pr
+                       "==============================================="
+		.pr '======='
+
+	.nl .pr "MATRI-  NOM" .tab 44 .pr "STATUT" .tb 67 .pr "DATE"
+		.tb 77 .pr "DATE" .tb 87 .pr "ANNÉE" .tb 96 .PR "DATE"
+		.tb 112 .pr "RAISON"
+	.nl .pr "CULE" .tab 44 .PR "ENSEIGNANT" .tb 65 .pr "ST. RÉG."
+	.tb 77 .PR "ÉLIGIB." .tb 87 .Pr "PERM." .tb 94 .pr "DER. ÉVA."
+	.tb 110 .pr "DERN. ÉVAL."
+	.nl 2 .pr "*** " desc_uni_adm .nl 2	
+
+.head no_uni_adm
+	.np
+
+.detail
+                 .nl  .pr  no_emp(c8), nom_emp(c20), prenom_emp(c11), 
+		desc_sta_ens(c25), dat_stat_reg(d"03/02/1901"), " ",
+		dat_eligib(d"03/02/1901"), " ", an_perm(c6), 
+		dat_der_eval(d"03/02/1901"), " ",desc_eval(c25) .nl
+        .leftmargin 1
+
+.footer REPORT
+	.need 4
+        .nl 5  .pr "NOMBRE DE PROFESSEURS SÉLECTIONNÉES: " count(no_emp)
+        .noformfeeds

@@ -1,0 +1,551 @@
+<?
+/* =====================================================================
+ Programme      : biqw044.HTML
+ Description    : Permet de permuter l'évaluation d'un étudiant d'un sigle de cours à un autre lorsque'il
+                  il y a eu erreur d'enseignant lors de l'évaluation
+ Auteur         : Guy Tremblay
+ Date           : 2012-03-01
+ Version        : 1.00
+
+ Modification :
+
+ =====================================================================
+
+
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+//include($request_var); 		//récupération des variables de session
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinSigareBiq=1;
+
+//titre et lien de la page
+$titrePage="Gestion d'un questionnaire";
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+$fic_css_section = $fic_css_biq;
+
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//Inclure les fonctions
+require_once($fonctions_biq);
+require_once($fonctions_sigare);
+require_once($fonctions_eva);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+$code_usager = StrToUpper($_SESSION["matricule"]);
+
+//< nécessaires pour la page
+
+//Propriétés du dernier questionnaire
+$cdperm = "";
+$recherche = "";
+$trimestre = "";
+if ($_POST["cdperm"])
+{
+   $cdperm = $_POST["cdperm"];
+   $trimestre = $_POST["trimestre"];
+}
+
+if ($_POST["enregistrer"] && $_POST["enregistrer"] == "1")
+{
+
+/*
+   Si enregistrer j'initialise les numéro d'examen à 1 (du sigle) et 2(vers le sigle) dans BIQ QUESTIONNAIRE pour éviter 
+   les doublons lors de la permutation. J'initialise les données pertinentes du no examen 1 au no de l'examen 2 et vice versa dans
+   la table BIQ_EXAMEN.
+*/
+
+   $no_q1 = $_POST["no_q1"];
+   $no_q2 = $_POST["no_q2"];
+   $no_v_q1 = $_POST["no_v_q1"];
+   $no_v_q2 = $_POST["no_v_q2"];
+   $no_examen1 = $_POST["no_examen1"];
+   $no_examen2 = $_POST["no_examen2"];
+   $etat_examen1 = $_POST["etat_examen1"];
+   $etat_examen2 = $_POST["etat_examen2"];
+   $date_ouverture1 = $_POST["date_ouverture1"];
+   $date_ouverture2 = $_POST["date_ouverture2"];
+   $date_fermeture1 = $_POST["date_fermeture1"];
+   $date_fermeture2 = $_POST["date_fermeture2"];
+   $adresse_ip1 = $_POST["adresse_ip1"];
+   $adresse_ip2 = $_POST["adresse_ip2"];
+
+# debut des transactions
+   $sigare_biq->beginTransaction();
+   if ($no_examen1 != 0 && $no_examen2 != 0)
+   {
+
+      
+      $sql = "update BIQ_EXAMEN 
+              set 
+                 no_examen = '1'
+              where 
+                no_examen = $no_examen1";
+	    $sigare_biq->executeSql($sql);
+      $sql = "update BIQ_EXAMEN 
+              set 
+                no_examen = '2' 
+              where 
+                no_examen = $no_examen2";
+	    $sigare_biq->executeSql($sql);
+      $sql = "update BIQ_EXAMEN 
+              set 
+                no_examen = $no_examen2,
+                etat_examen = '$etat_examen2',
+                date_ouverture = '$date_ouverture2',
+                date_fermeture = '$date_fermeture2',
+                no_questionnaire = '$no_q2',
+                no_version_questionnaire = '$no_v_q2',
+                adresse_ip = '$adresse_ip2'
+              where 
+                no_examen = '1'";
+	    $sigare_biq->executeSql($sql);
+      $sql = "update BIQ_EXAMEN 
+             set 
+               no_examen = $no_examen1,
+               etat_examen = '$etat_examen1',
+               date_ouverture = '$date_ouverture1',
+               date_fermeture = '$date_fermeture1',
+               no_questionnaire = '$no_q1',
+               no_version_questionnaire = '$no_v_q1',
+               adresse_ip = '$adresse_ip1'
+             where 
+                no_examen = '2'";
+	     $sigare_biq->executeSql($sql);
+
+  } #    if ($no_examen1 != 0 && $no_examen2 != 0)
+  else
+  {
+       list($sigle2,$groupe2) = split ("-",$sigle2);
+       $sql = "update BIQ_EXAMEN 
+              set 
+                no_emp = '$no_emp2',
+                sigle_cours = '$sigle2',
+                grp_cours = '$groupe2',
+                nom_emp = '".addslashes($nom_emp2)."',
+                prenom_emp = '".addslashes($prenom_emp2)."'
+              where 
+                no_examen = '$no_examen1'";
+
+	    $sigare_biq->executeSql($sql);
+
+  }
+
+# Commit des transactions
+
+  if(!$sigare_biq->commit());
+  {
+      $enregistrement_reussis = true;
+  }
+
+# On recharge le tableau avec les données modifiées
+
+	$SigleCoursCdperm = getSigleCdpermEva($cdperm,$trimestre);
+
+}
+
+
+function InfoGrpCoursNonEvalue($trimestre,$sigle_cours,$grp_cours)
+{
+	global $sigare_biq,$no_questionnaire,$no_version_questionnaire,$nb_prof;
+
+	$rqtInfoCours = "select no_questionnaire,no_version_questionnaire,nb_prof
+                   from BIQ_QUESTIONNAIRE_COURS
+                   where
+                      no_session = '$trimestre' AND
+                      sigle_cours = '$sigle_cours' AND
+                      grp_cours = '$grp_cours' ";
+
+	$sigare_biq->executeSql($rqtInfoCours );
+	
+	while($sigare_biq->recordSuivant()){
+		$no_questionnaire = $sigare_biq->Record["no_questionnaire"];
+		$no_version_questionnaire = $sigare_biq->Record["no_version_questionnaire"];
+		$nb_prof = $sigare_biq->Record["nb_prof"];
+  }
+
+}
+
+function getDerniersTrimestres()
+{
+	global $sigare_biq;
+
+
+	$dateDuJour = eregi_replace("([0-9].*)-([0-9].*)-([0-9].*)" ,"\\2-\\1-\\3", ObtenirDateDuJour());
+
+	$rqtTrimestre = "SELECT DISTINCT no_session FROM BIQ_SESSIONS order by no_session desc";
+
+	$sigare_biq->executeSql($rqtTrimestre);
+	
+	$trimestres = array();
+
+	while($sigare_biq->recordSuivant())
+		$trimestres[] = $sigare_biq->Record["no_session"];
+
+	return $trimestres;
+}
+
+?>
+
+
+<script type="text/javascript">
+
+function init_no_session()
+{
+   document.form1.no_session.value = document.form1.trimestre[document.form1.trimestre.selectedIndex].value;
+   document.form1.nom_trimestre.value = document.form1.trimestre[document.form1.trimestre.selectedIndex].text;
+}
+
+function accede()
+{
+  if (document.form1.trimestre[document.form1.trimestre.selectedIndex].value == 0)
+  {
+     alert ('Veuillez choisir un trimestre');
+     return;
+  }
+  if (document.form1.cdperm.value == "" || document.form1.cdperm.value == "Entrer un code permanent")
+  {
+     alert ('Veullez entrer un code permanent');
+     return;
+  }
+
+ 
+
+  document.form1.recherche.value = "1";
+  document.form1.submit();
+}
+
+function sigles(i)
+{
+
+  for (var i=0; i<document.form1.du_sigle.length;i++) 
+  {
+    if (document.form1.du_sigle[i].checked) 
+    {
+      document.form1.sigle1.value = document.form1.du_sigle[i].value;
+      var no_q1 = eval("document.form1." + "no_q_" + i);
+      var no_v_q1 = eval("document.form1." + "no_v_q_" + i);
+      var no_examen1 = eval("document.form1." + "no_examen_" + i);
+      var etat_examen1 = eval("document.form1." + "etat_examen_" + i);
+      var date_ouverture1 = eval("document.form1." + "date_ouverture_" + i);
+      var date_fermeture1 = eval("document.form1." + "date_fermeture_" + i);
+      var adresse_ip1 = eval("document.form1." + "adresse_ip_" + i);
+      var nom_emp1 = eval("document.form1." + "nom_emp_" + i);
+      var prenom_emp1 = eval("document.form1." + "prenom_emp_" + i);
+      var no_emp1 = eval("document.form1." + "no_emp_" + i);
+      document.form1.no_q1.value = no_q1.value;
+      document.form1.no_v_q1.value = no_v_q1.value;
+      document.form1.no_examen1.value = no_examen1.value;
+      document.form1.etat_examen1.value = etat_examen1.value;
+      document.form1.date_ouverture1.value = date_ouverture1.value;
+      document.form1.date_fermeture1.value = date_fermeture1.value;
+      document.form1.adresse_ip1.value = adresse_ip1.value;
+      document.form1.nom_emp1.value = nom_emp1.value;
+      document.form1.prenom_emp1.value = prenom_emp1.value;
+      document.form1.no_emp1.value = no_emp1.value;
+    }
+  }
+  for (var i=0; i<document.form1.vers_sigle.length;i++) 
+  {
+    if (document.form1.vers_sigle[i].checked) 
+    {
+      document.form1.sigle2.value = document.form1.vers_sigle[i].value;
+      var no_q2 = eval("document.form1." + "no_q_" + i);
+      var no_v_q2 = eval("document.form1." + "no_v_q_" + i);
+      var no_examen2 = eval("document.form1." + "no_examen_" + i);
+      var etat_examen2 = eval("document.form1." + "etat_examen_" + i);
+      var date_ouverture2 = eval("document.form1." + "date_ouverture_" + i);
+      var date_fermeture2 = eval("document.form1." + "date_fermeture_" + i);
+      var adresse_ip2 = eval("document.form1." + "adresse_ip_" + i);
+      var nom_emp2 = eval("document.form1." + "nom_emp_" + i);
+      var prenom_emp2 = eval("document.form1." + "prenom_emp_" + i);
+      var no_emp2 = eval("document.form1." + "no_emp_" + i);
+      document.form1.no_q2.value = no_q2.value;
+      document.form1.no_v_q2.value = no_v_q2.value;
+      document.form1.no_examen2.value = no_examen2.value;
+      document.form1.etat_examen2.value = etat_examen2.value;
+      document.form1.date_ouverture2.value = date_ouverture2.value;
+      document.form1.date_fermeture2.value = date_fermeture2.value;
+      document.form1.adresse_ip2.value = adresse_ip2.value;
+      document.form1.nom_emp2.value = nom_emp2.value;
+      document.form1.prenom_emp2.value = prenom_emp2.value;
+      document.form1.no_emp2.value = no_emp2.value;
+    }
+  }
+}
+
+function enregistre()
+{
+
+
+  if (document.form1.no_q1.value != document.form1.no_q2.value)
+  {
+     alert ("Erreur ! les numéros de questionnaire des groupes cours sont différents");
+     return false;
+  }
+
+  if (document.form1.no_v_q2.value != document.form1.no_v_q2.value)
+  {
+     alert ("Erreur ! les numéros de version de questionnaire des groupes cours sont différents");
+     return false;
+  }
+
+  if (document.form1.sigle1.value != "" && document.form1.sigle2.value != "")
+  {
+     document.form1.enregistrer.value = "1";
+     document.form1.recherche.value = "1";
+     return true;
+  }
+  else
+  {
+     if (document.form1.sigle1.value == "")
+     {
+        alert ("Le sigle de cours de départ n'est pas choisis");
+     }
+     else if (document.form1.sigle2.value == "")
+     {
+        alert ("Le sigle de cours de cible n'est pas choisis");
+     }
+     return false;
+  }
+
+
+}
+</script>
+
+<div id="partie_droite">
+	
+	<h1>Permuter des évaluations</h1>
+	
+	<div id="boite_outils">
+	<a href="../fenetre_princ.html"><img src="<?=$url_img;?>retour.gif" alt="Niveau supérieur" title="Niveau supérieur" align="center" /></a>
+  <br>&nbsp;
+	</div>
+<?
+if (trim($code_usager) != "G031Z" && trim($code_usager) != "G031D14")
+{
+?>
+	<table width="78%" cellpadding="" cellspacing="0" style="border: none">
+	<tr>
+     <td style="border-style: none">
+	      <strong>VOUS N'AVEZ PAS ACCÈS À CETTE FONCTION</strong>
+     </td>
+  </tr>
+	</table>
+<?
+exit();
+}
+?>
+<form name="form1" action="biqw044.html" method="post">
+
+<div>
+	<table width="78%" cellpadding="" cellspacing="0" style="border: none">
+	<tr>
+     <td style="border-style: none">
+	      <strong>CRITÈRES DE RECHERCHE</strong>
+     </td>
+  </tr>
+	</table>
+	<table cellpadding="0" cellspacing="0">
+	<tr>
+		<th>Trimestre</th>
+		<th>Code permanent</th>
+    <th>&nbsp;</th>
+	</tr>
+	<?
+/* Critères de recherches permettant d'aller chercher l'étudiant et ses cours évalués à un trimestre donné*/
+			echo "<tr>";
+			echo "<td>";
+			echo "<select id=\"trimestre\" name=\"trimestre\" OnChange=\"init_no_session();\">";
+					  echo "<option value=\"0\">Choisir un trimestre</option>";
+					  $trimestres = getDerniersTrimestres();
+					  foreach($trimestres AS $no_session)
+            {
+               if (trim($no_session) == trim($trimestre))
+               {
+                   echo "<option selected=\"selected\" value=\"". $no_session . "\">" . nomTrimestre($no_session) . "</option>";
+               }
+               else
+               {
+                   echo "<option value=\"". $no_session . "\">" . nomTrimestre($no_session) . "</option>";
+               }
+            }
+			echo "</select>";
+			echo "</td><td>";
+		  echo "<input type=\"text\"  name=\"cdperm\"  value=\"" . StrtoUpper($cdperm). "\">";
+			echo "</td>";
+			echo "<td>";
+?>
+			<a href="javascript:accede();">&nbsp;&nbsp;Rechercher&nbsp;&nbsp;</a>
+     </td>
+     </tr>
+	</table>
+
+<?
+if ($_POST["recherche"] && $_POST["recherche"] == "1")
+{
+	$SigleCoursCdperm = getSigleCdpermEva($cdperm,$trimestre);
+?>
+<p />&nbsp;<p />
+	<table width="78%" cellpadding="" cellspacing="0" style="border: none">
+	<tr>
+     <td style="border-style: none">
+	      <strong>RÉSULTATS</strong>
+     </td>
+  </tr>
+	</table>
+	<table cellpadding="" cellspacing="0">
+	<tr>
+    <th>No éva.</th>
+    <th>No Q.</th>
+    <th>No V.Q.</th>
+		<th>Groupe cours</th>
+		<th>Enseignant</th>
+    <th>État éva.</th>
+    <th>Date ouv.</th>
+    <th>Date ferm.</th>
+    <th>&nbsp;>>>&nbsp;&nbsp;</th>
+    <th>&nbsp;<<<&nbsp;&nbsp;</th>
+	</tr>
+<?
+  $i =0;
+
+/* Affichage du résultat en fonction des critères de recherche*/
+
+  for($j = 0; $j < count($SigleCoursCdperm); $j++)
+	{
+      if (trim($SigleCoursCdperm[$j]["etat_examen"]) == "A")
+      {
+         $etat_examen = "Complété";
+      }
+      elseif (trim($SigleCoursCdperm[$j]["etat_examen"]) == "M")
+      {
+         $etat_examen = "Non complété";
+      }
+      elseif (trim($SigleCoursCdperm[$j]["etat_examen"]) == "D")
+      {
+         $etat_examen = "Masqué";
+      }
+      else
+      {
+        InfoGrpCoursNonEvalue($trimestre,$SigleCoursCdperm[$j]["sigle_cours"],$SigleCoursCdperm[$j]["grp_cours"]);
+        $SigleCoursCdperm[$j]["no_questionnaire"] = $no_questionnaire;
+        $SigleCoursCdperm[$j]["no_version_questionnaire"] = $no_version_questionnaire;
+        $etat_examen = ""; 
+
+      }
+      echo "<input type=\"hidden\"  name=\"no_q_$i\"  value=\"" . $SigleCoursCdperm[$j]["no_questionnaire"] . "\">";
+      echo "<input type=\"hidden\"  name=\"no_v_q_$i\"  value=\"" . $SigleCoursCdperm[$j]["no_version_questionnaire"] . "\">";
+      echo "<input type=\"hidden\"  name=\"no_examen_$i\"  value=\"" . $SigleCoursCdperm[$j]["no_examen"] . "\">";
+      echo "<input type=\"hidden\"  name=\"etat_examen_$i\"  value=\"" . $SigleCoursCdperm[$j]["etat_examen"] . "\">";
+      echo "<input type=\"hidden\"  name=\"date_ouverture_$i\"  value=\"" . $SigleCoursCdperm[$j]["date_ouverture"] . "\">";
+      echo "<input type=\"hidden\"  name=\"date_fermeture_$i\"  value=\"" . $SigleCoursCdperm[$j]["date_fermeture"] . "\">";
+      echo "<input type=\"hidden\"  name=\"adresse_ip_$i\"  value=\"" . $SigleCoursCdperm[$j]["adresse_ip"] . "\">";
+      echo "<input type=\"hidden\"  name=\"nom_emp_$i\"  value=\"" . $SigleCoursCdperm[$j]["nom_emp"] . "\">";
+      echo "<input type=\"hidden\"  name=\"prenom_emp_$i\"  value=\"" . $SigleCoursCdperm[$j]["prenom_emp"] . "\">";
+      echo "<input type=\"hidden\"  name=\"no_emp_$i\"  value=\"" . $SigleCoursCdperm[$j]["no_emp"] . "\">";
+			echo "<tr>";
+      echo "<td>" . $SigleCoursCdperm[$j]["no_examen"] . "</td>";
+      echo "<td>" . $SigleCoursCdperm[$j]["no_questionnaire"] . "</td>";
+      echo "<td>" . $SigleCoursCdperm[$j]["no_version_questionnaire"] . "</td>";
+			echo "<td>" . $SigleCoursCdperm[$j]["sigle_cours"] ."-" . $SigleCoursCdperm[$j]["grp_cours"] . "</td>";
+		  echo "<td class=\"gauche\">" . $SigleCoursCdperm[$j]["nom_emp"] . ", " . $SigleCoursCdperm[$j]["prenom_emp"] . "</td>";
+			echo "<td class=\"gauche\">$etat_examen</td>";
+      echo "<td>" . $SigleCoursCdperm[$j]["date_ouverture"] . "</td>";
+      echo "<td>" . $SigleCoursCdperm[$j]["date_fermeture"] . "</td>";
+			echo "<td>" . "<INPUT type= \"radio\" Onclick=\"sigles('$i');\" name=\"du_sigle\" value=\"";
+            if(!$SigleCoursCdperm[$j]["no_examen"]) 
+            {
+              $valeur =  "\" disabled>" ." </td>\n"; 
+            }
+            else 
+            {
+              $valeur = $SigleCoursCdperm[$j]["sigle_cours"] . "-" .$SigleCoursCdperm[$j]["grp_cours"] . "\">" . "</td>\n";
+            }
+      echo $valeur;
+			echo "<td>" . "<INPUT type= \"radio\" Onclick=\"sigles('$i');\"name=\"vers_sigle\" value=\"" . $SigleCoursCdperm[$j]["sigle_cours"] . "-" . $SigleCoursCdperm[$j]["grp_cours"] . "\">" . "</td>\n";
+			echo "</tr>";
+      $i++;
+ 	}
+?>
+	</table>
+
+	<table width="78%" cellpadding="" cellspacing="0" style="border: none">
+	<tr>
+     <td style="border-style: none">
+	      <input type="submit" Onclick="return enregistre();" value="Enregistrer" />
+     </td>
+  </tr>
+	</table>
+
+
+<?
+} #if ($_POST["recherche"] && $_POST["recherche"] == "1")
+?>
+	<input type="hidden" name="no_session" value="">
+	<input type="hidden" name="nom_trimestre" value="">
+	<input type="hidden" name="recherche" value="">
+	<input type="hidden" name="enregistrer" value="">
+	<input type="hidden" name="sigle1" value="">
+	<input type="hidden" name="sigle2" value="">
+	<input type="hidden" name="no_q1" value="">
+	<input type="hidden" name="no_q2" value="">
+	<input type="hidden" name="no_v_q1" value="">
+	<input type="hidden" name="no_v_q2" value="">
+	<input type="hidden" name="no_examen1" value="">
+	<input type="hidden" name="no_examen2" value="">
+	<input type="hidden" name="etat_examen1" value="">
+	<input type="hidden" name="etat_examen2" value="">
+	<input type="hidden" name="date_ouverture1" value="">
+	<input type="hidden" name="date_ouverture2" value="">
+	<input type="hidden" name="date_fermeture1" value="">
+	<input type="hidden" name="date_fermeture2" value="">
+	<input type="hidden" name="adresse_ip1" value="">
+	<input type="hidden" name="adresse_ip2" value="">
+	<input type="hidden" name="nom_emp1" value="">
+	<input type="hidden" name="nom_emp2" value="">
+	<input type="hidden" name="prenom_emp1" value="">
+	<input type="hidden" name="prenom_emp2" value="">
+	<input type="hidden" name="no_emp1" value="">
+	<input type="hidden" name="no_emp2" value="">
+
+</div>
+
+</form>	
+
+	
+</div>
+
+<? 
+   
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+//include ($footer);
+
+?>

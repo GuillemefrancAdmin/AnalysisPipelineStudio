@@ -1,0 +1,426 @@
+<?
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+//include($request_var); 		//récupération des variables de session
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinSigareBiq=1;
+
+//titre et lien de la page
+$titrePage="Appréciation de la qualité de l'enseignement";
+
+// Inclure le header
+$fic_css_section = $fic_css_biq;
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+include($c_gestion_erreurs);
+require_once($fonctions_eva);
+require_once($fonctions_sigare);
+
+$params = $_GET;
+
+$code_usager = $_SESSION["matricule"];
+
+//Fonctions nécessaires pour la page
+
+$nb_total_etudiants_eva_avec_mesure = 0;
+$nb_total_etudiants_eva_sans_mesure = 0;
+
+function compileStat()
+{
+	global $sigare,$sigare_biq,$nb_total_etudiants_eva,
+         $nb_total_etudiants_eva_avec_mesure,
+         $nb_total_etudiants_eva_sans_mesure,$no_session,
+         $no_questionnaire,$no_version_questionnaire;
+
+# On va chercher les cours commandés avec et sans mesure incitative
+
+#  $requete_cours_commande = "SELECT sigle_cours,grp_cours,mesure_incitative FROM BIQ_QUESTIONNAIRE_COURS WHERE no_session = '$no_session'";
+  $requete_cours_commande = "SELECT sigle_cours,grp_cours,mesure_incitative,nb_inscrits
+                             FROM BIQ_QUESTIONNAIRE_COURS
+                             WHERE 
+                                no_session = '$no_session'";
+  $sigare_biq->executeSql($requete_cours_commande);
+
+  $i = 1;
+  while($sigare_biq->recordSuivant())
+  {
+     $sigle_cours = $sigare_biq->Record["sigle_cours"];
+     $grp_cours = $sigare_biq->Record["grp_cours"];
+     $mesure_incitative =$sigare_biq->Record["mesure_incitative"];
+     $nb_inscrits =$sigare_biq->Record["nb_inscrits"];
+
+     $nb_total_etudiants_eva = $nb_total_etudiants_eva + $nb_inscrits;
+     if ($mesure_incitative)
+     {
+        $nb_total_etudiants_eva_avec_mesure = $nb_total_etudiants_eva_avec_mesure + $nb_inscrits;
+     }
+     else
+     {
+        $nb_total_etudiants_eva_sans_mesure = $nb_total_etudiants_eva_sans_mesure + $nb_inscrits;
+     }
+  }
+
+# On va chercher le nombre d'étudiants inscrits dans chaque cours groupe trouvé dans les commandes de cours EVA
+
+   $requete_stat_mesure = "SELECT DISTINCT be.date_fermeture,
+                               COUNT(bqc1.mesure_incitative)  AS avec_mesure,
+                               COUNT(bqc0.mesure_incitative) AS sans_mesure
+                           FROM BIQ_EXAMEN be 
+                                LEFT JOIN  BIQ_QUESTIONNAIRE_COURS bqc1 ON
+                                 (bqc1.mesure_incitative = '1' AND
+                                  be.no_session = bqc1.no_session AND
+                                  be.sigle_cours = bqc1.sigle_cours AND
+                                  be.grp_cours = bqc1.grp_cours)
+                                 LEFT JOIN BIQ_QUESTIONNAIRE_COURS bqc0 ON
+                                 (bqc0.mesure_incitative = '0' AND
+                                  be.no_session = bqc0.no_session AND
+                                  be.sigle_cours = bqc0.sigle_cours AND
+                                  be.grp_cours = bqc0.grp_cours)
+                           WHERE
+                              be.no_questionnaire = $no_questionnaire AND
+                              be.no_version_questionnaire = $no_version_questionnaire AND
+                              be.etat_examen = 'A' AND
+                              be.no_session = '$no_session'
+                           GROUP BY be.date_fermeture
+                           ORDER BY be.date_fermeture DESC";
+  
+		$sigare_biq->executeSql($requete_stat_mesure);
+
+    $i = 1;
+
+  	while($sigare_biq->recordSuivant())
+    {
+      if (trim($sigare_biq->Record["date_fermeture"])!= "")
+      {
+		    $tableau_resultats[$i]["date_fermeture"] = $sigare_biq->Record["date_fermeture"];
+		    $tableau_resultats[$i]["avec_mesure"] = $sigare_biq->Record["avec_mesure"];
+		    $tableau_resultats[$i]["sans_mesure"] = $sigare_biq->Record["sans_mesure"];
+        $i++;
+      }
+    }
+    return $tableau_resultats;
+}
+
+//Retourne 9 trimestres selon la date du jour du plus récent au plus ancien
+function getDerniersTrimestres()
+{
+	global $sigare;
+	global $sigare_biq;
+	
+	$dateDuJour = eregi_replace("([0-9].*)-([0-9].*)-([0-9].*)" ,"\\2-\\1-\\3", ObtenirDateDuJour());
+
+	$rqtTrimestre = "SELECT DISTINCT no_session FROM BIQ_SESSIONS order by no_session DESC";
+
+	$sigare_biq->executeSql($rqtTrimestre);
+	
+	$trimestres = array();
+
+	while($sigare_biq->recordSuivant())
+		$trimestres[] = $sigare_biq->Record["no_session"];
+		
+	return $trimestres;
+}
+
+function getQuestionnaire()
+{
+	global $sigare;
+	global $sigare_biq;
+	
+	/*L'ancienne requête utilisait un champ de numéro de version, mais j'ai constaté que la valeur était toujours à 1 dans la base de données. 
+	Pour éviter d'avoir a modifier plusieurs sections en enlevant ce paramètre qui n'existe pas dans la nouvelle table des questionnaires
+	je retourne la valeur 1 comme dans l'ancienne requête*/				   
+	$rqtQuestionnaire = "SELECT type_eval_actv as no_questionnaire, titre_type as nom_questionnaire, 1 as no_version_questionnaire FROM BIQ_TB_PARAMETRES";
+
+	$sigare_biq->executeSql($rqtQuestionnaire);
+
+	$tableau_questionnaire = array();
+  $i = 1;
+	while($sigare_biq->recordSuivant())
+  {
+		$tableau_questionnaire[$i]["nom_questionnaire"] = $sigare_biq->Record["nom_questionnaire"];
+		$tableau_questionnaire[$i]["questionnaire"] = $sigare_biq->Record["no_questionnaire"] . "-" . $sigare_biq->Record["no_version_questionnaire"];
+ 
+
+    $i++;
+  }
+	return $tableau_questionnaire;
+}
+
+?>
+
+<style>	
+#listeProgrammes {
+	margin-left:5px;
+	width : 700px;
+	}
+
+#listeProgrammes td {
+	background:#FFF;
+	text-align:left;
+	}
+
+#CritereSelectionSommaireMesure {
+	margin-left:5px;
+}
+
+#trimestre {
+	margin-left:30px;
+}
+
+#select_questionnaire {
+	margin-left:2px;
+}
+
+</style>
+
+
+<!-- Javascript ici -->
+<script type="text/javascript">
+
+
+  function validation()
+  {
+    if(document.form1.no_questionnaire.value == "")
+    {
+        alert ("Nom questionnaire obligatoire");
+        return false;
+    }
+    if(document.form1.no_session.value == "")
+    {
+        alert ("Trimestre obligatoire");
+        return false;
+    }
+    return true;
+  }
+  function init_no_session()
+  {
+    document.form1.no_session.value = document.form1.trimestre[document.form1.trimestre.selectedIndex].value
+  }
+
+  function init_questionnaire()
+  {
+     var string = document.form1.select_questionnaire[document.form1.select_questionnaire.selectedIndex].value;
+     var tableau = string.split("-");
+     document.form1.no_questionnaire.value = tableau[0];
+     document.form1.no_version_questionnaire.value = tableau[1];
+ }
+
+</script>
+
+
+<?
+
+  if (trim($no_session) != "")
+  {
+     $trimestres = getDerniersTrimestres();
+     $tableau_resultats = compileStat();
+  }
+?>
+
+
+
+<div id="partie_droite">
+
+	<form name="form1" id="form1" onsubmit="return validation();" action="<?=$_SERVER['PHP_SELF'];?>" method="post">
+
+	<h1>Sommaire des appréciations avec et sans mesure incitative</h1>
+	
+	<div id="boite_outils">
+	<a href="../fenetre_princ.html"><img src="<?=$url_img;?>retour.gif" alt="Niveau supérieur" title="Niveau supérieur" align="center" /></a>
+	<img src="<?=$url_img;?>separateur.gif" align="center" />
+	<a href="evaw000.html"><img src="<?=$url_img;?>actualiser.gif" alt="Actualiser" title="Actualiser" align="center" /></a>
+	</div>
+	
+    <div>
+      <div id="CritereSelectionSommaireMesure">
+        <b><font size="2">Trimestre : </font>
+			     <select id="trimestre" name="trimestre" OnChange="init_no_session();">
+				<?
+					    echo "<option value=\"\">Choisir un trimestre</option>";
+					    $trimestres = getDerniersTrimestres();
+					
+					    foreach($trimestres AS $trimestre)
+              if (isset($no_session) && $no_session == $trimestre) 
+              {
+						     echo "<option selected=\"selected\" value=\"". $trimestre . "\">" . nomTrimestre($trimestre) . "</option>";
+              }
+              else
+              {
+						    echo "<option value=\"". $trimestre . "\">" . nomTrimestre($trimestre) . "</option>";
+              }
+				?>
+			      </select>
+        <br>
+        <b><font size="2">Questionnaire :</font>
+			      <select id="select_questionnaire" name="select_questionnaire" OnChange="init_questionnaire();">
+				    <?
+					     echo "<option value=\"\">Choisir un questionnaire</option>";
+					     $tableau_questionnaire = getQuestionnaire();
+					     $nbligne = count($tableau_questionnaire);
+					     for($i=1; $i <= $nbligne; $i++)
+	             {
+                  list($no_q,$no_v) = split("-",$tableau_questionnaire[$i]["questionnaire"]);
+                  if (isset($no_questionnaire) && $no_questionnaire == $no_q) 
+                  {
+					           echo "<option selected=\"selected\" value=\"". $tableau_questionnaire[$i]["questionnaire"] . "\">" . $tableau_questionnaire[$i]["nom_questionnaire"] . "</option>";
+                  }
+                  else
+                  {
+					          echo "<option value=\"". $tableau_questionnaire[$i]["questionnaire"] . "\">" . $tableau_questionnaire[$i]["nom_questionnaire"] . "</option>";
+                  }
+               }
+				    ?>
+			       </select>
+            <br>        
+            <br>
+            <font size="2">Nombre total d'étudiants avec mesure incitative : <?=" $nb_total_etudiants_eva_avec_mesure";?></font><br>
+            <font size="2">Nombre total d'étudiants sans mesure incitative : <?=" $nb_total_etudiants_eva_sans_mesure";?></font><br>
+            <font size="2">Nombre total d'étudiants évaluateurs : <?=" $nb_total_etudiants_eva";?></font></b>
+          </div>
+         <div>
+
+      <br>
+
+      <br>
+    </div>
+
+	<table id="listeProgrammes" cellpadding="0" cellspacing="0">
+		<tr>
+			<th rowspan=2 width="69"px;>Date
+			</th>
+			<th colspan=3>Avec mesure incitative
+			</th>
+			<th colspan=3>Sans mesure incitative
+			</th>
+			<th colspan=3>Avec et sans mesure incitative
+			</th>
+		</tr>
+		
+		<tr>
+			<th>Ayant participé
+			</th>
+			<th>Ayant pas participé
+			</th>
+			<th>Taux
+			</th>
+			<th>Ayant participé
+			</th>
+			<th>Ayant pas participé
+			</th>
+			<th>Taux
+			</th>
+			<th>Ayant participé</th>
+			<th>Ayant pas participé
+			</th>
+			<th>Taux</th>
+		</tr>
+		
+		<?
+      $nb_avec_mesure_ayant_pas_partitipe = $nb_total_etudiants_eva_avec_mesure;
+      $nb_sans_mesure_ayant_pas_partitipe = $nb_total_etudiants_eva_sans_mesure;
+      $nb_avec_sans_mesure_ayant_pas_partitipe = $nb_total_etudiants_eva_avec_mesure + $nb_total_etudiants_eva_sans_mesure;
+      $nb_total_avec_mesure_ayant_pas_partitipe = 0;
+      $nb_total_sans_mesure_ayant_pas_partitipe = 0;
+      $nb_total_avec_sans_mesure_ayant_partitipe = 0;
+      $nb_total_avec_sans_mesure_ayant_pas_partitipe = 0;
+      $nbligne = 0;
+      $nbligne = count($tableau_resultats);
+
+      if ($nbligne)
+      {
+      for($i=1; $i <= $nbligne; $i++)
+			{
+
+        $date_fermeture = $tableau_resultats[$i]["date_fermeture"];
+        $nb_avec_mesure_ayant_partitipe = $tableau_resultats[$i]["avec_mesure"];
+        $nb_sans_mesure_ayant_partitipe = $tableau_resultats[$i]["sans_mesure"];
+        $nb_avec_sans_mesure_ayant_partitipe = $nb_avec_mesure_ayant_partitipe + $nb_sans_mesure_ayant_partitipe;
+        $nb_avec_mesure_ayant_pas_partitipe = $nb_avec_mesure_ayant_pas_partitipe - $nb_avec_mesure_ayant_partitipe;
+        $nb_sans_mesure_ayant_pas_partitipe = $nb_sans_mesure_ayant_pas_partitipe - $nb_sans_mesure_ayant_partitipe;
+        $nb_avec_sans_mesure_ayant_pas_partitipe = $nb_avec_sans_mesure_ayant_pas_partitipe - $nb_avec_sans_mesure_ayant_partitipe;
+        $taux_participation_avec_mesure = round(($nb_avec_mesure_ayant_partitipe * 100/$nb_total_etudiants_eva_avec_mesure),2);
+        if ($nb_total_etudiants_eva_sans_mesure != 0)
+        {
+           $taux_participation_sans_mesure = round(($nb_sans_mesure_ayant_partitipe * 100/$nb_total_etudiants_eva_sans_mesure),2);
+        }
+        $taux_participation_avec_sans_mesure = round(($nb_avec_sans_mesure_ayant_partitipe * 100/$nb_total_etudiants_eva),2);
+        $nb_total_avec_mesure_ayant_partitipe = $nb_total_avec_mesure_ayant_partitipe + $nb_avec_mesure_ayant_partitipe;
+        $nb_total_sans_mesure_ayant_partitipe = $nb_total_sans_mesure_ayant_partitipe + $nb_sans_mesure_ayant_partitipe;
+        $nb_total_avec_sans_mesure_ayant_partitipe = $nb_total_avec_sans_mesure_ayant_partitipe + $nb_avec_sans_mesure_ayant_partitipe;
+
+				echo "<tr>";
+				echo "<td><b><font size=\"2\">$date_fermeture</font></b></td>";
+				echo "<td style=\"text-align: right\">$nb_avec_mesure_ayant_partitipe</td>";
+				echo "<td style=\"text-align: right\">$nb_avec_mesure_ayant_pas_partitipe</td>";
+				echo "<td style=\"text-align: right\">$taux_participation_avec_mesure%</td>";
+				echo "<td style=\"text-align: right\">$nb_sans_mesure_ayant_partitipe</td>";
+				echo "<td style=\"text-align: right\">$nb_sans_mesure_ayant_pas_partitipe</td>";
+				echo "<td style=\"text-align: right\">$taux_participation_sans_mesure%</td>";
+				echo "<td style=\"text-align: right\">$nb_avec_sans_mesure_ayant_partitipe/$nb_total_etudiants_eva</td>";
+				echo "<td style=\"text-align: right\">$nb_avec_sans_mesure_ayant_pas_partitipe/$nb_total_etudiants_eva</td>";
+				echo "<td style=\"text-align: right\">$taux_participation_avec_sans_mesure%</td>";
+				echo "</tr>";
+			}
+		  echo "<tr>";
+      $taux_total_participation_avec_mesure = round(($nb_total_avec_mesure_ayant_partitipe * 100/$nb_total_etudiants_eva_avec_mesure),2);
+      if ($nb_total_etudiants_eva_sans_mesure != 0)
+      {
+         $taux_total_participation_sans_mesure = round(($nb_total_sans_mesure_ayant_partitipe * 100/$nb_total_etudiants_eva_sans_mesure),2);
+      }
+      $taux_total_participation_avec_sans_mesure = round(($nb_total_avec_sans_mesure_ayant_partitipe * 100/$nb_total_etudiants_eva),2);
+
+      $nb_total_avec_mesure_ayant_pas_partitipe = $nb_total_etudiants_eva_avec_mesure - $nb_total_avec_mesure_ayant_partitipe;
+      $nb_total_sans_mesure_ayant_pas_partitipe = $nb_total_etudiants_eva_sans_mesure - $nb_total_sans_mesure_ayant_partitipe;
+
+			echo "<td><b><font size=\"2\">Sommaire</td></font></b>";
+			echo "<td style=\"text-align: right\"><b><font size=\"2\">$nb_total_avec_mesure_ayant_partitipe</td></font></b>";
+			echo "<td style=\"text-align: right\"><b><font size=\"2\">$nb_total_avec_mesure_ayant_pas_partitipe</td></font></b>";
+  		echo "<td style=\"text-align: right\"><b><font size=\"2\">$taux_total_participation_avec_mesure%</td></font></b>";
+		  echo "<td style=\"text-align: right\"><b><font size=\"2\">$nb_total_sans_mesure_ayant_partitipe</td></font></b>";
+			echo "<td style=\"text-align: right\"><b><font size=\"2\">$nb_total_sans_mesure_ayant_pas_partitipe</td></font></b>";
+			echo "<td style=\"text-align: right\"><b><font size=\"2\">$taux_total_participation_sans_mesure%</td></font></b>";
+			echo "<td style=\"text-align: right\"><b><font size=\"2\">$nb_total_avec_sans_mesure_ayant_partitipe/$nb_total_etudiants_eva</td></font></b>";
+			echo "<td style=\"text-align: right\"><b><font size=\"2\">$nb_avec_sans_mesure_ayant_pas_partitipe/$nb_total_etudiants_eva</td></font></b>"; 
+			echo "<td style=\"text-align: right\"><b><font size=\"2\">$taux_total_participation_avec_sans_mesure%</td></font></b>";
+		  echo "</tr>";
+      } # if nb_ligne
+		?>
+	</table>
+    <INPUT TYPE=HIDDEN NAME="no_session" value="<?=$no_session?>">
+    <INPUT TYPE=HIDDEN NAME="no_questionnaire" value="<?=$no_questionnaire?>">
+    <INPUT TYPE=HIDDEN NAME="no_version_questionnaire" value="<?=$no_version_questionnaire?>">
+    <center><INPUT TYPE="SUBMIT" NAME="lancer" VALUE="Lancer"></center>
+  </form>
+</div>
+
+<?
+   
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+?>

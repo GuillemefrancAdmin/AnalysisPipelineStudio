@@ -1,0 +1,907 @@
+<?php
+/************************************************************************************
+
+	Cette page permet d'afficher la liste des étudiants d'un programme inscrits à
+	un trimestre donné.
+	
+	Un fichier excel est créé et ce fichier contient toute l'information affichée à
+	l'écranplus les cours de l'étudiant à ce trimestre.
+	
+	Auteur: S.L. 26-10-04
+	
+	modifié le:
+
+	27-10-11  M.L.  Ajout d'une colonne Sous Programme dans les rapports Excel dans le cas d'un
+					programme 9983
+	21-03-05  S.L.  Ajouter le nombre de trimestres d'inscriptions et d'absences autorisées
+					pour les diplômes de cycles supérieurs.
+	03-05-05  s.l.	Tenir compte des étudiants archivés
+	20-09-05  S.L.  Pas de AXPCHC
+	04-10-05  S.L.  Fichier Excel
+	16-02-06  S.L.  Ajout des cours de l'étudiant dans le fichier excel
+	28-02-06  S.L.  Ajout de deux formats de fichiers excel pour la présentation des cours
+	13-07-06  S.L.  Définir $sessionEte dans request.inc à partir de $_REQUEST["sessionEte"]
+	04-12-07  S.L.  Ajout d'un 4ieme format au fichier excel contenant les données socio. Ajout
+					de l'adresses électronique. Ajout du format 5.
+	05-12-07  S.L.  Manquait un left join pour les étudiants de l'ELFCQ 
+	06-12-07  S.L.  Bug dans le select de la création de la table principale
+	07-01-10  S.L.  Ajout du format 6 pour le fichier excel.
+	30-01-15    M.L     Ajout de critère de sélection Code Majeur et Code Mineur pour les statistiques des inscrits Requete #35823
+*/	
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+require_once "./php_writeexcel/class.writeexcel_workbook.inc.php";
+require_once "./php_writeexcel/class.writeexcel_worksheet.inc.php";
+
+// Header à ajouter en début de page
+ob_start();
+//titre et lien de la page
+$titrePage="Liste des étudiants à un programme ou un module";
+
+
+// Inclure le fichier de configuration
+include("config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinSigare=1;
+
+//lien version imprimable
+$page = "liste_etud_prog.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?php
+include($header);
+?>¬<?php
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+/*	par défaut le tri se fait par code permanent */
+if (!isset($_REQUEST["genre"])) $genre="adm"; else $genre = $_REQUEST["genre"];
+if (!isset($_REQUEST["ordre"])) $ordre="cdperm"; else $ordre = $_REQUEST["ordre"];
+if (!isset($_REQUEST["codeProg"])) $codeProg=""; else $codeProg = $_REQUEST["codeProg"];
+
+if (!isset($_REQUEST["majeure"])) $majeure=""; else $majeure = $_REQUEST["majeure"];
+if (!isset($_REQUEST["min"])) $min=""; else $min = $_REQUEST["min"];
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+/*	On identifie le fichier excel avec le code d'usager */
+$nomFich="./Fichiers/".$matricule."_".$maintenant.".xls";
+
+/*	Ouverture du fichier */
+//if(!$fich= fopen("$nomFich","w")) {
+//	$url=$erreur_fichier;
+//	include ($ferme_base);
+//	header("Location: $url");
+//	exit;
+//}
+
+/*	On va chercher le dernier trimestre fermé */
+
+$sql="select dern_ses_fermee from parametres_divers";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$dernSesFermee = $sigare->Record["dern_ses_fermee"];
+};		
+
+/*	On va chercher le nom du programme */
+$sql = " select cycle_prog,nom_long_pro from programme where  code_prog  = '$codeProg'";
+$sigare->executeSql($sql);     	
+while ($sigare->recordSuivant()) {
+	$nomLongPro = $sigare->Record["nom_long_pro"];
+	$cycleProg = $sigare->Record["cycle_prog"];
+};
+echo '
+<SCRIPT>
+function popUp(url) {
+	sealWin=window.open(url,"win","toolbar=0,location=0,directories=0,status=1,menubar=1,scrollbars=1,resizable=1,width=500,height=250");
+	sealWin.focus();
+	self.name = "mainWin"; 
+}
+	
+function alerte(mess)
+{
+	alert(mess);
+}
+function getIndex(what) {
+    for (var i=0;i<document.Form1.elements.length;i++)
+        if (what == document.Form1.elements[i])
+            return i;
+    return -1;
+}
+
+
+
+</SCRIPT>	
+
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+   	     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l\'enseignement
+	 	le <B>' . $aujourdhui .' </B>			
+	     </FONT>
+    </TD>
+  </TR>
+</TABLE>';
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+/*	Préparation pour le fichier excel 	*/
+
+$workbook =& new writeexcel_workbook($nomFich);
+$myxls1 =& $workbook->addworksheet('Format 1 ');
+$myxls2 =& $workbook->addworksheet('Format 2 ');
+$myxls3 =& $workbook->addworksheet('Format 3 ');
+$myxls4 =& $workbook->addworksheet('Format 4 ');
+$myxls5 =& $workbook->addworksheet('Format 5 ');
+$myxls6 =& $workbook->addworksheet('Format 6 ');
+$myxls7 =& $workbook->addworksheet('Format 7 ');
+
+
+// Création des formats pour le fichier excel
+
+$heading  =& $workbook->addformat(array(
+                                        bold    => 1,
+                                        color   => 'blue',
+                                        size    => 14,
+                                        align	=> 'center',
+                                        merge   => 1,
+                                        border	=> 3
+                                        ));
+
+$col_format =& $workbook->addformat(array(
+                                        align 	=> 'center'
+                                        ));
+                                        
+$tit_col_format  =& $workbook->addformat(array(
+                                        bold    => 1,
+                                        size    => 12,
+                                        align 	=> 'vjustify',
+                                        align 	=> 'center',
+										border	=> 2
+//                                        text_wrap => 1
+                                        ));
+$tit_col_format_merg  =& $workbook->addformat(array(
+                                        bold    => 1,
+                                        size    => 12,
+                                        align 	=> 'vjustify',
+                                        align 	=> 'center',
+                                        merge	=> 1,
+                                        border	=> 2,
+                                        text_wrap => 1
+                                        ));
+
+$dec_format =& $workbook->addformat(array(
+					num_format => '#,##0.00',
+					align	=> 'center'));
+$int_format =& $workbook->addformat(array(
+					num_format => '###',
+					align	=> 'center'));
+$clarder_format =& $workbook->addformat(array(
+					num_format => '0000',
+					align	=> 'center'));
+$grp_format =& $workbook->addformat(array(
+					num_format => '00',
+					align	=> 'center'));
+
+function ecritEntete($switchFeuille){
+	global  $sigare, $myxls1,$myxls2,$myxls3,$myxls4,$myxls5,$myxls6,$myxls7;
+	global $heading, $tit_col_format,$codeProg,$tit_col_format_merg;
+	
+	$mymyxls='myxls'.$switchFeuille;
+	switch ($switchFeuille)
+		{
+			case ($switchFeuille=='1' || $switchFeuille == '4'):
+								${$mymyxls}->write(4, 0, "Code Perm. ",$tit_col_format);
+								${$mymyxls}->write(4, 1, "Nom ",$tit_col_format);	
+								${$mymyxls}->write(4, 2, "Prénom ",$tit_col_format);	
+								${$mymyxls}->write(4, 3, "Adresse élect.",$tit_col_format);	
+								${$mymyxls}->write(4, 4, "Adresse élect. Perso",$tit_col_format);	
+								${$mymyxls}->write(4, 5, "Adresse ",$tit_col_format_merg);	
+								${$mymyxls}->write(4, 10, "Téléphone",$tit_col_format);
+								${$mymyxls}->write(4, 11, "Cellulaire",$tit_col_format);
+								${$mymyxls}->write(4, 12, "CdPermMELS",$tit_col_format);
+								${$mymyxls}->write(4, 13, "Sexe",$tit_col_format);
+								${$mymyxls}->write(4, 14, "Date Naiss.",$tit_col_format);
+								${$mymyxls}->write(4, 15, "Citoyenneté",$tit_col_format);
+								${$mymyxls}->write(4, 16, "Nom Père",$tit_col_format);
+								${$mymyxls}->write(4, 17, "Prénom Père",$tit_col_format);
+								${$mymyxls}->write(4, 18, "Nom Mère",$tit_col_format);
+								${$mymyxls}->write(4, 19, "Prénom Mère",$tit_col_format);
+								${$mymyxls}->write(4, 20, "Type Admission",$tit_col_format);
+								${$mymyxls}->write(4, 21, "Trim. Adm. ",$tit_col_format);	
+								${$mymyxls}->write(4, 22, "S. Prog. ",$tit_col_format);
+								${$mymyxls}->write(4, 23, "Vers. Prog. ",$tit_col_format);	
+								${$mymyxls}->write(4, 24, "État Prog. ",$tit_col_format);	
+								${$mymyxls}->write(4, 25, "Crd réussis ",$tit_col_format);	
+								${$mymyxls}->write(4, 26, "Moyenne ",$tit_col_format);	
+								${$mymyxls}->write(4, 27, "Mult. Prog. ",$tit_col_format);	
+								${$mymyxls}->write(4, 28, "Susc. Dipl. ",$tit_col_format);	
+								${$mymyxls}->write(4, 29, "Crs. Insc. ",$tit_col_format);	
+								${$mymyxls}->write(4, 30, "Crd. Insc. ",$tit_col_format);	
+								${$mymyxls}->write(4, 31, "Cours ",$tit_col_format);	
+								${$mymyxls}->write(4, 32, "Rés. ",$tit_col_format);	
+								break;
+			case ($switchFeuille=='2' || $switchFeuille == '3' || $switchFeuille == '5'):
+								/*${$mymyxls}->write(4, 0, "Code Perm. ",$tit_col_format);
+								${$mymyxls}->write(4, 1, "Nom ",$tit_col_format);	
+								${$mymyxls}->write(4, 2, "Trim. Adm. ",$tit_col_format);	
+								${$mymyxls}->write(4, 3, "S. Prog. ",$tit_col_format);
+								${$mymyxls}->write(4, 4, "Crd réussis ",$tit_col_format);	
+								${$mymyxls}->write(4, 5, "Moyenne ",$tit_col_format);	
+								${$mymyxls}->write(4, 6, "Susc. Dipl. ",$tit_col_format);	
+								${$mymyxls}->write(4, 7, "Nb. Crs. Insc. ",$tit_col_format);	
+								${$mymyxls}->write(4, 8, "Nb. Crd. Insc. ",$tit_col_format);	
+								${$mymyxls}->write(4, 9, "Cours ",$tit_col_format);			
+								${$mymyxls}->write(4, 10, "Rés. ",$tit_col_format);*/		
+								${$mymyxls}->write(4, 0, "Code Perm. ",$tit_col_format);
+								${$mymyxls}->write(4, 1, "Code Perm.MELS ",$tit_col_format);
+								${$mymyxls}->write(4, 2, "Matricule",$tit_col_format);
+								${$mymyxls}->write(4, 3, "Nom ",$tit_col_format);	
+								${$mymyxls}->write(4, 4, "Trim. Adm. ",$tit_col_format);	
+								${$mymyxls}->write(4, 5, "S. Prog. ",$tit_col_format);
+								${$mymyxls}->write(4, 6, "Crd réussis ",$tit_col_format);	
+								${$mymyxls}->write(4, 7, "Moyenne ",$tit_col_format);	
+								${$mymyxls}->write(4, 8, "Susc. Dipl. ",$tit_col_format);	
+								${$mymyxls}->write(4, 9, "Nb. Crs. Insc. ",$tit_col_format);	
+								${$mymyxls}->write(4, 10, "Nb. Crd. Insc. ",$tit_col_format);	
+								${$mymyxls}->write(4, 11, "Cours ",$tit_col_format);			
+								${$mymyxls}->write(4, 12, "Rés. ",$tit_col_format);
+								break;
+			case ($switchFeuille=='6'):
+								${$mymyxls}->write(4, 0, "Code Perm. ",$tit_col_format);
+								${$mymyxls}->write(4, 1, "Nom ",$tit_col_format);	
+								${$mymyxls}->write(4, 2, "Prénom ",$tit_col_format);	
+								${$mymyxls}->write(4, 3, "#prg ",$tit_col_format);	
+								${$mymyxls}->write(4, 4, "Cours ",$tit_col_format);	
+								${$mymyxls}->write(4, 5, "Clarder ",$tit_col_format);	
+								${$mymyxls}->write(4, 6, "Grp ",$tit_col_format);	
+								${$mymyxls}->write(4, 7, "Crd ",$tit_col_format);	
+								${$mymyxls}->write(4, 8, "Titre ",$tit_col_format);	
+								break;
+			case ($switchFeuille=='7'):
+								${$mymyxls}->write(4, 0, "Cours ",$tit_col_format);	
+								${$mymyxls}->write(4, 1, "Description ",$tit_col_format);	
+								${$mymyxls}->write(4, 2, "Code Perm ",$tit_col_format);	
+								${$mymyxls}->write(4, 3, "Nom ",$tit_col_format);	
+								${$mymyxls}->write(4, 4, "Prénom ",$tit_col_format);	
+								${$mymyxls}->write(4, 5, "Résultat #1 ",$tit_col_format);	
+								${$mymyxls}->write(4, 6, "Résultat #1 en % ",$tit_col_format);	
+								${$mymyxls}->write(4, 7, "Résultat #2 ",$tit_col_format);	
+								${$mymyxls}->write(4, 8, "Résultat #2 en % ",$tit_col_format);	
+								${$mymyxls}->write(4, 9, "Résultat #3 ",$tit_col_format);	
+								${$mymyxls}->write(4, 10, "Résultat #3 en % ",$tit_col_format);	
+								${$mymyxls}->write(4, 11, "Matricule",$tit_col_format);	
+								break;
+
+		}	
+		
+		/*je me suis faché j'ai remplacer ce motton de IF la, par un beau switch chvi 2012-12-19
+/*	if ($switchFeuille=='1' or $switchFeuille == '4'){
+		${$mymyxls}->write(4, 1, "Nom ",$tit_col_format);	
+		${$mymyxls}->write(4, 2, "Prénom ",$tit_col_format);	
+		${$mymyxls}->write(4, 3, "Adresse élect.",$tit_col_format);	
+		${$mymyxls}->write(4, 4, "Adresse élect. Perso",$tit_col_format);	
+
+		//${$mymyxls}->merge_cells(5,6,5,9);
+		${$mymyxls}->write(4, 5, "Adresse ",$tit_col_format_merg);	
+		${$mymyxls}->write(4, 10, "Téléphone",$tit_col_format);
+
+		${$mymyxls}->write(4, 11, "Cellulaire",$tit_col_format);
+		${$mymyxls}->write(4, 12, "CdPermMELS",$tit_col_format);
+		${$mymyxls}->write(4, 13, "Sexe",$tit_col_format);
+		${$mymyxls}->write(4, 14, "Date Naiss.",$tit_col_format);
+		${$mymyxls}->write(4, 15, "Citoyenneté",$tit_col_format);
+		${$mymyxls}->write(4, 16, "Nom Père",$tit_col_format);
+		${$mymyxls}->write(4, 17, "Prénom Père",$tit_col_format);
+		${$mymyxls}->write(4, 18, "Nom Mère",$tit_col_format);
+		${$mymyxls}->write(4, 19, "Prénom Mère",$tit_col_format);
+		${$mymyxls}->write(4, 20, "Type Admission",$tit_col_format);
+			
+		${$mymyxls}->write(4, 21, "Trim. Adm. ",$tit_col_format);	
+		${$mymyxls}->write(4, 22, "S. Prog. ",$tit_col_format);
+		${$mymyxls}->write(4, 23, "Vers. Prog. ",$tit_col_format);	
+		${$mymyxls}->write(4, 24, "État Prog. ",$tit_col_format);	
+		${$mymyxls}->write(4, 25, "Crd réussis ",$tit_col_format);	
+		${$mymyxls}->write(4, 26, "Moyenne ",$tit_col_format);	
+		${$mymyxls}->write(4, 27, "Mult. Prog. ",$tit_col_format);	
+		${$mymyxls}->write(4, 28, "Susc. Dipl. ",$tit_col_format);	
+		${$mymyxls}->write(4, 29, "Crs. Insc. ",$tit_col_format);	
+		${$mymyxls}->write(4, 30, "Crd. Insc. ",$tit_col_format);	
+		${$mymyxls}->write(4, 31, "Cours ",$tit_col_format);	
+		${$mymyxls}->write(4, 32, "Rés. ",$tit_col_format);	
+	} elseif ($switchFeuille=='2' or $switchFeuille == '3' or $switchFeuille == '5')
+	{
+		${$mymyxls}->write(4, 1, "Nom ",$tit_col_format);	
+		${$mymyxls}->write(4, 2, "Trim. Adm. ",$tit_col_format);	
+		${$mymyxls}->write(4, 3, "S. Prog. ",$tit_col_format);
+		${$mymyxls}->write(4, 4, "Crd réussis ",$tit_col_format);	
+		${$mymyxls}->write(4, 5, "Moyenne ",$tit_col_format);	
+		${$mymyxls}->write(4, 6, "Susc. Dipl. ",$tit_col_format);	
+		${$mymyxls}->write(4, 7, "Nb. Crs. Insc. ",$tit_col_format);	
+		${$mymyxls}->write(4, 8, "Nb. Crd. Insc. ",$tit_col_format);	
+		${$mymyxls}->write(4, 9, "Cours ",$tit_col_format);			
+		${$mymyxls}->write(4, 10, "Rés. ",$tit_col_format);			
+	} else {
+		${$mymyxls}->write(4, 1, "Nom ",$tit_col_format);	
+		${$mymyxls}->write(4, 2, "Prénom ",$tit_col_format);	
+		${$mymyxls}->write(4, 3, "#prg ",$tit_col_format);	
+		${$mymyxls}->write(4, 4, "Cours ",$tit_col_format);	
+		${$mymyxls}->write(4, 5, "Clarder ",$tit_col_format);	
+		${$mymyxls}->write(4, 6, "Grp ",$tit_col_format);	
+		${$mymyxls}->write(4, 7, "Crd ",$tit_col_format);	
+		${$mymyxls}->write(4, 8, "Titre ",$tit_col_format);	
+	}*/
+}
+/* Écriture des lignes de détail	*/
+function ecritLigne($switchFeuille, $compteurLigne){
+	global  $myxls1,$myxls2,$myxls3,$myxls4,$myxls5,$myxls6, $detail,$cdperm;
+	global  $col_format,$dec_format,$int_format;
+	
+	$mymyxls='myxls'.$switchFeuille;
+	${$mymyxls}->write($compteurLigne, 0, $cdperm);
+		switch ($switchFeuille)
+			{
+				case ($switchFeuille=='1' || $switchFeuille == '4'):
+							${$mymyxls}->write($compteurLigne, 1, $detail['nom_etud']);
+							${$mymyxls}->write($compteurLigne, 2, $detail['prenom_etud']);
+							${$mymyxls}->write($compteurLigne, 3, $detail['adresse_elect']);
+							${$mymyxls}->write($compteurLigne, 4, $detail['adr_elect_etud']);
+							${$mymyxls}->write($compteurLigne, 5, $detail['adr_etud_0']);
+							${$mymyxls}->write($compteurLigne, 6, $detail['adr_etud_1']);
+							${$mymyxls}->write($compteurLigne, 7, $detail['adr_etud_2']);
+							${$mymyxls}->write($compteurLigne, 8, $detail['adr_etud_3']);
+							${$mymyxls}->write($compteurLigne, 9, $detail['code_pos_etud']);
+							${$mymyxls}->write($compteurLigne, 10, $detail['tel_res_etud'],$col_format);
+							${$mymyxls}->write($compteurLigne, 11, $detail['tel_cell_etud'],$col_format);
+							${$mymyxls}->write($compteurLigne, 12, $detail['cdperm_meq'],$col_format);
+							${$mymyxls}->write($compteurLigne, 13, $detail['sexe_etud'],$col_format);
+							${$mymyxls}->write($compteurLigne, 14, $detail['date_nais_etud'],$col_format);
+							${$mymyxls}->write($compteurLigne, 15, $detail['desc_prov'],$col_format);
+							${$mymyxls}->write($compteurLigne, 16, $detail['nom_pere'],$col_format);
+							${$mymyxls}->write($compteurLigne, 17, $detail['prenom_pere'],$col_format);
+							${$mymyxls}->write($compteurLigne, 18, $detail['nom_mere'],$col_format);
+							${$mymyxls}->write($compteurLigne, 19, $detail['prenom_mere'],$col_format);
+							${$mymyxls}->write($compteurLigne, 20, $detail['nom_dip'],$col_format);							
+							${$mymyxls}->write($compteurLigne, 21, $detail['no_session'],$col_format);
+							${$mymyxls}->write($compteurLigne, 22, $detail['sous_prog'],$col_format);
+							${$mymyxls}->write($compteurLigne, 23, $detail['no_version_prog'],$col_format);
+							${$mymyxls}->write($compteurLigne, 24, $detail['ind_etat_prog'],$col_format);
+							${$mymyxls}->write($compteurLigne, 25, $detail['nb_cred_reussis'],$dec_format);
+							${$mymyxls}->write($compteurLigne, 26, $detail['moyenne_cum'],$dec_format);
+							${$mymyxls}->write($compteurLigne, 27, (($detail["ind_mult_prog"]=="M")?"OUI":""),$col_format);
+							${$mymyxls}->write($compteurLigne, 28, $detail['type_ses'],$col_format);
+							${$mymyxls}->write($compteurLigne, 29, $detail['nb_crs_act_prg'],$int_format);
+							${$mymyxls}->write($compteurLigne, 30, $detail['nb_cred_act_prg'],$dec_format);
+							break;
+				case ($switchFeuille=='2' || $switchFeuille == '3' || $switchFeuille == '5'):
+							${$mymyxls}->write($compteurLigne, 1, $detail['cdperm_meq']);
+							${$mymyxls}->write($compteurLigne, 2, $detail['matricule']);
+							${$mymyxls}->write($compteurLigne, 3, trim($detail['nom_etud']).', '.trim($detail['prenom_etud']));
+							${$mymyxls}->write($compteurLigne, 4, $detail['no_session'],$col_format);
+							${$mymyxls}->write($compteurLigne, 5, $detail['sous_prog'],$col_format);
+							${$mymyxls}->write($compteurLigne, 6, $detail['nb_cred_reussis'],$dec_format);
+							${$mymyxls}->write($compteurLigne, 7, $detail['moyenne_cum'],$dec_format);
+							${$mymyxls}->write($compteurLigne, 8, $detail['type_ses'],$col_format);
+							${$mymyxls}->write($compteurLigne, 9, $detail['nb_crs_act_prg'],$int_format);
+							${$mymyxls}->write($compteurLigne, 10, $detail['nb_cred_act_prg'],$dec_format);
+							break;
+				case ($switchFeuille=='6'):
+							${$mymyxls}->write($compteurLigne, 1, $detail['nom_etud']);	
+							${$mymyxls}->write($compteurLigne, 2, $detail['prenom_etud']);	
+							${$mymyxls}->write($compteurLigne, 3, $detail['code_prog']);	
+							break;
+
+			}
+	
+	//
+	/*if ($switchFeuille=='1' or $switchFeuille == '4'){
+		${$mymyxls}->write($compteurLigne, 1, $detail['nom_etud']);
+		${$mymyxls}->write($compteurLigne, 2, $detail['prenom_etud']);
+		${$mymyxls}->write($compteurLigne, 3, $detail['adresse_elect']);
+		${$mymyxls}->write($compteurLigne, 4, $detail['adr_elect_etud']);
+		${$mymyxls}->write($compteurLigne, 5, $detail['adr_etud_0']);
+		${$mymyxls}->write($compteurLigne, 6, $detail['adr_etud_1']);
+		${$mymyxls}->write($compteurLigne, 7, $detail['adr_etud_2']);
+		${$mymyxls}->write($compteurLigne, 8, $detail['adr_etud_3']);
+		${$mymyxls}->write($compteurLigne, 9, $detail['code_pos_etud']);
+		${$mymyxls}->write($compteurLigne, 10, $detail['tel_res_etud'],$col_format);
+		
+		${$mymyxls}->write($compteurLigne, 11, $detail['tel_cell_etud'],$col_format);
+		${$mymyxls}->write($compteurLigne, 12, $detail['cdperm_meq'],$col_format);
+		${$mymyxls}->write($compteurLigne, 13, $detail['sexe_etud'],$col_format);
+		${$mymyxls}->write($compteurLigne, 14, $detail['date_nais_etud'],$col_format);
+		${$mymyxls}->write($compteurLigne, 15, $detail['desc_prov'],$col_format);
+		${$mymyxls}->write($compteurLigne, 16, $detail['nom_pere'],$col_format);
+		${$mymyxls}->write($compteurLigne, 17, $detail['prenom_pere'],$col_format);
+		${$mymyxls}->write($compteurLigne, 18, $detail['nom_mere'],$col_format);
+		${$mymyxls}->write($compteurLigne, 19, $detail['prenom_mere'],$col_format);
+		${$mymyxls}->write($compteurLigne, 20, $detail['nom_dip'],$col_format);
+		
+		
+		${$mymyxls}->write($compteurLigne, 21, $detail['no_session'],$col_format);
+		${$mymyxls}->write($compteurLigne, 22, $detail['sous_prog'],$col_format);
+		${$mymyxls}->write($compteurLigne, 23, $detail['no_version_prog'],$col_format);
+		${$mymyxls}->write($compteurLigne, 24, $detail['ind_etat_prog'],$col_format);
+		${$mymyxls}->write($compteurLigne, 25, $detail['nb_cred_reussis'],$dec_format);
+		${$mymyxls}->write($compteurLigne, 26, $detail['moyenne_cum'],$dec_format);
+		${$mymyxls}->write($compteurLigne, 27, (($detail["ind_mult_prog"]=="M")?"OUI":""),$col_format);
+		${$mymyxls}->write($compteurLigne, 28, $detail['type_ses'],$col_format);
+		${$mymyxls}->write($compteurLigne, 29, $detail['nb_crs_act_prg'],$int_format);
+		${$mymyxls}->write($compteurLigne, 30, $detail['nb_cred_act_prg'],$dec_format);
+	} elseif ($switchFeuille=='2' or $switchFeuille == '3' or $switchFeuille == '5')
+	{
+		${$mymyxls}->write($compteurLigne, 1, trim($detail['nom_etud']).', '.trim($detail['prenom_etud']));
+		${$mymyxls}->write($compteurLigne, 2, $detail['no_session'],$col_format);
+		${$mymyxls}->write($compteurLigne, 3, $detail['sous_prog'],$col_format);
+		${$mymyxls}->write($compteurLigne, 4, $detail['nb_cred_reussis'],$dec_format);
+		${$mymyxls}->write($compteurLigne, 5, $detail['moyenne_cum'],$dec_format);
+		${$mymyxls}->write($compteurLigne, 6, $detail['type_ses'],$col_format);
+		${$mymyxls}->write($compteurLigne, 7, $detail['nb_crs_act_prg'],$int_format);
+		${$mymyxls}->write($compteurLigne, 8, $detail['nb_cred_act_prg'],$dec_format);
+	} else {		
+		${$mymyxls}->write($compteurLigne, 1, $detail['nom_etud']);	
+		${$mymyxls}->write($compteurLigne, 2, $detail['prenom_etud']);	
+		${$mymyxls}->write($compteurLigne, 3, $detail['code_prog']);	
+	}*/
+}
+function ecritFinLigne($switchFeuille, $compteurLigne,$compteurCol){
+	global  $myxls1,$myxls2,$myxls3,$myxls4,$myxls5, $myxls6, $sigare;
+	global  $col_format,$dec_format,$int_format,$clarder_format, $grp_format;
+	
+	$mymyxls='myxls'.$switchFeuille;
+	${$mymyxls}->write($compteurLigne, $compteurCol++, $sigare->Record['sigle_cours'],$col_format);	
+	if ($switchFeuille == "6") {
+		${$mymyxls}->write($compteurLigne, $compteurCol++, $sigare->Record['code_clarder'],$clarder_format);
+		${$mymyxls}->write($compteurLigne, $compteurCol++, $sigare->Record['grp_cours'],$grp_format);
+		${$mymyxls}->write($compteurLigne, $compteurCol++, $sigare->Record['nb_credits'],$col_format);
+		${$mymyxls}->write($compteurLigne, $compteurCol++, $sigare->Record['tit_long_crs'],$col_format);
+	} else
+		${$mymyxls}->write($compteurLigne, $compteurCol++, $sigare->Record['resultat_crs'],$dec_format);
+}
+$exercice=substr($sessionEte,0,4);
+
+
+$rec=  '<P>LISTE DES &Eacute;TUDIANTS INSCRITS AU PROGRAMME  <BR><B>' . $nomLongPro . '</B> au trimestre d\'<B>'.($saisons[strpos($sequence,substr($session,4,5))]) . " " . substr($session,0,4).'</B></P>';
+echo $rec;
+$rec=strip_tags(html_entity_decode($rec));
+$myxls1->write(1, 5, $rec,$heading);
+$myxls1->write_blank(1, 6,$heading);
+$myxls2->write(1, 5, $rec,$heading);
+$myxls2->write_blank(1, 6,$heading);
+$myxls3->write(1, 5, $rec,$heading);
+$myxls3->write_blank(1, 6,$heading);
+$myxls4->write(1, 5, $rec,$heading);
+$myxls4->write_blank(1, 6,$heading);
+$myxls5->write(1, 5, $rec,$heading);
+$myxls5->write_blank(1, 6,$heading);
+$myxls6->write(1, 5, $rec,$heading);
+$myxls6->write_blank(1, 6,$heading);
+$myxls7->write(1, 5, $rec,$heading);
+$myxls7->write_blank(1, 6,$heading);
+
+ecritEntete('1');
+ecritEntete('2');
+ecritEntete('3');
+ecritEntete('4');
+ecritEntete('5');
+ecritEntete('6');
+ecritEntete('7');
+echo '<table border=0 width="100%"
+	  <tr>
+	    <td  align=right>°<a href="'.$nomFich.'" target="_blank" onmouseover="return overlib(\'Fichier contenant la liste des étudiants avec leurs cours sous trois formats différents\');" onmouseout="return nd();">Fichier EXCEL</a>¬</td>
+	  </tr>
+	</table>	
+';
+
+echo  '
+<TABLE BORDER=2 width="100%">
+   <TR>';
+   
+
+echo  '
+		<TH>CODE PERMANENT</TH>
+		<TH>NOM, PR&Eacute;NOM</TH>
+	    <TH>TRIM. ADM.</TH>
+	    <TH>VER.</TH>
+	    <TH>&Eacute;TAT PROG.</TH>
+	    <TH>CR&Eacute;DITS R&Eacute;USSIS</TH>
+	    <TH>MOYENNE</TH>
+		<TH>MULT. PROG.</TH>
+		<TH>SUSC. DIPL.</TH>
+		<TH>CR&Eacute;DITS INSCRITS.</TH>
+		<TH>COURS INSCRITS</TH>';
+if ($cycleProg > '1') echo  '
+		<TH>TRIM. ABS.</TH>
+		<TH>TRIM. INSC.</TH>';
+echo  '
+  </TR>';
+ 
+    	
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+$t1 = "tt_t_1" . $maintenant;
+$t2 = "tt_t_2" . $maintenant;
+$t3 = "tt_t_3" . $maintenant;
+
+if($majeure == "")
+    $condMajeur = "code_majeure != '~'";
+else
+    $condMajeur = "code_majeure = '". $majeure ."'";
+if($min == "")
+    $condMin .= "code_mineure != '~'";
+else
+    $condMin .= "code_mineure = '". $min ."'";
+
+
+/*	On crée une table contenant l'information voulue pour les étudiants sélectionnés
+	selon les critères passés en paramètre */
+$sql = "declare global temporary table session.$t1 as 
+	select a.cdperm,  nom_etud,prenom_etud,a.no_session,nb_cred_reussis,
+	moyenne_cum,a.ind_etat_prog,a.code_prog,a.no_version_prog,a.code_dcs,
+	code_module_p,b.nb_cred_act_prg,b.nb_crs_act_prg,
+	type_ses='   ',ind_mult_prog,nb_trim_insc=0,nb_trim_abs=0 
+	from est_admis a, etudiant e, programme p, bilan_sess_prog b
+	where a.cdperm = e.cdperm and a.code_prog = p.code_prog
+	and a.cdperm = b.cdperm and a.code_prog = b.code_prog 
+	and a.no_version_prog = p.no_version_prog
+	and b.no_session = '".$_REQUEST["session"]."' and $condMajeur and $condMin 
+	and b.code_lieu != '' and b.no_session >= a.no_session and
+	b.ind_etat_prog in ('I','F','A','B') and b.nb_crs_act_prg > 0 
+	and b.code_prog = '$codeProg'
+	and a.no_session in  (select no_session=max(no_session) from est_admis a2
+	where a2.code_prog = a.code_prog and a2.cdperm = a.cdperm 
+	and a2.no_session <= '".$_REQUEST["session"]."'
+	)
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+	
+
+if ($cycleProg > '1' ) {
+/*	Une table contenant le nombre de trimestre d'absences autorisées */
+	$sql = "declare global temporary table session.avant_$t2 as 
+		select b.no_session,b.cdperm,b.code_prog,session_adm=t1.no_session,nb_trim_abs=0
+		from bilan_sess_prog b, session.$t1 t1
+		where t1.cdperm = b.cdperm and t1.code_prog = b.code_prog 
+		and t1.no_session <= '".$_REQUEST["session"]."'  and b.no_session >= t1.no_session and	
+		b.ind_etat_prog = 'B'
+		on commit preserve rows
+		with norecovery";
+	$sigare->executeSql($sql);
+	$sql = "declare global temporary table session.$t2 as 
+		select cdperm,code_prog,session_adm,nb_trim_abs=count(no_session)
+		from session.avant_$t2
+		group by cdperm,code_prog,session_adm
+		on commit preserve rows
+		with norecovery";
+	$sigare->executeSql($sql);     	
+
+/*	Une table contenant le nombre de trimestres d'inscription */
+	$sql = "declare global temporary table session.avant_$t3 as 
+		select b.no_session,b.cdperm,b.code_prog,session_adm=t1.no_session,nb_trim_insc=0
+		from bilan_sess_prog b, session.$t1 t1
+		where t1.cdperm = b.cdperm and t1.code_prog = b.code_prog 
+		and t1.no_session <= '".$_REQUEST["session"]."'  and b.no_session >= t1.no_session and	
+		b.ind_etat_prog in ('I','F','A')
+		on commit preserve rows
+		with norecovery";
+	$sigare->executeSql($sql);     	
+
+	$sql = "declare global temporary table session.$t3 as 
+		select cdperm,code_prog,session_adm,nb_trim_insc=count(no_session)
+		from session.avant_$t3 t1
+		group by cdperm,code_prog,session_adm
+		on commit preserve rows
+		with norecovery";
+	$sigare->executeSql($sql);     	
+
+	$sql = "update session.$t1 t from session.$t2 t2
+			set nb_trim_abs =  t2.nb_trim_abs
+			where 
+		 t.cdperm = t2.cdperm and
+		 t.code_prog = t2.code_prog and
+		 t.no_session = t2.session_adm ";
+	    		 
+	$sigare->executeSql($sql);     	
+	$sql = "update session.$t1 t from session.$t3 t3
+			set nb_trim_insc =  t3.nb_trim_insc
+			where 
+		 t.cdperm = t3.cdperm and
+		 t.code_prog = t3.code_prog and
+		 t.no_session = t3.session_adm ";
+	    		 
+	$sigare->executeSql($sql);     	
+}
+
+/*	On identifie les étudiants susceptibles de diplômer */    
+$sql = "update session.$t1 t set type_ses = 'OUI' where exists
+	( select * from bilan_sess_prog b where
+	 t.cdperm = b.cdperm and
+	 t.code_prog = b.code_prog and
+	 t.no_session <= b.no_session and
+	 t.ind_etat_prog in ('I','B') and
+	 b.type_ses in ('V','W'))";
+    		 
+$sigare->executeSql($sql);     	
+
+
+/* C2 :  22853 Left Join sur la famille */
+$sql = "SELECT t1.*,
+							emcg.cdperm_mcgill AS matricule,
+							adr_etud_0,
+							adr_etud_1,
+							adr_etud_2,
+							adr_etud_3, 
+							code_pos_etud,
+							tel_res_etud,
+							adresse_cour , 
+							adr_elect_etud, 
+							tel_cell_etud, 
+							e.cdperm_meq, 
+							sexe_etud, 
+							date_nais_etud,
+							pro.desc_prov,
+							fam.prenom_mere,
+							fam.nom_mere,
+							fam.prenom_pere,
+							fam.nom_pere,
+							dip_pre.nom_dip
+				from etudiant e left join adresses_cour_etud a on e.cdperm = a.cdperm 
+				left join famille fam on e.cdperm = fam.cdperm,
+				session.$t1 t1 left join etudiant_mcgill emcg on t1.cdperm = emcg.cdperm,
+				province AS pro, est_admis AS ea,diplome_presente AS dip_pre
+				where t1.cdperm = e.cdperm 
+				AND ea.cdperm=t1.cdperm
+				AND ea.code_prog=t1.code_prog
+				AND ea.code_dip_pre=dip_pre.code_dip_pre
+				AND pro.code_prov=e.citoy_etud"; 
+$sql .= " order by cdperm, no_session desc";
+ 
+$sigare->executeSql($sql);     	
+
+
+
+/* 	On lit la table temporaire */     
+while ($sigare->recordSuivant()) {
+ 	$cdperm = $sigare->Record["cdperm"];
+	$etudiants[$cdperm]["cdperm_meq"] = $sigare->Record["cdperm_meq"];	     	
+	$etudiants[$cdperm]["matricule"] = $sigare->Record["matricule"];	     	
+	$etudiants[$cdperm]["code_prog"] = $sigare->Record["code_prog"];	     	
+	$etudiants[$cdperm]["ind_etat_prog"] = $sigare->Record["ind_etat_prog"];	     	
+    $etudiants[$cdperm]["no_session"] = $sigare->Record["no_session"];
+    $etudiants[$cdperm]["nom_etud"] = $sigare->Record["nom_etud"];
+    $etudiants[$cdperm]["prenom_etud"] = $sigare->Record["prenom_etud"];
+	$etudiants[$cdperm]["adresse_elect"] = $sigare->Record["adresse_cour"];
+	$etudiants[$cdperm]["nb_cred_reussis"] = $sigare->Record["nb_cred_reussis"];
+	$etudiants[$cdperm]["nb_cred_act_prg"] = $sigare->Record["nb_cred_act_prg"];
+	$etudiants[$cdperm]["nb_crs_act_prg"] = $sigare->Record["nb_crs_act_prg"];
+	$etudiants[$cdperm]["no_version_prog"] = $sigare->Record["no_version_prog"];
+	$etudiants[$cdperm]["code_dcs"] = $sigare->Record["code_dcs"];
+	$etudiants[$cdperm]["ind_mult_prog"] = $sigare->Record["ind_mult_prog"];
+	$etudiants[$cdperm]["moyenne_cum"] = $sigare->Record["moyenne_cum"];
+	$etudiants[$cdperm]["type_ses"] = $sigare->Record["type_ses"];
+	$etudiants[$cdperm]["adr_etud_0"] = trim($sigare->Record["adr_etud_0"]);
+	$etudiants[$cdperm]["adr_etud_1"] = trim($sigare->Record["adr_etud_1"]);
+	$etudiants[$cdperm]["adr_etud_2"] = trim($sigare->Record["adr_etud_2"]);
+	$etudiants[$cdperm]["adr_etud_3"] = trim($sigare->Record["adr_etud_3"]);
+	$etudiants[$cdperm]["code_pos_etud"] = $sigare->Record["code_pos_etud"];
+	$etudiants[$cdperm]["tel_res_etud"] = trim($sigare->Record["tel_res_etud"]);
+	$etudiants[$cdperm]["nb_trim_abs"] = trim($sigare->Record["nb_trim_abs"]);
+	$etudiants[$cdperm]["nb_trim_insc"] = trim($sigare->Record["nb_trim_insc"]);
+	$etudiants[$cdperm]["adr_elect_etud"] = trim($sigare->Record["adr_elect_etud"]);
+	$etudiants[$cdperm]["tel_cell_etud"] = trim($sigare->Record["tel_cell_etud"]);
+	$etudiants[$cdperm]["cdperm_meq"] = trim($sigare->Record["cdperm_meq"]);
+	$etudiants[$cdperm]["sexe_etud"] = trim($sigare->Record["sexe_etud"]);
+	$etudiants[$cdperm]["date_nais_etud"] = trim($sigare->Record["date_nais_etud"]);
+	$etudiants[$cdperm]["desc_prov"] = trim($sigare->Record["desc_prov"]);
+	$etudiants[$cdperm]["prenom_mere"] = trim($sigare->Record["prenom_mere"]);
+	$etudiants[$cdperm]["nom_mere"] = trim($sigare->Record["nom_mere"]);
+	$etudiants[$cdperm]["prenom_pere"] = trim($sigare->Record["prenom_pere"]);
+	$etudiants[$cdperm]["nom_pere"] = trim($sigare->Record["nom_pere"]);
+	$etudiants[$cdperm]["nom_dip"] = trim($sigare->Record["nom_dip"]);
+
+}
+
+/********* Ajout par Mathieu Landry (hummm oui table temporaire hummmm) *************/
+// Si le programme est 9983 on ajoute le sous programme
+if($_REQUEST["codeProg"] == "9983")
+{
+	$sql = "SELECT * FROM est_admis_elfcq WHERE no_session = '". $_REQUEST["session"] ."' AND cdperm IN (SELECT DISTINCT cdperm FROM session.$t1 t1)";
+	$sigare->executeSql($sql);  
+	while ($sigare->recordSuivant()) {
+		$etudiants[$sigare->Record["cdperm"]]["sous_prog"] = $sigare->Record["code_prog_elfcq"];
+	}
+}
+/********* Ajout par Mathieu Landry (hummm oui table temporaire hummmm) *************/
+
+$compteurLigne1=5;
+$compteurLigne2=5;
+$compteurLigne3=5;
+$compteurLigne4=5;
+$compteurLigne5=5;
+$compteurLigne6=5;
+foreach ($etudiants as $cdperm => $detail) {
+	
+/* si la moyenne cumulative est <= 2.0 on met en gris */
+	echo '
+	  <TR valign=top '.(($detail["moyenne_cum"] > 0.0 and $detail["moyenne_cum"] <= 2.0)?" bgcolor=lightgrey":"").'>';
+
+	echo  '<TD ALIGN="LEFT">' . $cdperm . '</TD>';
+		
+	echo  '
+	    <TD ALIGN="LEFT" nowrap>' . trim($detail["nom_etud"]) .", ".$detail["prenom_etud"]. '</TD>';
+	echo '
+	    <TD ALIGN="CENTER">' . $detail["no_session"] . '</TD>
+		<TD ALIGN="CENTER">' . $detail["no_version_prog"] . '</TD>
+	    <TD ALIGN="CENTER">'. $detail["ind_etat_prog"] .'</TD>
+	    <TD ALIGN="CENTER">' . $detail["nb_cred_reussis"] . '</TD>
+	    <TD ALIGN="CENTER">' . $detail["moyenne_cum"] . '</TD>';
+   	echo  '
+	    <TD ALIGN="CENTER">' . (($detail["ind_mult_prog"]=="M")?"*":"&nbsp;")
+ 		. '</TD>';
+		echo  '
+	    <TD ALIGN="CENTER">' . (($detail["type_ses"]=="OUI")?$detail["type_ses"]:"&nbsp;") . '</TD>
+	    <TD ALIGN="CENTER">'.$detail["nb_cred_act_prg"].'</TD>
+		<TD ALIGN="CENTER"><A href="javascript:popUp(\'liste_cours_etud.html?session='.$session.'&cdperm='.$cdperm.'&codeProg='.$codeProg.'\')" title="Cours de l\'&eacute;tudiant">'.$detail["nb_crs_act_prg"].'</A></TD>';
+	if ($cycleProg > '1') echo  '
+	    <TD ALIGN="CENTER">'.$detail["nb_trim_abs"].'</TD>
+	    <TD ALIGN="CENTER">'.$detail["nb_trim_insc"].'</TD>';
+	echo  '
+	</tr>';
+	
+		$nb_occ++;
+
+/*	On enregistre l'information affichée dans le fichier excel */
+		
+	ecritLigne('1',$compteurLigne1);
+	ecritLigne('2',$compteurLigne2);
+	ecritLigne('3',$compteurLigne3);
+	ecritLigne('4',$compteurLigne4);
+	
+	$compteurCol1=34;
+	$compteurCol2=11;
+	$sql="select e.sigle_cours,e.resultat_crs,c.nb_credits,c.tit_long_crs,e.grp_cours,
+	cc.code_clarder 
+		from est_inscrit e, cours_universel c left join cours_clarder cc on 
+		c.sigle_cours = cc.sigle_cours and c.code_instit = cc.code_instit
+		and '$session' between cc.trim_deb_clarder and cc.trim_fin_clarder
+		where cdperm = '$cdperm' and no_session = '$session'
+			and code_prog = '$codeProg' and sta_ins in ('A','N') and
+			e.sigle_cours = c.sigle_cours and c.code_instit = '978003'
+			
+		union
+		select b.sigle_cours,resultat_crs=resultat,c.nb_credits,c.tit_long_crs,grp_cours='00',
+			cc.code_clarder
+		from bordereaux_transf b, cours_universel c left join cours_clarder cc on
+		c.sigle_cours = cc.sigle_cours and c.code_instit = cc.code_instit
+		and '$session' between cc.trim_deb_clarder and cc.trim_fin_clarder
+		where cdperm = '$cdperm' and no_session = '$session'
+			and code_prog = '$codeProg' and sta_ins in ('A','N')
+			and b.sigle_cours = c.sigle_cours and c.code_instit != '978003' ";
+	$sigare->executeSql($sql);
+	
+	
+	
+	while ($sigare->recordSuivant()){
+		ecritFinLigne('1',$compteurLigne1,$compteurCol1);
+		ecritFinLigne('2',$compteurLigne2,$compteurCol2);
+		ecritFinLigne('3',$compteurLigne3,11);
+		ecritFinLigne('4',$compteurLigne4,34);
+		ecritLigne('5',$compteurLigne5);
+		ecritFinLigne('5',$compteurLigne5,11);
+		ecritLigne('6',$compteurLigne6);
+		ecritFinLigne('6',$compteurLigne6,4);
+		$compteurCol1+=2;
+		$compteurCol2+=2;
+		$compteurLigne3++;
+		$compteurLigne4++;
+		$compteurLigne5++;
+		$compteurLigne6++;
+	};
+	$compteurLigne1++;
+	$compteurLigne2++;
+	$compteurLigne3++;		
+	$compteurLigne4++;		
+	$compteurLigne5++;		
+}; /* foreach */
+
+//pour la feuille format 7
+$sql="SELECT ei.cdperm,
+						ei.sigle_cours ,
+						cu.tit_tres_long,
+						etu.prenom_etud,
+						etu.nom_etud,
+						eim.resultat_crs,
+						eim.res_en_pourc,
+						emcg.cdperm_mcgill,
+						eim.no_seq
+			FROM est_inscrit AS ei left join est_inscrit_mcgill AS eim on ei.cdperm = eim.cdperm AND ei.no_session = eim.no_session AND ei.code_prog=eim.code_prog AND ei.grp_cours=eim.grp_cours AND ei.sigle_cours=eim.sigle_cours LEFT JOIN etudiant_mcgill AS emcg ON ei.cdperm=emcg.cdperm,
+			cours_universel AS cu, etudiant AS etu 
+			WHERE cu.sigle_cours=ei.sigle_cours
+			AND etu.cdperm=ei.cdperm 
+			AND ei.code_prog='" .  $codeProg . "'
+			AND ei.no_session='$session'
+			AND ( ei.sta_ins='N' OR ei.sta_ins='A') 
+			ORDER BY ei.sigle_cours,ei.cdperm,eim.no_seq";
+$sigare->executeSql($sql);     	
+$row=5;
+while ($sigare->recordSuivant()) {
+		if ($sigare->Record["no_seq"]==1 or is_null($sigare->Record["no_seq"]) )
+			{
+				$myxls7->write($row, 0, $sigare->Record["sigle_cours"]	,$col_format);	
+				$myxls7->write($row, 1, $sigare->Record["tit_tres_long"]	,$col_format);	
+				$myxls7->write($row, 2, $sigare->Record["cdperm"]	,$col_format);	
+				$myxls7->write($row, 3, $sigare->Record["nom_etud"]	,$col_format);	
+				$myxls7->write($row, 4, $sigare->Record["prenom_etud"]	,$col_format);
+				$myxls7->write($row, 5, $sigare->Record["resultat_crs"]	,$col_format);	
+				$myxls7->write($row, 6, $sigare->Record["res_en_pourc"]	,$col_format);
+				$myxls7->write($row, 11, $sigare->Record["cdperm_mcgill"]	,$col_format);	
+			}
+		if ($sigare->Record["no_seq"]==2)
+			{
+				$row--;
+				$myxls7->write($row, 7, $sigare->Record["resultat_crs"]	,$col_format);	
+				$myxls7->write($row, 8, $sigare->Record["res_en_pourc"]	,$col_format);
+			}
+		if ($sigare->Record["no_seq"]==3)
+			{
+				$row--;
+				$myxls7->write($row, 9, $sigare->Record["resultat_crs"]	,$col_format);	
+				$myxls7->write($row, 10, $sigare->Record["res_en_pourc"]	,$col_format);
+			}
+
+	$row++;
+}
+
+
+
+
+     
+if ($nb_occ == 0) {
+	echo("<p align=center> Aucune occurence trouvée"); 
+} else {
+	echo '
+	</table>';
+	echo ('<p>Nombre d\'occurences: ' . $nb_occ );
+}
+$workbook->close();
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

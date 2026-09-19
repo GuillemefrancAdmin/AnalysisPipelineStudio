@@ -1,0 +1,233 @@
+<?php
+/*Description: enregistrement des données du formulaire d'entrée des résultats de travaux individuels (drew006.html)*/
+
+ob_start();
+include("../config/config.php");
+include ($fonctions_dre);
+include($request_var); 	//récupération des variables de session
+$besoinSigare=1;
+$titrePage="Entrée des résultats d'appréciation";
+$page = 'drew006.html';
+$pageAImprimer=false;
+include($header);
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "drew004.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+			  "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de;
+              
+// Adresse pour actualiser la page
+$url_actualise = "drew006.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+			  	 "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de .
+	             "&no_colonne=". $no_colonne ."&affiche_abandon=". $affiche_abandon;        
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+
+// Redirection si $acces = 1	                      *
+if ($acces == 1){
+	include ($ferme_base);
+	Header("Location: " . $url_actualise);
+	exit;
+}
+
+// Variable boolean définissant si il y a eu une modification a la BD ou non
+$Modification = false;
+
+// ********************************************************************************
+// * 							Fonctions PHP utiles	 			              *
+// ********************************************************************************
+
+// Fonction de pour l'affichage uniforme des nombres
+function enregistre_nombre($nombre)
+{
+	if ($nombre != "")
+    {
+		for ($i = 0; $i < strlen($nombre); $i++)
+		{
+			if ((substr($nombre, $i ,1) < '0' || substr($nombre, $i, 1) > '9') && 
+        	      substr($nombre, $i, 1) != '.' &&  substr($nombre, $i, 1) != ',' && substr($nombre, $i, 1) != '-' && substr($nombre, $i, 1) != ''
+				  &&  substr($nombre, $i, 1) != 'e' &&  substr($nombre, $i, 1) != '+')
+	           return $nombre;
+  		}
+    
+	   	$nombre = str_replace(",", ".", $nombre);
+   		$nombre = round($nombre,2);
+	    $nombre = str_replace(",", ".", $nombre);
+            
+    	return $nombre;
+  	}
+    else
+    	return $nombre;   
+}
+
+// ********************************************************************************
+// * 						Enregistrement des données   					      *
+// ********************************************************************************
+
+// Construction du tableau [Code Permanant][Notes] des étudiants en question
+for ($i = 0; $i < $nbr_etudiant; $i++)
+{
+	$tab_temp = explode("*", $Tableau_Etudiant_Temp[$i]);
+      
+    $Tab_cdperm_note[$i][0] = $tab_temp[0];
+    $Tab_cdperm_note[$i][1] = $tab_temp[1];
+}
+
+// Enregistrements des notes des étudiants dans la base de données
+for ($i = 0; $i < $nbr_etudiant; $i++)
+{  
+    $temp = "et" . ($i+1) ."_note";
+	$note = enregistre_nombre($$temp);
+    
+ 	if ($Tab_cdperm_note[$i][1] != "")
+    {
+    	if ($note != "")
+        {
+    		if ($note != $Tab_cdperm_note[$i][1])
+        	{
+    			$sql = "update ". $table_ses_ferm_notes ." ".
+        			   "set date_maj = date('NOW'), note_cote = '". $note ."' ".
+           	   		   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+                	   "and no_colonne = '$no_colonne' and cdperm = '". $Tab_cdperm_note[$i][0] ."'";
+        		$sigare->executeSql($sql);
+            	$Modification = true;
+            	
+				$modif_note = true;
+            	
+          	}
+        }
+        else
+        {		
+    		$sql = "delete from ". $table_ses_ferm_notes ." ".
+           		   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+              	   "and no_colonne = '$no_colonne' and cdperm = '". $Tab_cdperm_note[$i][0] ."'";
+        	$sigare->executeSql($sql);
+            $Modification = true;
+            
+            $modif_note = true;           	
+      	}
+    }
+    else
+    {
+    	if ($note != "")
+        {
+			// S.G. C2:18330
+			// Vérifier si la row existe avant l'insert.
+			$sql = "select count(*) as row_count from ".$table_ses_ferm_notes.
+				   " where no_session = '".$session1."'".
+				   " and sigle_cours = '".$sigle."'".
+				   " and grp_cours = '".$groupe."'".
+				   " and no_colonne = ".$no_colonne.
+				   " and cdperm = '".$Tab_cdperm_note[$i][0]."'";
+			$sigare->executeSql($sql);
+			$sigare->recordSuivant();
+			$row_count = $sigare->Record["row_count"];
+			if ($row_count == 0)
+			{			
+				$sql = "insert into ". $table_ses_ferm_notes ." ".
+					   "(no_session, sigle_cours, grp_cours, no_colonne, cdperm, note_cote,date_maj) ".
+					   "values ('$session1', '$sigle', '$groupe', $no_colonne, '" .$Tab_cdperm_note[$i][0] ."', '". $note ."',date('NOW'))";
+				$sigare->executeSql($sql);            
+			}
+			else
+			{
+				$sql = "update ". $table_ses_ferm_notes ." ".
+        			   "set date_maj = date('NOW'), note_cote = '". $note ."' ".
+           	   		   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+                	   "and no_colonne = '$no_colonne' and cdperm = '". $Tab_cdperm_note[$i][0] ."'";
+        		$sigare->executeSql($sql);
+			}
+            $Modification = true;
+            $modif_note = true;
+        }
+    }  
+}
+
+
+
+// Enregistrement de la diffusion si il y a lieu
+if ($diffusion != $anc_diffusion)
+{
+	$sql = "update dre_entete_col_notes set diffusion = '$diffusion' ".
+    	   "where no_session = '$session1' and no_emp = '$matricule' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+           "and no_colonne = '$no_colonne'";
+   	$sigare->executeSql($sql);
+    $Modification = true;  
+}
+
+//si la condition est bonne faire le calcul pour les étudiants en difficultés
+if ($modif_note && !$superviseR)
+{
+	include ($calcul_diff);
+}
+
+?>
+
+<!-- Affichage de la barre de titre -->
+
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+<div align="center"><FONT SIZE=+2><B><? echo $titrePage ?></B></font></div>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+
+<!-- Menu d'option -->
+<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+<TR>
+<?
+	// Si il y a un niveau supérieur
+    if ($Niveau_Sup != "")
+    {
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+    	<A HREF="<? echo $Niveau_Sup; ?>">
+    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+	    </A>
+    	&nbsp;&nbsp;
+	</TH>
+<?
+	}
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+        <A HREF="<? echo $url_actualise ?>">
+        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;
+  	</TH>
+</TR>
+</TABLE>
+
+<?
+// ********************************************************************************
+// *							Affichage de la page		  	      			  *
+// ********************************************************************************
+
+
+if ($Modification)
+	$erreur = 4;
+else
+	$erreur = 5;
+	
+include ($msg_erreur);
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+$_SESSION["acces"] = 1;
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

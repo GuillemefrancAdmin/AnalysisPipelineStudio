@@ -1,0 +1,385 @@
+<?
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+//include($request_var); 		//récupération des variables de session
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinSigareBiq=1;
+
+//titre et lien de la page
+$titrePage="Appréciation de la qualité de l'enseignement";
+
+// Inclure le header
+$fic_css_section = $fic_css_biq;
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+include($c_gestion_erreurs);
+require_once($fonctions_eva);
+require_once($fonctions_sigare);
+
+//Appel la fonction pour décoder l'url 
+base64_param($_GET["param"]);
+
+$params = $_GET;
+
+$code_usager = $_SESSION["matricule"];
+
+
+//Fonctions nécessaires pour la page
+
+
+if(!empty($_GET["no_session"]))
+{
+   $vars = $_GET;
+   $vars["nom_prof"] = getNomEnseignant($sigare, $vars["no_emp"]);
+	 $statut_ens = getStatutEnseignantEva($sigare,$vars["no_session"],$vars["no_emp"]);
+}
+else if(!empty($_POST["no_session"]))
+{
+   $vars = $_POST;
+   $vars["nom_prof"] = getNomEnseignant($sigare, $vars["no_emp"]);
+	 $statut_ens = getStatutEnseignantEva($sigare,$vars["no_session"],$vars["no_emp"]);
+}
+else
+{
+   exit();
+}
+
+# l'affichage de l'icône du rapport pdf
+
+if ($type_operation && $type_operation == "enregistrer" && (!empty($_GET["no_session"]) || !empty($_POST["no_session"])))
+{
+		$reponse_var_context = "";
+
+    $sigare_biq->beginTransaction();
+    
+		for($i=1; $i <= $nbligne; $i++)
+	  {
+	    $no_session = $vars["no_session"];
+      $sigle_cours = $vars["sigle_cours"];
+      $grp_cours = $vars["grp_cours"];
+      $no_emp = $vars["no_emp"];
+      $compte = 0;
+	    $rqt_present = "SELECT count(no_emp) as compte
+                       FROM BIQ_REPONSE_VAR_CONTEXT
+											 WHERE
+                          no_session = '$no_session' and
+                          no_quest_var_context = '$i' and
+												  sigle_cours = '$sigle_cours' and
+												  grp_cours = '$grp_cours' and
+													no_emp = '$no_emp'";
+
+			$sigare_biq->executeSql($rqt_present);
+      if ($sigare_biq->recordSuivant())
+      {
+         $compte = $sigare_biq->Record["compte"];
+      }
+	    $reponse_var_context = "\$question_$i";
+	    eval("\$reponse_var_context = \"$reponse_var_context\";");
+      #echo "$i = $reponse_var_context <br>";
+
+      if ($compte < 1)
+      {
+          $reponse_var_context = trim($reponse_var_context);
+					#$reponse_var_context = str_replace("'","''",$reponse_var_context);
+					if (trim($reponse_var_context) != "")
+          {
+             $insert = "INSERT INTO BIQ_REPONSE_VAR_CONTEXT
+			             (no_session,
+					      no_quest_var_context,
+					      sigle_cours,
+                   			 grp_cours,
+						 no_emp,
+						 reponse_var_context)
+			             VALUES
+			             ($no_session,
+			              $i,
+			              '$sigle_cours',
+                    		'$grp_cours',
+						'$no_emp',
+						".mssql_escape($reponse_var_context).")";
+
+             $sigare_biq->executeSql($insert);
+          }
+      }
+      else
+      {
+          $reponse_var_context = trim($reponse_var_context);
+          if ($reponse_var_context != "")
+          {
+             $update = "UPDATE BIQ_REPONSE_VAR_CONTEXT
+                        SET
+ 				    		reponse_var_context = ".mssql_escape($reponse_var_context)."
+			         WHERE
+			         		no_session = '$no_session' and
+			         		no_quest_var_context = $i and
+			         		sigle_cours = '$sigle_cours' and
+                        		grp_cours = '$grp_cours' and
+				    		no_emp = '$no_emp'";
+             $sigare_biq->executeSql($update);
+          }
+          else
+          {
+             $delete = "DELETE
+                        FROM BIQ_REPONSE_VAR_CONTEXT
+			         WHERE
+			         		no_session = '$no_session' and
+			              	no_quest_var_context = $i and
+			              	sigle_cours = '$sigle_cours' and
+                    		grp_cours = '$grp_cours' and
+						no_emp = '$no_emp'";
+             $sigare_biq->executeSql($delete);
+
+          }
+      }
+		}
+
+    if(!$sigare_biq->commit());
+    {
+      $enregistrement_reussis = true;
+    }
+}
+else if ($type_operation && $type_operation == "effacer" && (!empty($_GET["no_session"]) || !empty($_POST["no_session"])))
+{
+	    $no_session = $vars["no_session"];
+      $sigle_cours = $vars["sigle_cours"];
+      $grp_cours = $vars["grp_cours"];
+      $no_emp = $vars["no_emp"];
+      $delete = "DELETE
+                 FROM BIQ_REPONSE_VAR_CONTEXT
+			  WHERE
+			  	no_session = '$no_session' and
+			     sigle_cours = '$sigle_cours' and
+                    grp_cours = '$grp_cours' and
+				no_emp = '$no_emp'";
+      $sigare_biq->executeSql($delete);
+}
+
+$rqt_rap_present = "SELECT count(distinct no_emp) as compte
+                    FROM BIQ_REPONSE_VAR_CONTEXT
+				WHERE
+                    	no_session = '" . $vars["no_session"] ."' and " .
+					"sigle_cours = '" . $vars["sigle_cours"] . "' and " .
+					"grp_cours = '" . $vars["grp_cours"] . "' and " .
+					"no_emp = '" . $vars["no_emp"] . "'";
+$sigare_biq->executeSql($rqt_rap_present);
+$pdf_accessible = 0;
+$pageRapportpdf = "";
+if ($sigare_biq->recordSuivant())
+{
+  $titre_cours_encode = urlencode($vars["titre_cours"]);
+  $pdf_accessible = $sigare_biq->Record["compte"];
+  $pageRapportpdf = "rappdf_evaw011e.html?sigle_cours=" . $vars['sigle_cours'] ."&grp_cours=". $vars['grp_cours']. "&no_emp=" . $vars['no_emp'] ."&no_session=" . $vars['no_session']. "&titre_cours=" .   $titre_cours_encode;
+}
+
+?>
+
+<style>	
+#listeProgrammes {
+	margin-left:5px;
+	width : 700px;
+	}
+
+#listeProgrammes td {
+	background:#FFF;
+	text-align:left;
+	}
+
+#CritereSelectionSommaireMesure {
+	margin-left:5px;
+}
+
+#trimestre {
+	margin-left:30px;
+}
+
+#select_questionnaire {
+	margin-left:2px;
+}
+
+#question_1
+{
+   width: 600px;
+   font-size: small;;
+   font-family: Arial, Helvetica, sans-serif;
+}
+
+.style2
+{
+   width: 340px;
+   text-align: left;
+}
+table{width: 100%;border-style: none;}
+td{
+ 	border-style: none;
+	text-align: left;
+}
+
+</style>
+
+
+<!-- Javascript ici -->
+
+<script type="text/javascript">
+
+var nbligne = <?=(count($libelle_choix));?>;
+
+function valider_form(type_operation)
+{
+
+  document.form1.type_operation.value = type_operation;
+
+//  alert (nbligne);
+
+
+  if (type_operation == "effacer")
+  {
+     if (!confirm("ATTENTION !!! Vous allez effacer définitivement votre fiche des variables contextuelles. Voulez-vous vraiment l'effacer ?")) 
+     {
+       return false;
+     }
+  }
+
+  // Lancer le formulaire
+  document.form1.submit();
+
+}
+</script>
+
+<div id="partie_droite">
+
+	<form name="form1" id="form1" action="<?=$_SERVER['PHP_SELF'];?>" method="post">
+  <h1 style="text-align: right">ANNEXE H-3</h1>
+	<h1>Fiche des variables contextuelles</h1>
+
+	<div id="boite_outils">
+
+	  <a href="#"> <img src="<?=$url_img;?>enregistrer.gif" onclick="return valider_form('enregistrer');" title="Enregistrer" alt="Enregistrer" align="center"/> </a> 
+<?
+    if($pdf_accessible > 0)
+    {
+?>
+	      <img src="<?=$url_img;?>separateur.gif" align="center"/>
+	      <a target="_new" href="<? echo $pageRapportpdf;?>">
+        <img src="<?=$url_img;?>adobereader.jpg" alt="Adobe reader" title="Adobe Reader" align="center" /></a>
+<?
+    }
+?>
+	  <img src="<?=$url_img;?>separateur.gif" align="center"/>
+	  <a HREF="#"> <img src="<?=$url_img;?>poubelle.gif" onclick="return valider_form('effacer');" title="Effacer" alt="Enlever un choix réponse" align="center"/> </a>
+
+	</div>
+
+
+   <h3 style="text-align: center">Appréciation des enseignements<br />(fiche pour la, le titulaire du cours)</h3>
+   <fieldset id="objectif" style="text-align: justify">
+            <legend><b>OBJECTIF</b></legend>
+            Cette fiche vise à identifier les conditions particulières d'une activité d'enseignement de façon à ce qu'elles
+            soient prises en considération dans l'appréciation des enseignements et permettent 
+            une meilleure interprétation des résultats. Les rubriques qui suivent doivent 
+            être considérées comme indicatives et l'enseignante doit se sentir libre d'y 
+            consigner les commentaires qu'elle juge pertinents. Elle permettra d'identifier 
+            des améliorations possibles aux conditions d'enseignement.
+   </fieldset>
+   <hr />
+        <fieldset id="info_generale">
+            <legend><b>INFORMATIONS GÉNÉRALES</b></legend>
+           <table>
+                <tr>
+                    <td class="style2" >
+                        <label id="label1" for="nom_prenom_emp"><b>Nom: </b><?= $vars["nom_prof"]?></label>
+	     									<input id="no_emp" name="no_emp" type="hidden" value="<?= $vars["no_emp"]?>" />
+                    </td>
+                    <td class="style1">
+                        <label id="label_desc_ens" for="desc_ens"><b>Statut: </b><?= $statut_ens["desc_sta_ens"]?></label>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="style2">
+                        <label id="label_sigle_titre_cours" for="sigle"><b>Sigle: </b><?= $vars["sigle_cours"] ." - " . $vars["grp_cours"] ?></label>
+	     									<input id="sigle_cours" name="sigle_cours" type="hidden" value="<?= $vars["sigle_cours"]?>" />
+    									  <input id="grp_cours" name="grp_cours" type="hidden" value="<?= $vars["grp_cours"]?>" />
+                    </td>
+                    <td class="style1">
+                        <label id="label_no_session" for="no_session"><b>Trimestre: </b><?= nomTrimestre($vars["no_session"])?></label>
+	     									<input id="no_session" name="no_session" type="hidden" value="<?= $vars["no_session"]?>" />
+                    </td>
+                </tr>
+                <tr>
+                    <td class="style2">
+                        <label id="label_sigle_titre_cours" for="titre_cours"><b>Titre: </b><?= $vars["titre_cours"]?></label>
+	     									<input id="titre_cours" name="titre_cours" type="hidden" value="<?= $vars["titre_cours"]?>" />
+                    </td>
+                    <td class="style1">
+												&nbsp;
+                    </td>
+                </tr>
+            </table>
+        </fieldset>
+				<br />
+        <hr />
+        <fieldset id="remarque_commentaire">
+            <legend><b>REMARQUES ET COMMENATAIRES</b></legend>
+            <br />
+
+            <ol>
+<?
+						$tableau_questionnaire = getQuestionnaire_var_context();
+						$nbligne = count($tableau_questionnaire);
+						for($i=1; $i <= $nbligne; $i++)
+	    			{
+								$reponse_var_context = getReponsesQuestionnaire_var_context($tableau_questionnaire[$i]["no_quest_var_context"],$vars["no_session"],$vars["sigle_cours"],$vars["grp_cours"],$vars["no_emp"]);
+?>
+                <li>
+                    <b>
+                    <label id="label_question_1>" for="question_<?= $i?>"><?= $tableau_questionnaire[$i]["question_var_context"]; ?></label></b>
+                    <br />
+                    <textarea id="question_1" name="question_<?= $i?>" rows="4"><?= $reponse_var_context ?></textarea>
+
+                </li>
+<?
+					 }
+?>
+            </ol>
+
+        </fieldset>
+			 <p />
+
+   <br />
+	  <input id="type_operation" name="type_operation" type="hidden" value="" />
+	  <input id="nbligne" name="nbligne" type="hidden" value="<?= $nbligne?>" />
+
+
+  </form>
+</div>
+
+<?
+   
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+?>

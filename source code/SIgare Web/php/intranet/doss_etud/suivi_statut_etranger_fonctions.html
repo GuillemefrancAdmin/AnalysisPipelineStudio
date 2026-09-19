@@ -1,0 +1,1600 @@
+<?
+
+
+
+
+//function qui permet de sauver les documents
+function save_doc_todb()
+	{
+		global $sigare;
+		global $dern_sess_fermee;
+		$dateavis = strtotime ( '-1 month' , strtotime ($_SESSION["date_echeance"] ) ) ;
+		$dateavis = date ( 'mdy' , $dateavis );
+		//si la case exemption a été coché ou si c est une assurance hospitalisation
+		if ($_REQUEST["modif_exemption"]=='on' OR $_REQUEST["cbo_modif_typedoc"] =='3') 
+			{
+				$exemption='O';
+			}
+		else 
+			{
+				$exemption='N';
+			}
+			
+		if($_REQUEST["cbo_modif_typedoc"] =='1')
+		{
+			$cycle_caq = $_REQUEST["cbo_modif_cycledoc"];
+		}
+		else
+		{
+			$cycle_caq = 0;
+		}
+		
+		/**********************************************************************
+		Remplir le tableau pour les trimestres d'inscriptions
+		**********************************************************************/
+		$anneetrim=2011;
+		for ($cletrimestres=1;$cletrimestres < 100;$cletrimestres+=1)
+			{
+				$trim=1;
+				$trim_date[$cletrimestres]["no_session"] = $anneetrim . $trim;	
+				$trim_date[$cletrimestres]["date_deb_trim"] = $anneetrim . "-01-01";	
+				$trim_date[$cletrimestres]["date_fin_trim"] = $anneetrim . "-04-30";
+				$trim+=1;
+				$cletrimestres+=1;			
+				$trim_date[$cletrimestres]["no_session"] = $anneetrim . $trim;	
+				$trim_date[$cletrimestres]["date_deb_trim"] = $anneetrim . "-05-01";	
+				$trim_date[$cletrimestres]["date_fin_trim"] = $anneetrim . "-08-31";
+				$trim+=1;
+				$cletrimestres+=1;			
+				$trim_date[$cletrimestres]["no_session"] = $anneetrim . $trim;	
+				$trim_date[$cletrimestres]["date_deb_trim"] = $anneetrim . "-09-01";	
+				$trim_date[$cletrimestres]["date_fin_trim"] = $anneetrim . "-12-31";
+				$anneetrim += 1;
+			}
+			
+
+			
+			$sql = "insert into document_etud_inter (cdperm , date_debut_doc, code_document, date_echeance_doc, date_avis_renouv, date_maj, usager_maj, date_p_avis_renouv, exemption, code_comment, flag_ombrage, date_delivrance, numero_divers, date_deb_ass_mal,date_fin_ass_mal, cycle_caq ) 
+																							values ('" . $_SESSION["code_perm"] . "',
+																											'" . datesigare($_SESSION["date_creation"],"1") . "',
+																											'" . $_REQUEST["cbo_modif_typedoc"] . "',
+																											'" . datesigare($_SESSION["date_echeance"],"2") . "',
+																											'" . $dateavis  . "' ,
+																											'" . date("mdy") . "',
+																											'" . $_SESSION["matricule"] . "',
+																											'' ,
+																											'" . $exemption . "',
+																											'',
+																											'N',
+																											'" . datesigare($_SESSION["modif_dtdelivrance"],"3") . "',
+																										  '" . stripslashes(str_replace("'", "''", $_REQUEST["modif_txt_numeroinfodoc"])) . "',
+																											  '',
+																											  '',
+																										  ".$cycle_caq.")"; 
+			$sigare->executeSql($sql);
+			$max_session;
+			$sql = "SELECT MAX(no_session) AS max_session
+				    FROM bilan_sess_prog
+					WHERE cdperm = '" . $_SESSION["code_perm"] . "'";						 
+			$sigare->executeSql($sql);
+			$sigare->recordSuivant();
+			$max_session  = $sigare->Record["max_session"];
+
+			//ici on boucle pour creer le nb de trimestres requis
+			for ($index=1;$index < $cletrimestres;$index += 1)
+				{
+					//change le format de date de aaaa-mm-jj pour jj-mm-aaaa
+					//pour la fonction valider_date_avant de l include commun/fonctions/fonctions_date.inc
+					$date_debut_trim = str_replace('-','',$trim_date[$index]["date_deb_trim"]);
+					$date_creation = str_replace('-','',$_SESSION["date_creation"]);
+					$date_fin_trim = str_replace('-','',$trim_date[$index]["date_fin_trim"]);
+					$date_echeance = str_replace('-','',$_SESSION["date_echeance"]);
+					//fin du changement de format de date
+					//if pour creer des trimestres d.inscription jusqu a  la date d echeance	
+					//On ajoute la vérification pour le trimestre d admission doit etre egal ou plus grand que le trim_inscript 
+					//qu on tente d entrer
+					
+					if ($date_creation <= $date_fin_trim AND
+						  $date_echeance >= $date_debut_trim AND
+							$trim_date[$index]["no_session"] >= $_SESSION["trim_adm"])
+						{
+							if ($exemption=='O') 
+								$statuttrimestre = '4'; //statut exempté
+							else
+								$statuttrimestre = '1'; // statut autorisé à s'inscrire
+							//autorisé a s'inscrire = '1'
+							if ($date_echeance >= $date_fin_trim)
+								{
+									//insert into  trim_inscrip si la date echeance dépasse la date de fin du trimeste alors
+									//on le met en statut autorisé a s'inscrire
+									remplacement_trimestre($trim_date[$index]["no_session"],$cycle_caq);
+	
+									$sql = "insert into trim_inscrip (cdperm, date_debut_doc, code_document, no_session, date_maj, usager_maj, type_inscript, code_comment, flag_ombrage, nb_mois, cycle_caq) 
+																									values ('" . $_SESSION["code_perm"] . "',
+																												 '" . datesigare($_SESSION["date_creation"],"ici") . "',
+																												 '" . $_REQUEST["cbo_modif_typedoc"] . "',
+																												 '". $trim_date[$index]["no_session"] ."',
+																												 '" . date("mdy") . "',
+																												 '" . $_SESSION["matricule"] . "',
+																												 '". $statuttrimestre ."',
+																												 '" . $_REQUEST["cbo_modif_comment"] . "',
+																												 'N',
+																												 '',
+																												 '" . $cycle_caq . "')";
+									$sigare->executeSql($sql);
+								}
+							else
+								{
+									//insert into  trim_inscrip si la date echeance NE dépasse PAS la date de fin du trimeste alors
+									//on le met en statut document a renouveler a et on sort de la boucle for
+									//document a renouveler = '5' et code de commentaire = '114', '209' ou 501 (Aucune preuve de renovellement fournie par l'étudiant 
+									$choix_code_comment = '';
+									switch ($_REQUEST["cbo_modif_typedoc"] )
+										{
+											case '1': /* Si CAQ */
+												$choix_code_comment = '114';
+												break;
+											case '2': /* Si PE */
+												$choix_code_comment = '209';
+												break;
+											case '5': /* Si PT */
+												$choix_code_comment = '501';
+												break;
+											break;
+										}
+									$sql = "insert into trim_inscrip (cdperm, date_debut_doc, code_document, no_session, date_maj, usager_maj, type_inscript, code_comment, flag_ombrage, nb_mois, cycle_caq) 
+																										values ('" . $_SESSION["code_perm"] . "',
+																													 '" . datesigare($_SESSION["date_creation"]) . "',
+																													 '" . $_REQUEST["cbo_modif_typedoc"] . "',
+																													 '". $trim_date[$index]["no_session"] ."',
+																													 '" . date("mdy") . "',
+																													 '" . $_SESSION["matricule"] . "',
+																													 '5',
+																													 '" . $choix_code_comment . "',
+																													 'N',
+																													 '',
+																													 '" . $cycle_caq . "')"; //champs nb_mois = '' parce que ce n'est pas une assurance maladie
+									$sigare->executeSql($sql);
+								}
+ 
+							if ($_REQUEST["cbo_modif_typedoc"]== 5 OR $_REQUEST["cbo_modif_typedoc"] == 2 ) /* Si l'ajout = permis de travail ou d'étude */
+                                {		
+									/* Initialisation des variables */
+									$update_bilan_socio = false; 
+									$valeur_sta_can_etud = 5; /* Par défaut on priorise un sta_can_etud à 5 */ 									
+									$nbr = 0;
+									
+									if ($_REQUEST["cbo_modif_typedoc"] == 2) /* Si un PE est ajouté */
+										{
+										$update_bilan_socio = true;
+										$valeur_sta_can_etud = 5;
+										}
+									else if ($_REQUEST["cbo_modif_typedoc"] == 5 and $trim_date[$index]["no_session"] <= $max_session ) /* Si un PT est ajouté, on cherche s'il a un PE */
+										{	
+											$sql= "SELECT count (*) as nbr_pe
+										           FROM document_etud_inter, sessions
+										           WHERE document_etud_inter.code_document = 2 AND
+														 document_etud_inter.date_delivrance < sessions.date_fin_trim AND /* Date delivrance doit être active avant la fin du trim.*/
+														 document_etud_inter.date_echeance_doc >= sessions.date_fin_trim AND
+														 sessions.no_session = '" . $trim_date[$index]["no_session"] . "' AND
+														 document_etud_inter.cdperm = '" . $_SESSION["code_perm"] . "'";
+												 
+											$sigare->executeSql($sql);
+											$sigare->recordSuivant();
+											$nbr  = $sigare->Record["nbr_pe"];
+											if ( $nbr == 0 ) /* Si aucun permis d'étude on update le bilan et le socio. et sta_can_etud = 6*/
+												{
+													$update_bilan_socio = true;
+													$valeur_sta_can_etud = 6;
+												}
+										}	
+										if ( $update_bilan_socio == true)
+											{		
+												$sql= "UPDATE bilan_sess_prog set sta_can_etud ='" . $valeur_sta_can_etud . "', code_usager='" . $_SESSION["matricule"] . "',date_maj='" . date("mdy H:i:s") . "' 
+													   WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+													   AND code_prog = '" . $_SESSION["code_prog"]. "'
+													   AND no_session = '" . $trim_date[$index]["no_session"] . "'
+													   AND sta_can_etud not in ('E','4')";	 /* Si = E ou 4, on ne doit pas mettre 5 ou 6 dans le bilan. */						   
+												$sigare->executeSql($sql);		
+												$sql= "update etudiant set sta_can_etud ='" . $valeur_sta_can_etud . "', code_usager='" . $_SESSION["matricule"] . "',date_maj='" . date("mdy H:i:s") . "' 
+													   WHERE cdperm = '" . $_SESSION["code_perm"] . "'";			
+												$sigare->executeSql($sql);
+											}
+                                }								
+						}
+				}//fin du for
+	$_SESSION["date_echeance"]="";
+	}//fin savetodb
+
+//function qui permet de sauver les bourses
+function save_bourse_todb()
+	{
+		global $sigare;
+		global $dern_sess_fermee ;
+		
+		$anneetrim=2006;
+		//creation d'un tableau de trimestres
+		for ($cletrimestres=1;$cletrimestres < 100;$cletrimestres+=1)
+			{
+				$trim=1;
+				$trim_date[$cletrimestres]["no_session"] = $anneetrim . $trim;	
+				$trim+=1;
+				$cletrimestres+=1;			
+				$trim_date[$cletrimestres]["no_session"] = $anneetrim . $trim;	
+				$trim+=1;
+				$cletrimestres+=1;			
+				$trim_date[$cletrimestres]["no_session"] = $anneetrim . $trim;	
+				$anneetrim += 1;
+			}
+		$sql = "insert into bourse_exemption values ('" . $_SESSION["code_perm"] . "',
+																		'" . $_SESSION["trim_adm"] . "',
+														 				'" . $_SESSION["code_prog"]. "',
+																		" . $_SESSION["no_version_prog"] . ",
+																	  '" . $_SESSION["code_majeure"] . "',
+																	  '" . $_SESSION["code_mineure"] . "',
+																	  '" . $_SESSION["code_lieu"] . "',
+																		'" . $_REQUEST["cbo_trimdebut"] . "',
+																		'" . $_REQUEST["cbo_source_bourse"] . "',
+																		'" . $_REQUEST["cbo_trimfin"]  . "' ,
+																		'" . $_REQUEST["cbo_pays"] . "',
+																		'" . date("mdy") . "',
+																		'" . date("mdy H:i:s") . "',
+																		'" . $_SESSION["matricule"] . "')";
+		$sigare->executeSql($sql);
+		
+		
+		//boucle pour insérer dans la table trim_exemption selon les trim de debut et fin choisit
+		for ($index=1;$index < $cletrimestres;$index += 1)
+			{
+				//plus grand que le trim debut
+				if ($trim_date[$index]["no_session"]>=$_REQUEST["cbo_trimdebut"] AND $trim_date[$index]["no_session"]<=$_REQUEST["cbo_trimfin"])
+					{
+						$sql = "insert into trim_exemption values ('" . $_SESSION["code_perm"] . "',
+																'" . $_SESSION["trim_adm"] . "',
+												 				'" . $_SESSION["code_prog"]. "',
+																" . $_SESSION["no_version_prog"] . ",
+															  '" . $_SESSION["code_majeure"] . "',
+															  '" . $_SESSION["code_mineure"] . "',
+															  '" . $_SESSION["code_lieu"] . "',
+																'" . $_REQUEST["cbo_trimdebut"] . "',
+																'" . $_REQUEST["cbo_source_bourse"] . "',
+																'" . $trim_date[$index]["no_session"] . "',
+																'n' ,
+																'" . date("mdy H:i:s") . "',
+																'" . $_SESSION["matricule"] . "',
+																'')";
+																
+						$sigare->executeSql($sql);
+						
+						
+						//si la session est plus grande que la derniere session fermee financierement
+
+						if ($trim_date[$index]["no_session"] > $dern_sess_fermee)
+							{
+								$sql="SELECT code_ent_mobil_etud from source_exemption 
+											WHERE code_src_exemp ='" . $_REQUEST["cbo_source_bourse"] ."'";
+								$sigare->executeSql($sql);
+								$sigare->recordSuivant();
+								$code_ent_mobil_etud=$sigare->Record["code_ent_mobil_etud"];
+								//Mise a jour de bilan_sess_prog de tous les trimestres plus grand que le dernier trimestre fermé financierement
+								//requete pour aller chercher les code_categ_etud et code_ent_mobil_etud  avant l'update
+								//Les valeur seront utilisé par la suite dans la fenetre de popup
+
+								if (check_update_popup($trim_date[$index]["no_session"],$_REQUEST["cbo_source_bourse"],$code_ent_mobil_etud)==TRUE)
+									{
+										$sql="UPDATE bilan_sess_prog 
+												  SET code_categ_etud = '" . $_REQUEST["cbo_source_bourse"] . "',code_ent_mobil_etud='" . $code_ent_mobil_etud . "', code_usager='" . $_SESSION["matricule"] . "',date_maj='" . date("mdy H:i:s") . "' 
+												  WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+												  AND code_prog = '" . $_SESSION["code_prog"]. "'
+												  AND no_session = " . $trim_date[$index]["no_session"];
+										$sigare->executeSql($sql);
+									}
+							}//fin du if $trim_date[$index]["no_session"] > $dern_sess_fermee
+							
+					}//fin du if ($trim_date[$index]["no_session"]>=$_REQUEST["cbo_trimdebut"] AND $trim_date[$index]["no_session"]<=$_REQUEST["cbo_trimfin"])
+					
+			}//fin du for ($index=1;$index < $cletrimestres;$index += 1)
+			
+			
+			
+	}//fin de function save_bourse_todb()
+
+
+
+
+
+
+//function qui enregistre les ass maladie
+function save_doc_ass_mal()
+	{
+		global $sigare,$dern_sess_fermee,$tab_session,$idx_session;
+		
+		$sql = "insert into document_etud_inter (cdperm , date_debut_doc, code_document, date_echeance_doc, date_avis_renouv, date_maj, usager_maj, date_p_avis_renouv, exemption, code_comment, flag_ombrage, date_delivrance, numero_divers,date_deb_ass_mal,date_fin_ass_mal,cycle_caq ) 
+																				values ('" . $_SESSION["code_perm"] . "',
+																								'" . datesigare($_SESSION["date_deb_vigueur_ass_mal"]) . "',
+																								'3',
+																								'" . datesigare($_SESSION["date_fin_vigueur_ass_mal"]) . "',
+																								'' ,
+																								'" . date("mdy H:i:s") . "',
+																								'" . $_SESSION["matricule"] . "',
+																								'' ,
+																								'',
+																								'',
+																								'N',
+																								'',
+																							  '" . $_REQUEST["modif_numeroinfodoc_ass_mal"] . "',
+																							  '" . datesigare($_SESSION["date_deb_ass_mal"]) . "',
+																							  '" . datesigare($_SESSION["date_fin_ass_mal"]) . "',
+																								  0)"; 		
+		$sigare->executeSql($sql);		
+		/**********************************************************************
+		Remplir le tableau pour les trimestres d'inscriptions
+		**********************************************************************/
+		$idx_session=0;
+		$anneetrim=2011;
+		for ($cletrimestres=1;$cletrimestres < 100;$cletrimestres+=1)
+			{
+				$trim=1;
+				$trim_date[$cletrimestres]["no_session"] = $anneetrim . $trim;	
+				$trim_date[$cletrimestres]["date_deb_trim"] = $anneetrim . "-01-01";	
+				$trim_date[$cletrimestres]["date_fin_trim"] = $anneetrim . "-04-30";
+				$trim+=1;
+				$cletrimestres+=1;			
+				$trim_date[$cletrimestres]["no_session"] = $anneetrim . $trim;	
+				$trim_date[$cletrimestres]["date_deb_trim"] = $anneetrim . "-05-01";	
+				$trim_date[$cletrimestres]["date_fin_trim"] = $anneetrim . "-08-31";
+				$trim+=1;
+				$cletrimestres+=1;			
+				$trim_date[$cletrimestres]["no_session"] = $anneetrim . $trim;	
+				$trim_date[$cletrimestres]["date_deb_trim"] = $anneetrim . "-09-01";	
+				$trim_date[$cletrimestres]["date_fin_trim"] = $anneetrim . "-12-31";
+				$anneetrim += 1;
+			}
+			for ($index=1;$index < $cletrimestres;$index += 1)
+				{
+					//if pour s'assurer qu'on ait un 1er du mois pour la date de debut vig
+					//si le jour n'est pas 1 er du mois on s arrange pour en avoir un
+					//cette date sert juste a faire creer le bon nombre de trim_inscrip
+					if (substr($_SESSION["date_deb_vigueur_ass_mal"],8,2)!='01')
+						{
+							//Si le date de vigueur est au mois d aout on pousse le 1 er septembre
+							if (substr($_SESSION["date_deb_vigueur_ass_mal"],5,2)=='08')
+								{
+									$dttemp=substr($_SESSION["date_deb_vigueur_ass_mal"],0,5)."09-01";
+									$dt_deb_vig = str_replace('-','',$dttemp);
+								}
+							//Si le date de vigueur est au mois de janvier ou mai on pousse le 1 er du moi janvier ou mai selon le cas
+							if (substr($_SESSION["date_deb_vigueur_ass_mal"],5,2)=='01' ||
+									substr($_SESSION["date_deb_vigueur_ass_mal"],5,2)=='05')
+									{
+										$dttemp=substr($_SESSION["date_deb_vigueur_ass_mal"],0,7) . "-01";
+										$dt_deb_vig = str_replace('-','',$dttemp);
+									}
+						}
+					else
+							$dt_deb_vig=str_replace('-','',$_SESSION["date_deb_vigueur_ass_mal"]);
+
+					$date_debut_trim = str_replace('-','',$trim_date[$index]["date_deb_trim"]);
+					$date_fin_trim = str_replace('-','',$trim_date[$index]["date_fin_trim"]);
+					$dt_fin_vig = str_replace('-','',$_SESSION["date_fin_vigueur_ass_mal"]);
+					//fin du changement de format de date
+					//if pour creer des trimestres d.inscription jusqu a  la date d echeance
+					if ($dt_deb_vig <= $date_fin_trim AND 
+							$dt_fin_vig >= $date_debut_trim AND 
+							$trim_date[$index]["no_session"] > $dern_sess_fermee)
+						{
+							//if pour déterminer la valeur du champs nb_mois
+							
+							
+							if ($dt_fin_vig >= $date_fin_trim)
+								{
+									if ($dt_deb_vig >= $date_debut_trim)
+											$nb_mois_insert = round(datediff('d', $dt_deb_vig,  $date_fin_trim, false) / 30,0);
+									else
+											$nb_mois_insert=4;
+								}
+							else
+									$nb_mois_insert = round(datediff('d', $date_debut_trim, $dt_fin_vig,   false) / 30,0);																		
+							
+
+							//on verifie si il y a deja une entrée ass mal hosp pour ce trimestres
+							//si oui on cancel tout on supprime le document_etud_inter et les trim_inscrip prealablement créé
+							$sql= "SELECT no_session 
+										 FROM trim_inscrip
+										 WHERE cdperm='" . $_SESSION["code_perm"] . "'
+										 AND code_document='3'
+										 AND no_session ='" . $trim_date[$index]["no_session"] . "'";
+							$sigare->executeSql($sql);
+							if ($sigare->recordSuivant())
+								{
+									//ici il y a deja une assurance maladie pour ce trimestre
+									//on cancel tout ce qui a été insérer préalablement
+									$sql="DELETE FROM trim_inscrip
+												 WHERE cdperm='" . $_SESSION["code_perm"] . "'
+												 AND date_debut_doc ='" .datesigare($_SESSION["date_deb_vigueur_ass_mal"]) ."'
+												 AND code_document='3'";
+									$sigare->executeSql($sql);
+									$sql="DELETE FROM document_etud_inter
+												 WHERE cdperm='" . $_SESSION["code_perm"] . "'
+												 AND date_debut_doc ='" .datesigare($_SESSION["date_deb_vigueur_ass_mal"]) ."'
+												 AND code_document='3'";
+									$sigare->executeSql($sql);
+									?>
+									<script type="text/javascript">
+									alert ("Il y a deja un document d'assurance maladie qui existe pour les trimestres que vous essayez de créer.");
+									</script>
+									<?
+									break;
+								}
+							else
+								{
+									$sql = "insert into trim_inscrip (cdperm, date_debut_doc, code_document, no_session, date_maj, usager_maj, type_inscript, code_comment, flag_ombrage, nb_mois, cycle_caq) 
+																									values ('" . $_SESSION["code_perm"] . "',
+																												 '" . datesigare($_SESSION["date_deb_vigueur_ass_mal"]) . "',
+																												 '3',
+																												 '". $trim_date[$index]["no_session"] ."',
+																												 '" . date("mdy H:i:s") . "',
+																												 '" . $_SESSION["matricule"] . "',
+																												 '1',
+																												 '" . $_REQUEST["cbo_modif_comment_ass_mal"] . "',
+																													 'N',
+																												 '" . $nb_mois_insert . "',
+																													 0)";
+									$sigare->executeSql($sql);
+									//on ajoute le no_session dans un tableau pour que le traitement des documents ass mal
+									//se fasse plus tard
+									$tab_session[$idx_session]=$trim_date[$index]["no_session"];
+									$idx_session+=1;
+								}
+						}
+				}//fin du for
+				
+				//boucle pour valider le traitement des documents ass mal
+				for ($index=0;$index <= $idx_session;$index += 1)
+					{
+						valider_document($tab_session[$index],'3');
+					}
+				
+	}//fin de function
+
+
+
+
+
+
+
+
+//recoit une date en aaaa-mm-jj
+//sert a valider la date
+//retourne "dateinvalide" si la date est incorrect
+//Gère le mois de février pour les années bissextiles
+function validerdate ($strdate)
+	{		
+		if (!(preg_match('/[0-9]{4}\-[0-9]{2}\-[0-9]{2}/', $strdate , $matches, PREG_OFFSET_CAPTURE)))
+			{
+				return "dateinvalide";
+			}
+		else
+			{
+				$validdate = explode('-', $strdate);
+				if ($validdate[1] > 12 or $validdate[1] < 1 or $validdate[2] < 1 or $validdate[2] > 31)
+					{
+						//Invalide parce que le mois est < 1 ou > 12  ou que le jour < 1 ou > 31
+						return "dateinvalide";
+						
+					}
+				else
+					{
+						switch ($validdate[1]) 
+							{
+						    case ($validdate[1]=="04" || $validdate[1]=="06" ||  $validdate[1]=="09" || $validdate[1]=="11"):
+						    		if ($validdate[2] > 30)
+						    			{
+						    				return "dateinvalide";
+						    			}
+						        break;
+						    case ($validdate[1]=="02"):
+										//if annee bissextile
+										if ($validdate[0] == "2000" || $validdate[0] == "2004" || $validdate[0] == "2008" || $validdate[0] == "2012" || $validdate[0] == "2016" || $validdate[0] == "2020" || $validdate[0] == "2024" || 
+												$validdate[0] == "2028" || $validdate[0] == "2032" || $validdate[0] == "2036" || $validdate[0] == "2040")
+												{
+													if ($validdate[2] > 29) return "dateinvalide";
+												}
+										elseif ($validdate[2] > 28) return "dateinvalide";
+						        break;
+						  }
+					}
+				}
+	}//fin validerdate
+	
+	
+	/*Cette fonction sert a valider si il y a déja des trimestres d'autorisation créés dans la table trim_inscript 
+	/* si c est le cas on mettra le statut trimestre remplacé*/
+	function remplacement_trimestre($nosession,$cyc_caq)
+		{
+			global $sigare;
+			
+						//Vérification si il y a déjà un document du meme type a la meme date pour cet étudiant
+			$sql = "SELECT no_session, date_debut_doc,cdperm,code_document
+						  FROM trim_inscrip
+						  WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+						  AND code_document= '" . $_REQUEST["cbo_modif_typedoc"] . "'
+						  AND no_session ='" . $nosession . "'
+						  AND cycle_caq = " . $cyc_caq ." 
+						  AND type_inscript <> '9'"; //tous les trimestres différents de trimestres remplacés
+							
+			$sigare->executeSql($sql);
+			//si il n'y a pas de record on permet l insertion
+			if ($sigare->recordSuivant())
+				{
+					$sql = "UPDATE trim_inscrip
+									SET type_inscript='9', usager_maj='" . $_SESSION["matricule"] . "',date_maj='" . date("mdy H:i:s") . "' 
+								  WHERE cdperm = '" . $sigare->Record["cdperm"] . "'
+								  AND date_debut_doc = '" . datesigare(substr($sigare->Record["date_debut_doc"],0,10)) . "'
+								  AND code_document= '" . $sigare->Record["code_document"] . "'
+								  AND no_session ='" . $nosession . "'";					
+					$sigare->executeSql($sql);
+				}
+		}
+
+
+
+
+function datediff($interval, $datefrom, $dateto, $using_timestamps = false) {
+  /*
+    $interval can be:
+    yyyy - Number of full years
+    q - Number of full quarters
+    m - Number of full months
+    y - Difference between day numbers
+      (eg 1st Jan 2004 is "1", the first day. 2nd Feb 2003 is "33". The datediff is "-32".)
+    d - Number of full days
+    w - Number of full weekdays
+    ww - Number of full weeks
+    h - Number of full hours
+    n - Number of full minutes
+    s - Number of full seconds (default)
+  */
+  
+  if (!$using_timestamps) {
+    $datefrom = strtotime($datefrom, 0);
+    $dateto = strtotime($dateto, 0);
+  }
+  $difference = $dateto - $datefrom; // Difference in seconds
+   
+  switch($interval) {
+   
+    case 'yyyy': // Number of full years
+
+      $years_difference = floor($difference / 31536000);
+      if (mktime(date("H", $datefrom), date("i", $datefrom), date("s", $datefrom), date("n", $datefrom), date("j", $datefrom), date("Y", $datefrom)+$years_difference) > $dateto) {
+        $years_difference--;
+      }
+      if (mktime(date("H", $dateto), date("i", $dateto), date("s", $dateto), date("n", $dateto), date("j", $dateto), date("Y", $dateto)-($years_difference+1)) > $datefrom) {
+        $years_difference++;
+      }
+      $datediff = $years_difference;
+      break;
+
+    case "q": // Number of full quarters
+
+      $quarters_difference = floor($difference / 8035200);
+      while (mktime(date("H", $datefrom), date("i", $datefrom), date("s", $datefrom), date("n", $datefrom)+($quarters_difference*3), date("j", $dateto), date("Y", $datefrom)) < $dateto) {
+        $months_difference++;
+      }
+      $quarters_difference--;
+      $datediff = $quarters_difference;
+      break;
+
+    case "m": // Number of full months
+
+      $months_difference = floor($difference / 2678400);
+      while (mktime(date("H", $datefrom), date("i", $datefrom), date("s", $datefrom), date("n", $datefrom)+($months_difference), date("j", $dateto), date("Y", $datefrom)) < $dateto) {
+        $months_difference++;
+      }
+      $months_difference--;
+      $datediff = $months_difference;
+      break;
+
+    case 'y': // Difference between day numbers
+
+      $datediff = date("z", $dateto) - date("z", $datefrom);
+      break;
+
+    case "d": // Number of full days
+
+      $datediff = floor($difference / 86400);
+      break;
+
+    case "w": // Number of full weekdays
+
+      $days_difference = floor($difference / 86400);
+      $weeks_difference = floor($days_difference / 7); // Complete weeks
+      $first_day = date("w", $datefrom);
+      $days_remainder = floor($days_difference % 7);
+      $odd_days = $first_day + $days_remainder; // Do we have a Saturday or Sunday in the remainder?
+      if ($odd_days > 7) { // Sunday
+        $days_remainder--;
+      }
+      if ($odd_days > 6) { // Saturday
+        $days_remainder--;
+      }
+      $datediff = ($weeks_difference * 5) + $days_remainder;
+      break;
+
+    case "ww": // Number of full weeks
+
+      $datediff = floor($difference / 604800);
+      break;
+
+    case "h": // Number of full hours
+
+      $datediff = floor($difference / 3600);
+      break;
+
+    case "n": // Number of full minutes
+
+      $datediff = floor($difference / 60);
+      break;
+
+    default: // Number of full seconds (default)
+
+      $datediff = $difference;
+      break;
+  }    
+
+  return $datediff;
+
+}
+
+
+
+
+//convertir une date aaaa-mm-jj en mmjjaa
+function datesigare($strDate, $comeFrom='non défini')
+	{
+	//C2 27470
+		if ($strDate=='') 
+			{
+				return "";
+				break;
+			}
+		$date = explode('-',$strDate);
+
+		// On valide si l'année de la date est bonne sinon c'est vide
+		if(isset($date[0]) && strlen($date[0]) == 4 && $date[0] != "9999" && $date[0] != "0000")
+			return ($date[1].$date[2].substr($date[0],2,2));
+		else {
+			try {
+				throw new Exception("Suivit statut étranger");
+			} catch (Exception $e) {
+				$msg	= "<b>". $e->getMessage() ."</b><br>";
+
+				$trace = $e->getTrace();
+				$msg   .= "<hr>";
+				foreach($trace as $no=>$valeur) {
+					if(isset($valeur["file"]) && isset($valeur["line"]))
+						$msg .= $valeur["file"] ." (Ligne: ". $valeur["line"] .")<br>";
+				}
+				$msg .= "<hr><br>";
+			}
+			// Mail temporaire pour valider la modification
+			mail("c6villen@uqac.ca", "suivi_statut_etranger_fonctions",  " S'assurer que ce cas ne survienne que tres rarement sinon il y a un bug<br>". $msg);
+			mail("c6villen@uqac.ca", "suivi_statut_etranger_fonctions",  $_SESSION["code_perm"] . " strdate=" . $strDate . $comeFrom);
+
+			return "";
+		}
+	}//fin datesigare
+
+
+
+
+//cette fonction sert a faire concorder le champs nb_mois de la table trim_inscrip
+//Pour 1 etudiant pour 1 trimestre. Le total des champs nb_mois pour un document assurances desjardins (code_document=6) 
+//et un document assurance hospitalisation (code_document=3)
+//doit être de 4
+//Cette fonction sert a faire certaines opérations lorsqu'on ajoute des documents
+function valider_document ($no_trim, $code_doc)
+	{
+		global $sigare2;
+
+		switch ($code_doc) 
+			{
+				
+				//Losrqu'on ajoute une assurance maladie hospitalisation
+				//Ayoye c'est pas simple
+		    case ("3"):
+		    	$nb_mois_ass_desj=0;
+					//requete pour aller verifier si il y une asssurance desjardins a son dossier
+					$sql="SELECT nb_mois,d.date_debut_doc,date_echeance_doc 
+								FROM document_etud_inter as d, trim_inscrip as t 
+								WHERE d.cdperm=t.cdperm
+								AND d.date_debut_doc=t.date_debut_doc
+								AND d.code_document=t.code_document
+								AND d.cdperm='" . $_SESSION["code_perm"] . "'
+								AND d.code_document='6'
+								AND t.no_session='" . $no_trim . "'";
+						$sigare2->executeSql($sql);
+						if ($sigare2->recordSuivant())
+							{
+								$nb_mois_ass_desj= $sigare2->Record["nb_mois"];
+								$dt_echeance_desj=substr($sigare2->Record["date_echeance_doc"],0,10);
+								$dt_creation_desj=substr($sigare2->Record["date_debut_doc"],0,10);
+								//Ici on va chercher l'ass. hospitalisation 
+								$sql="SELECT nb_mois
+										  FROM trim_inscrip
+									  	WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+											AND code_document ='3'
+											AND no_session ='" . $no_trim . "'";
+								$sigare2->executeSql($sql);
+								if ($sigare2->recordSuivant())
+									{
+										//ON garde le nombre de mois de lass hosp dans une autre variable
+										$nb_mois_ass_hosp= $sigare2->Record["nb_mois"];
+										//update du nombre de mois pour l'assurance desjardins
+										$sql="UPDATE trim_inscrip
+													SET nb_mois = " . (4 - $nb_mois_ass_hosp) . "
+											  	WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+													AND code_document ='6'
+													AND no_session ='" . $no_trim . "'";
+										$sigare2->executeSql($sql);
+										if ($_SESSION["date_deb_vigueur_ass_mal"] >= $dt_creation_desj)
+											{
+												if ($dt_echeance_desj <= $_SESSION["date_fin_vigueur_ass_mal"])
+													{
+														if ($_SESSION["date_deb_vigueur_ass_mal"] == $dt_creation_desj)
+															{
+																$sql="UPDATE document_etud_inter
+																			SET date_echeance_doc = '" . datesigare($dt_creation_desj)  . "'
+																			WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+																			AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+																			AND code_document ='6'";
+																$sigare2->executeSql($sql);
+															}
+														else
+															{
+																$date_new = strtotime ( '-1 day' , strtotime ($_SESSION["date_deb_vigueur_ass_mal"]));
+																$date_new = date ('Y-m-d',$date_new);
+																$sql="UPDATE document_etud_inter
+																			SET date_echeance_doc = '" . datesigare($date_new)  . "'
+																			WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+																			AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+																			AND code_document ='6'";
+																$sigare2->executeSql($sql);
+															}
+													}
+												else
+													{
+														$date_new = strtotime ( '+1 day' , strtotime ($_SESSION["date_fin_vigueur_ass_mal"]));
+														$date_new = date ('Y-m-d',$date_new);
+														$sql="UPDATE document_etud_inter
+																	SET date_debut_doc = '" . datesigare($date_new)  . "'
+																	WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+																	AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+																	AND code_document ='6'";
+														$sigare2->executeSql($sql);	
+														$sql="UPDATE trim_inscrip
+																	SET date_debut_doc = '" . datesigare($date_new)  . "'
+																	WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+																	AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+																	AND code_document ='6'";
+														$sigare2->executeSql($sql);	
+													}
+												}
+											else
+												{
+													if ($dt_echeance_desj >= $_SESSION["date_fin_vigueur_ass_mal"])
+														{
+															if ($dt_echeance_desj == $_SESSION["date_fin_vigueur_ass_mal"])
+																{
+																	$sql="UPDATE document_etud_inter
+																			SET date_echeance_doc = '" . datesigare($dt_creation_desj)  . "'
+																			WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+																			AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+																			AND code_document ='6'";
+																	$sigare2->executeSql($sql);		
+																}
+															else
+																{
+																	$date_new = strtotime ( '+1 day' , strtotime ($_SESSION["date_fin_vigueur_ass_mal"]));
+																	$date_new = date ('Y-m-d',$date_new);
+																	$sql="UPDATE document_etud_inter
+																			SET date_debut_doc = '" . datesigare($date_new)  . "'
+																			WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+																			AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+																			AND code_document ='6'";
+																	$sigare2->executeSql($sql);		
+																	$sql="UPDATE trim_inscrip
+																					SET date_debut_doc = '" . datesigare($date_new)  . "'
+																					WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+																					AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+																					AND code_document ='6'";
+																	$sigare2->executeSql($sql);		
+																}
+														}
+													else
+														{
+															$sql="UPDATE document_etud_inter
+																		SET date_echeance_doc = '" . datesigare($dt_creation_desj)  . "'
+																		WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+																		AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+																		AND code_document ='6'";
+															$sigare2->executeSql($sql);	
+														}
+												}
+												
+												
+											//Validation pour les cas speciaux 
+											//si la date est un 1 septembre ou
+											//
+											//Si la condition est remplie il faudra ajouter 1 mois a l ass desjardins parce que l'étudiant doit 
+											//etre couvert pour les jours compris entre la date
+
+											if (substr($_SESSION["date_deb_ass_mal"],5,5)=='09-01' OR(
+														substr($_SESSION["date_deb_ass_mal"],5,2)=='08' AND 
+															$_SESSION["date_deb_ass_mal"] > $dt_creation_desj AND
+																substr($_SESSION["date_deb_ass_mal"],5,5)!='08-01'))
+												{
+													//dans ce cas l assurance hosp ne couvre pas les journées de la fin aout juste avant le début
+													//du troisieme trimestre
+													//Véfifier si l'etudiant ne serait pas couvert par une assurances dans le 2 ieme trimestre
+													$trim_prec=$no_trim-1;
+													$sql="SELECT d.date_debut_doc 
+																FROM document_etud_inter as d , trim_inscrip as t  
+																WHERE t.cdperm=d.cdperm 
+																AND t.date_debut_doc=d.date_debut_doc 
+																AND t.code_document=d.code_document 
+																AND d.cdperm='" .$_SESSION["code_perm"] .  "'
+																AND t.no_session = '" .  $trim_prec . "'
+																AND (t.code_document='6' OR t.code_document='3')";
+													$sigare2->executeSql($sql);
+													//si aucun record c'est que l'étudiant n'est pas couvert
+													//on doit lui ajouter un mois desjardins pour les jours a la fin d aout
+													if (!($sigare2->recordSuivant()))
+														{		
+															$sql="UPDATE trim_inscrip
+																	SET nb_mois = 1
+																	WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+																	AND code_document ='6'
+																	AND no_session ='" . $no_trim . "'";
+															$sigare2->executeSql($sql);															
+														}
+													else
+														{
+															//si l'etudiant est couvert par un assurance du trimestre prédécent
+															//on ajuste la date d echeance a la meme chose que la date de creation car elle de 0 mois
+															$sql="UPDATE document_etud_inter
+																		SET date_echeance_doc = '" . datesigare($dt_creation_desj)  . "'
+																		WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+																		AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+																		AND code_document ='6'";
+															$sigare2->executeSql($sql);		
+														}
+												}
+
+											//fin des Validations pour les cas speciaux 
+												
+									}
+								else
+									{
+										//Ici il n'y a plus d'assurance hosp
+										//Dans le cas d'une suppression
+										//Remet le nb_mois a 4
+										$sql="UPDATE trim_inscrip
+													SET nb_mois = 4
+											  	WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+													AND code_document ='6'
+													AND no_session ='" . $no_trim . "'";
+										$sigare2->executeSql($sql);
+										//Ajuster la date de debut de document au debut du trimestre
+										//Ajuster la date d'echeance a la fin du trimestre
+										$sql="UPDATE document_etud_inter
+													SET date_debut_doc = '" . datesigare(get_first_day_of_trim($no_trim))  . "',
+															date_echeance_doc = '" . datesigare(get_last_day_of_trim($no_trim))  . "'
+													WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+													AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+													AND code_document ='6'";
+										$sigare2->executeSql($sql);		
+										//Ajuster la date de debut de trim_inscrip a la meme chose que le document
+										$sql="UPDATE trim_inscrip
+													SET date_debut_doc = '" . datesigare(get_first_day_of_trim($no_trim))  . "'
+													WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+													AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+													AND code_document ='6'";
+										$sigare2->executeSql($sql);		
+									}														
+							}
+						else
+							{
+								//pas d'assurance desjardins
+							}
+							
+							
+							//cas special fin d'assurance 31 juillet
+							//si la date de fin de vigeur est le 31 juillet 
+							//et que la date de fin d'assurance est au mois d'aout
+							//et que l'année de la date de fin de vigueur est dans la meme annee que le $no_trim
+							//et que le no_trim est le 2 ieme trimestre de l annne
+							//on doit vérifier si la date de fin d'assurance couvre jusqu a la fin du trimestre
+							
+							if ($_SESSION["date_fin_ass_mal"] != $_SESSION["date_fin_vigueur_ass_mal"] AND	
+									substr($_SESSION["date_fin_vigueur_ass_mal"],5,5)=='07-31'  AND
+									substr($_SESSION["date_fin_vigueur_ass_mal"],0,4)==substr($no_trim,0,4) AND
+									substr($no_trim,4,1)==2)	
+								{
+									//On vérifie si la date de fin de l ass mal est plus grande
+									//Si oui on pousse un 4 mois et réajuste les dates en conséquence
+									$sql="SELECT date_fin_trim 
+												FROM sessions
+												WHERE no_session = '" . $no_trim . "'
+												AND date_fin_trim <='" . datesigare($_SESSION["date_fin_ass_mal"]) ."'";
+									$sigare2->executeSql($sql);
+									//Si il y a un record dans la table sessions et que le champs date_fin_trim est remplie
+									//Dans le cas contraire la date restera au 31 juillet avec 3 mois parce qu il est impossible de savoir les 
+									//dates de fin de trimestres trop longtemps à l'avance
+									//La 2 ieme partie du IF && $sigare2->Record["date_fin_trim"]!="" a été ajouté via le billet c2 16909
+									if ($sigare2->recordSuivant() && $sigare2->Record["date_fin_trim"]!="")
+										{
+											$sql="UPDATE document_etud_inter
+												SET date_echeance_doc = '" . datesigare(substr($sigare2->Record["date_fin_trim"],0,4)."-08-31")  . "'
+												WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+												AND date_debut_doc = '" . datesigare($_SESSION["date_deb_vigueur_ass_mal"])  . "'
+												AND code_document ='3'";
+											$sigare2->executeSql($sql);
+											$sql="UPDATE trim_inscrip
+													SET nb_mois = 4
+													WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+													AND code_document ='3'
+													AND no_session ='" . $no_trim . "'";
+											$sigare2->executeSql($sql);
+											$sql="SELECT nb_mois,d.date_debut_doc,date_echeance_doc 
+														FROM document_etud_inter as d, trim_inscrip as t 
+														WHERE d.cdperm=t.cdperm
+														AND d.date_debut_doc=t.date_debut_doc
+														AND d.code_document=t.code_document
+														AND d.cdperm='" . $_SESSION["code_perm"] . "'
+														AND d.code_document='6'
+														AND t.no_session='" . $no_trim . "'";
+											$sigare2->executeSql($sql);
+											$sigare2->recordSuivant();
+											$dt_creation_desj=substr($sigare2->Record["date_debut_doc"],0,10);
+											$sql="UPDATE document_etud_inter
+												SET date_echeance_doc = '" . datesigare($_SESSION["date_deb_vigueur_ass_mal"])  . "',date_debut_doc = '" . datesigare($_SESSION["date_deb_vigueur_ass_mal"])  . "'
+												WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+												AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+												AND code_document ='6'";
+											$sigare2->executeSql($sql);
+											
+											$sql="UPDATE trim_inscrip
+														SET nb_mois = 0,date_debut_doc = '" . datesigare($_SESSION["date_deb_vigueur_ass_mal"])  . "'
+														WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+														AND code_document ='6'
+														AND date_debut_doc = '" . datesigare($dt_creation_desj)  . "'
+														AND no_session ='" . $no_trim . "'";
+											$sigare2->executeSql($sql);															
+										}
+								}
+						
+			
+		        break;
+		  }
+
+}
+
+
+function get_last_day_of_trim($no_trim_temp)
+	{
+		global $sigare2;
+		$sql="SELECT date_fin_trim 
+				  FROM sessions
+				  WHERE no_session=" . $no_trim_temp;
+		$sigare2->executeSql($sql);
+		$sigare2->recordSuivant();
+		if (substr($no_trim_temp,4,1)==1)
+			{
+				//si on est dans le 1er trimestre de l'année il faut vérifier si la date de fin de trimestre
+				//excede le 30 avril si oui on renvoie la date tel quelle sinon on renvoie 30 avril
+				if (substr($sigare2->Record["date_fin_trim"],5,2)=='05')
+					return substr($sigare2->Record["date_fin_trim"],0,10);					
+				else
+					return substr($sigare2->Record["date_fin_trim"],0,7)."-30";
+			}
+		else
+			{
+				//si onest dans le 2 ou 3 ieme trimestre on renvoie 31 aout ou 31 dec selon le cas
+				return substr($sigare2->Record["date_fin_trim"],0,7)."-31";
+			}
+	}
+
+
+
+//cette function retourne le premier jour du trimestre
+function get_first_day_of_trim ($no_trim_temp)
+	{
+		global $sigare2;
+		$sql="SELECT date_deb_trim 
+				  FROM sessions
+				  WHERE no_session=" . $no_trim_temp;
+		$sigare2->executeSql($sql);
+		$sigare2->recordSuivant();
+		//on retourne le premier jour du mois
+		//date de debut de trimestre 2011-05-09 on retourne 2011-05-01
+		
+		return substr($sigare2->Record["date_deb_trim"],0,10);
+	}
+
+
+//Cette fonction recoit en format yyyy-mm-dd et en retourne dans le même format le dernier jour du mois précédent
+function get_fin_vigueur($date_temp)
+	{
+		$year_temp=substr($date_temp, 0,4);
+		$month_temp=substr($date_temp, 5,2);
+		$day_temp=substr($date_temp, 8,2);
+		switch ($month_temp)
+			{
+				case "01":
+									if ($day_temp=='31')
+										return $date_temp;
+									else
+										return $year_temp - 1 . "-12-31";
+									break;
+				case "02":
+									//si bixxestile
+									if (cal_days_in_month(CAL_GREGORIAN, 2, $year_temp)==29)
+										{
+											if ($day_temp=='29')
+												return $date_temp;
+											else
+												return $year_temp  . "-01-31";
+										}
+									else
+										{
+											if ($day_temp=='28')
+												return $date_temp;
+											else
+												return $year_temp . "-01-31";
+										}
+										break;
+				case "03":
+									if ($day_temp=='31')
+										return $date_temp;
+									else
+										//si bissextile
+										if (cal_days_in_month(CAL_GREGORIAN, 2, $year_temp)==29)
+											return $year_temp . "-02-29";
+										else
+											return $year_temp . "-02-28";
+									break;
+				case "04":
+									if ($day_temp=='30')
+										return $date_temp;
+									else
+										return $year_temp . "-03-31";
+									break;
+				case "05":
+									if ($day_temp=='31')
+										return $date_temp;
+									else
+										return $year_temp . "-04-30";
+									break;
+				case "06":
+									if ($day_temp=='30')
+										return $date_temp;
+									else
+										return $year_temp . "-05-31";
+									break;
+				case "07":
+									if ($day_temp=='31')
+										return $date_temp;
+									else
+										return $year_temp . "-06-30";
+									break;
+				case "08":
+									if ($day_temp=='31')
+										return $date_temp;
+									else
+										return $year_temp . "-07-31";
+									break;
+				case "09":
+									if ($day_temp=='30')
+										return $date_temp;
+									else
+										return $year_temp . "-08-31";
+									break;
+				case "10":
+									if ($day_temp=='31')
+										return $date_temp;
+									else
+										return $year_temp . "-09-30";
+									break;
+
+				case "11":
+									if ($day_temp=='30')
+										return $date_temp;
+									else
+										return $year_temp . "-10-31";
+									break;
+
+				case "12":
+									if ($day_temp=='31')
+										return $date_temp;
+									else
+										return $year_temp . "-11-30";
+									break;
+
+			}
+	}
+
+
+//Cette fonction recoit en format yyyy-mm-dd et en retourne dans le même format le premier jour du mois suivant
+function get_first_day_next_month($date_temp)
+	{
+		$year_temp=substr($date_temp, 0,4);
+		$month_temp=substr($date_temp, 5,2);
+		$day_temp=substr($date_temp, 8,2);
+		//si le jour est un premier du mois on retourne la date telle quelle
+		if ($day_temp=='01')
+			{
+				return $date_temp;
+			}
+		else
+			{
+				switch ($month_temp)
+					{
+				    //dernier jour du mois est un 30
+				    case ($month_temp=="01"):
+				    		return $year_temp . "-02-01";
+				        break;
+				    case ($month_temp=="02"):
+				    		return $year_temp . "-03-01";
+				        break;
+				    case ($month_temp=="03"):
+				    		return $year_temp . "-04-01";
+				        break;
+				    case ($month_temp=="04"):
+				    		return $year_temp . "-05-01";
+				        break;
+				    case ($month_temp=="05"):
+				    		return $year_temp . "-06-01";
+				        break;
+				    case ($month_temp=="06"):
+				    		return $year_temp . "-07-01";
+				        break;
+				    case ($month_temp=="07"):
+				    		return $year_temp . "-08-01";
+				        break;
+				    case ($month_temp=="08"):
+				    		return $year_temp . "-09-01";
+				        break;
+				    case ($month_temp=="09"):
+				    		return $year_temp . "-10-01";
+				        break;
+				    case ($month_temp=="10"):
+				    		return $year_temp . "-11-01";
+				        break;
+				    case ($month_temp=="11"):
+				    		return $year_temp . "-12-01";
+				        break;
+				    case ($month_temp=="12"):
+				    		$year_temp++;
+				    		return $year_temp . "-01-01";
+				        break;
+				  }	
+			}
+	}
+
+
+
+//les 4 mois du trimestres peuve etre couvert par une ass hosp et une desjardins de facon consécutive et non intercallé
+//ex: valide mois 1 et 2 par desjardins et mois 3 et 4 par une ass hosp
+//ex: invalide mois 1 par desjardins  mois 2 et 3 par ass. hosp. et mois 4 par ass desjardins
+function valider_document_intercalle()
+	{
+		//Vérifier si les date de début et de fin sont dans la meme annee sinon le document n'est assurément pas intercallé
+		if (substr($_SESSION["date_deb_vigueur_ass_mal"],0,4)==substr($_SESSION["date_fin_vigueur_ass_mal"],0,4))
+			{
+				//si le mois de la date de creation est le 2 ieme moi du trimestre
+				$mois_trim_deb=substr($_SESSION["date_deb_vigueur_ass_mal"],5,2);
+				$mois_trim_fin=substr($_SESSION["date_fin_vigueur_ass_mal"],5,2);
+				switch ($mois_trim_deb)
+					{
+						case $mois_trim_deb =='02' || $mois_trim_deb =='03':
+											if ($mois_trim_fin=='02' || $mois_trim_fin=='03') 
+												return true;
+											else
+												return false;
+											break;
+						case $mois_trim_deb =='06' || $mois_trim_deb =='07':
+											if ($mois_trim_fin=='06' || $mois_trim_fin=='07') 
+												return true;
+											else
+												return false;
+											break;
+						case $mois_trim_deb =='10' || $mois_trim_deb =='11':
+											if ($mois_trim_fin=='10' || $mois_trim_fin=='11') 
+												return true;
+											else
+												return false;
+											break;
+						case $mois_trim_deb =='09':
+											//si mois de fin est sept oct novembre
+											if ($mois_trim_fin=='09' || $mois_trim_fin=='10' || $mois_trim_fin=='11')
+												{
+													//On doit vérifier si elle couvert par une precédente assurance qui vient a echeance le 31 aout
+													//si il en a une on la considere comme valide
+													//sinon elle est intercallé parce que l etudiant est couvert a partir du 1 er sept et n'est pas
+													//couvert pour les jours a la fin d aout
+													global $sigare2;
+													//on crée un 31 aout de l annee ou on veut entre le document
+													$dt_temp=substr($_SESSION["date_deb_vigueur_ass_mal"],0,4) . "-08-31";
+													$sql="SELECT code_document 
+															  FROM document_etud_inter
+															  WHERE date_echeance_doc ='" . datesigare($dt_temp) . "'
+															  AND cdperm='" . $_SESSION["code_perm"] . "'
+															  AND (code_document ='3' OR code_document ='6')";
+													$sigare2->executeSql($sql);
+													if (!($sigare2->recordSuivant())) 
+														return true;
+													else
+														return false;
+												}
+											else
+												return false;
+											break;
+
+						default: 
+											return false;
+											break;
+					}
+			}
+		else
+			return false;
+	}
+
+
+
+//cette function sert a valider si il y deja une assurance maladie pour la date qu'on veut entrée
+//si oui on retourne true et le traitement affichera un message d'erreur
+function valider_ass_mal_doublon()
+	{
+		global $sigare2;
+		$sql="SELECT code_document
+					FROM document_etud_inter
+					WHERE cdperm='" . $_SESSION["code_perm"] . "'
+					AND date_debut_doc ='" .datesigare($_SESSION["date_deb_vigueur_ass_mal"]) ."'
+					AND code_document='3'";
+		$sigare2->executeSql($sql);	
+		if (!($sigare2->recordSuivant()))
+			return false;
+		else
+			return true;
+	}
+
+
+
+//Cette fonction retourne la date de debut de validité de l'assurance maladie
+function get_debut_vigueur_ass_mal()
+	{
+		global $sigare2;
+		//Dans ce cas c'est un document RAMQ présenté dans le trimestre en cours présentement et qui a dépassé les dates de présentation
+		$retour_check =check_date_presentation_document();
+		if ($retour_check ==0)
+			return get_date_debut_trim_suivant();
+
+		//Dans ce cas c'est un document RAMQ présenté dans le trimestre en cours présentement et 
+		//qui est dans les dates de présentation
+		//C'est aussi pour les autres documents différents de RAMQ
+		if ($retour_check ==1)
+		 {		 
+          //si le jour est le premier jour du mois
+          //on retourne la date tel quel 
+          //sinon on retourne le premier du mois suivant
+		  if (substr($_SESSION["date_deb_ass_mal"],8,2)=='01')
+            return $_SESSION["date_deb_ass_mal"];
+		  else
+            {
+             $sql="SELECT first 1 date_deb_trim  
+                 FROM sessions 
+                 WHERE date_deb_trim >= '" . datesigare($_SESSION["date_deb_ass_mal"]) . "'
+                 ORDER BY date_deb_trim";
+             $sigare2->executeSql($sql);
+             $sigare2->recordSuivant();
+             // si le mois est le mois d aout
+             if (substr($_SESSION["date_deb_ass_mal"],5,2)=="01" || 
+                  substr($_SESSION["date_deb_ass_mal"],5,2)=="05" ||
+                    substr($_SESSION["date_deb_ass_mal"],5,2)=="08")
+                {
+                 if ($_SESSION["date_deb_ass_mal"] > substr($sigare2->Record["date_deb_trim"],0,10))
+                   return get_first_day_next_month($_SESSION["date_deb_ass_mal"]);
+                 else
+                    {
+                      if (substr($_SESSION["date_deb_ass_mal"],5,2)== substr($sigare2->Record["date_deb_trim"],5,2))
+                        return substr($sigare2->Record["date_deb_trim"],0,10);
+                      else
+                        return get_first_day_next_month($_SESSION["date_deb_ass_mal"]);
+                    }
+               }
+             else
+                return get_first_day_next_month($_SESSION["date_deb_ass_mal"]);
+		    }
+		 }
+		//dans ce cas c'est un document RAMQ dont la date est dans un trimestre précédent
+		//la fonction check_date_presentation_document retournera une date de validitité
+  		if ($retour_check!=1 AND $retour_check!=0)
+			return substr($retour_check,0,10);
+     }
+
+//cette fonction sert à vérifier si la date de présentation des documents est dépassé
+  //return 0 si la date est dépassée et 1 si on est encore dans les temps
+function check_date_presentation_document()
+{
+	global $sigare2;
+	//si le document d'assurance maladie est RAMQ donc 304
+	if ($_REQUEST["cbo_modif_comment_ass_mal"]==304)
+     {
+		//aller chercher le trimestre en cours
+		$sql="SELECT FIRST 1 no_session  FROM sessions WHERE date_fin_trim >='". datesigare(date('Y-m-d')) ."'";
+		//$sql="SELECT FIRST 1 no_session FROM sessions WHERE date_fin_trim >='2014-07-16'";
+		$sigare2->executeSql($sql);
+		$sigare2->recordSuivant();
+		$trim_en_cours=$sigare2->Record["no_session"];
+		//effectif a partir de 20141
+		if ($trim_en_cours > '20133')
+		{
+			return 1;
+			break;
+		}
+		$sql="SELECT FIRST 1 no_session FROM sessions WHERE date_fin_trim >='". datesigare($_SESSION["date_deb_ass_mal"])."'";
+		//$sql="SELECT FIRST 1 no_session FROM sessions WHERE date_fin_trim >='2014-07-16'";
+		$sigare2->executeSql($sql);
+		$sigare2->recordSuivant();
+		$trim_du_doc=$sigare2->Record["no_session"];
+		//si la date du document est dans un trimestre précédent
+		if ($trim_du_doc < $trim_en_cours)
+			{
+				switch (substr($trim_en_cours,4,1))
+				   {
+					case 1:
+					//nous sommes au trimestre d'hiver donc la date c'est 15 mars
+					   if (date('n')> 2 AND date('d') > 15)
+						{
+						  ?>
+						  <script type="text/javascript">
+						  alert ("Le document sera effectif au début du trimestre d'été.");
+						  </script><?
+						  //on retourne la date de debut du trimestre d'hiver
+						  return get_date_debut_trim_suivant() ;
+						}
+					  else
+						{
+						  ?>
+						  <script type="text/javascript">
+						  alert ("Le document sera effectif au début du trimestre d'hiver.");
+						  </script><?
+
+						  //on retourne la date de debut du trimestre d'automne
+						  return get_date_debut_trim_en_cours() ;
+						}
+					   break;
+					case 2:
+					//nous somme au trimestre d'été donc la date c'est 30 juin donc si le mois est 7 au 8
+					   if (date('n') > 6)
+						{
+						  ?>
+						  <script type="text/javascript">
+						  alert ("Le document sera effectif au début du trimestre d'automne.");
+						  </script><?
+						  //on retourne la date de debut du trimestre d'hiver
+						  return get_date_debut_trim_suivant() ;
+						}
+					  else
+						{
+						  ?>
+						  <script type="text/javascript">
+						  alert ("Le document sera effectif au début du trimestre d'été.");
+						  </script><?
+
+						  //on retourne la date de debut du trimestre d'automne
+						  return get_date_debut_trim_en_cours() ;
+						}
+					   break;
+					case 3:
+					//nous sommes au trimestre automne donc la date c'est 30 oct
+					  if (date('n')> 9 AND date('d') > 30)
+						{
+						  ?>
+						  <script type="text/javascript">
+						  alert ("Le document sera effectif au début du trimestre d'hiver.");
+						  </script><?
+						  //on retourne la date de debut du trimestre d'hiver
+						  return get_date_debut_trim_suivant() ;
+						}
+					  else
+						{
+						  ?>
+						  <script type="text/javascript">
+						  alert ("Le document sera effectif au début du trimestre d'automne.");
+						  </script><?
+
+						  //on retourne la date de debut du trimestre d'automne
+						  return get_date_debut_trim_en_cours() ;
+						}
+					  break;
+				   }	
+
+			}
+		else
+			//si le document est dans un trimestre futur on fait rien
+			if ($trim_du_doc > $trim_en_cours)
+				return 1;
+			else
+				//ici c'est dans le cas ou le document entré est dans le trimestre en cours
+                {
+                  switch (substr($trim_en_cours,4,1))
+                     {
+                      case 1:
+			          //nous sommes au trimestre d'hiver donc la date c'est 15 mars
+                         if (date('n')> 2 AND date('d') > 15)
+                           {
+                             ?>
+                             <script type="text/javascript">
+                             alert ("La date de présentation des documents RAMQ pour le trimestre d'hiver est le 15 mars.Le document sera effectif au début du prochain trimestre.");
+                             </script><?
+                             return 0;
+                           }
+                         else
+                          return 1;
+                         break;
+                      case 2:
+                      //nous somme au trimestre d'été donc la date c'est 30 juin donc si le mois est 7 au 8
+                         if (date('n') > 6)
+                           {
+                             ?>
+                              <script type="text/javascript">
+                              alert ("La date de présentation des documents RAMQ pour le trimestre d'été est le 30 juin.Le document sera effectif au début du prochain trimestre.");
+                              </script><?
+                              return 0;
+                           }
+                         else
+                           return 1;
+			             break;
+                      case 3:
+			          //nous sommes au trimestre automne donc la date c'est 30 oct
+                        if (date('n')> 9 AND date('d') > 30)
+                          {
+                            ?>
+                            <script type="text/javascript">
+                            alert ("La date de présentation des documents RAMQ pour le trimestre d'automne est le 30 octobre.Le document sera effectif au début du prochain trimestre.");
+                            </script><?
+                            return 0;
+                          }
+                        else
+                          return 1;
+	                    break;
+                     }	
+			    }
+	 }
+	else
+      return 1;
+	
+}
+  
+  
+  
+//cette fonction sert a journaliser les valeurs de code_categ_etud et code_ent_mobil_etud
+//dans la table bilan_sess_prog
+function check_update_popup ($no_session,$code_categ_etud_apres,$code_ent_mobil_etud_apres)
+	{
+		global $sigare,$mess_bilan_sess_prog;
+		//requete pour aller chercher les code_categ_etud et code_ent_mobil_etud  avant l'update
+		//Les valeur seront utilisé par la suite dans la fenetre de popup
+		$sql="SELECT code_categ_etud,code_ent_mobil_etud 
+					FROM bilan_sess_prog 
+				  WHERE cdperm = '" . $_SESSION["code_perm"] . "'
+				  AND code_prog = '" . $_SESSION["code_prog"]. "'
+				  AND no_session = '" . $no_session . "'";						
+		$sigare->executeSql($sql);
+		//si l'étudiant a un bilan pour la session correcpondante a $tab_session_restante[$index]["no_session"] on fait les update
+		//sinon on fait rien
+		if ($sigare->recordSuivant())
+			{
+				//String qui sera passée a la fenetre popup pour aviser qu on a joué dans le bilan de l'étudiant
+				$mess_bilan_sess_prog .= "|AVANT;".$no_session.";code_categ_etud;". $sigare->Record["code_categ_etud"];
+				$mess_bilan_sess_prog .= "|APRES;".$no_session.";code_categ_etud;" . $code_categ_etud_apres ;
+				$mess_bilan_sess_prog .= "|AVANT;".$no_session.";code_ent_mobil_etud;". $sigare->Record["code_ent_mobil_etud"];
+				$mess_bilan_sess_prog .= "|APRES;".$no_session.";code_ent_mobil_etud;" . $code_ent_mobil_etud_apres;
+				return true;
+			}
+		else
+			{
+				//dans ce cas il n'y pas de bilan
+				return false;
+			}
+
+		
+	}
+
+function get_date_debut_trim_suivant()
+ {
+   global $sigare2;
+   $sql="SELECT FIRST 1 date_deb_trim FROM sessions WHERE date_deb_trim >= '". datesigare(date('Y-m-d')) ."'";
+	//$sql="SELECT FIRST 1 date_deb_trim FROM sessions WHERE date_deb_trim >='2014-07-16'";
+	$sigare2->executeSql($sql);
+	$sigare2->recordSuivant();
+	//si c est le prochain trimestre est en aout donc trimestre automne on retourne la date tel quelle
+	//sinon on retourne le premier jour du mois du début de la session soit 1er mai ou 1er janvier
+	if (substr($sigare2->Record["date_deb_trim"],5,2)=="08")
+		return substr($sigare2->Record["date_deb_trim"],0,10);			
+	else
+		return substr($sigare2->Record["date_deb_trim"],0,7). "-01";
+ }
+
+ function get_date_debut_trim_en_cours()
+  {
+	 global $sigare2;
+   $sql="SELECT FIRST 1 date_deb_trim  FROM sessions WHERE date_fin_trim >='". datesigare(date('Y-m-d')) ."'";
+   //$sql="SELECT FIRST 1 no_session FROM sessions WHERE date_fin_trim >='2014-07-16'";
+   $sigare2->executeSql($sql);
+   $sigare2->recordSuivant();
+   return $sigare2->Record["date_deb_trim"];
+ }
+ 
+ /****************************************************************
+Boucle permettant de valider que si l'étudiant n'est pas autorisé 
+à s'incrire à un trimestre, un commentaire est obligatoire 
+( CAQ, permis d'étude et permis de travail) 	
+*****************************************************************/	
+ function check_comment_valide()
+ {
+    global $sigare2;
+
+	foreach($_POST as $variable => $value)
+	{
+		$pos = strpos($variable, "cboautorisation");
+		if ($pos===0) 
+			{				
+				$keyupdate = explode('-',$variable);
+				$code_document= $keyupdate[4]; /*Liste de choix voir table "type_document"*/
+				$no_session = $keyupdate[5];
+				$autorisation = $value; /* Pour info voir table "type_inscript" */
+				$date_creation = $keyupdate[1] . "-" . $keyupdate[2] . "-" . $keyupdate[3];			
+				
+				foreach($_POST as $variable2 => $value2)
+					{					
+						$pos2 = strpos($variable2, "commentstrim");						
+						if ($pos2===0) 
+							{							
+								$keyupdate2 = explode('-',$variable2);
+								$code_document2= $keyupdate2[4];
+								$no_session2 = $keyupdate2[5];
+								$code_commentaire = $value2; /* Pour info voir table "comment_document" */
+								$date_creation2 = $keyupdate2[1] . "-" . $keyupdate2[2] . "-" . $keyupdate2[3];
+								
+								if ( $no_session === $no_session2 AND $code_document === $code_document2 )
+									{													
+										IF (($code_document === "1" OR $code_document === "2" OR $code_document === "5" ) AND  
+										     $autorisation <> "1" AND $autorisation <> "9" AND empty($code_commentaire)  AND
+											 $date_creation === $date_creation2)
+											{										
+												$sql = "SELECT titre_document  
+   												        FROM type_document  
+												        WHERE code_document = " . $code_document;
+												$sigare2->executeSql($sql);
+												$sigare2->recordSuivant();
+												$titre_document = $sigare2->Record["titre_document"];
+												print "<script type=\"text/javascript\">
+														alert (\"Un commentaire pour le " . $titre_document . 
+														        " est obligatoire. Trimestre: " . $no_session. 
+																". Date de création: " . $date_creation . ".\");
+														</script>";		
+												return false;		
+											}
+									}
+							}
+					}		
+			}
+
+	}
+	return true; 
+ }
+ ?>

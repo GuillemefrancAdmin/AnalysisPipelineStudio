@@ -1,0 +1,1032 @@
+<?
+/************************************************************************************
+
+	Cette page permet d'afficher la liste des étudiants qui ont des restrictions dans la poursuite
+	de leurs études (sanction graduée). La liste concerne les étudiants admis aux programmes
+	d'un regroupement de programmes.
+	
+	Il y a un hyperlien sur le code permanent de chaque étudiant. Cet hyperlien permet d'appeler
+	la page detail_sanction.html qui donnera le détail des trimestres pour l'étudiant en question et
+	permettra aussi au regroupement de programmes de confirmer la rencontre de l'étudiant 
+	suite à un avis préliminaire ou de confirmer l'exclusion ou le report de l'exclusion de
+	l'étudiant.
+	
+	Auteur: S.L.
+	
+	modifié le: 
+	
+												
+*/	
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+//titre et lien de la page
+$titrePage="Gestion des restrictions dans la poursuite des études";
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+
+//Sélection des bases de données
+$besoinSigare=1;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+/*	par défaut le tri se fait par code permanent */
+if (!isset($_REQUEST["ordre"])) $ordre="cdperm"; else $ordre = $_REQUEST["ordre"];
+if (!isset($_REQUEST["cdperm"])) $cdperm=""; else $cdperm = $_REQUEST["cdperm"];
+if (!isset($_REQUEST["codeProg"])) $codeProg=""; else $codeProg = $_REQUEST["codeProg"];
+if (!isset($_REQUEST["module"])) $module=""; else $module = $_REQUEST["module"];
+if (!isset($_REQUEST["noSession"])) $noSession=""; else $noSession = $_REQUEST["noSession"];
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+
+/*	On va chercher le nom du programme s'il y a lieu */
+$identCycle="";
+$flagCycle='';
+if ($codeProg != 'TOUS') {
+     $sql = " select nom_long_pro from programme where  code_prog  = '$codeProg'";
+} elseif (!preg_match('/\./',$module)) {
+	if ($module!='0')		
+		$sql = " select nom_long_pro=nom_long_module from modules where  code_module  = '$module'";
+	else {
+		$sql="";
+		$nomLongPro="Tous les programmes";
+		$identCycle="Premier cycle";
+	}     	
+} elseif (($module - intval($module)) == 0) {
+	$sql = " select nom_long_pro=nom_long_dept from departement where no_dept = '".substr($module,0,1)."'";
+	if (strlen($module) == 2) {
+		$flagCycle="('1','2','3')";
+		$identCycle="Premier cycle et cycles supérieurs";
+	} elseif (strlen($module) == 3) {
+		$flagCycle="('1')";
+		$identCycle="Premier cycle";
+	} elseif (strlen($module) == 4) {
+		$flagCycle="('2','3')";
+		$identCycle="Cycles supérieurs";
+	}
+} else {
+     $sql = " select nom_long_pro=nom_long_module from modules where  code_module  = '$module'";     	
+}
+if ($sql != ""){
+	$sigare->executeSql($sql);     	
+	while ($sigare->recordSuivant()) {
+		$nomLongPro = $sigare->Record["nom_long_pro"];
+	};
+}
+?>
+<SCRIPT>
+function popUp(url) {
+	sealWin=window.open(url,"win","toolbar=0,location=0,directories=0,status=1,menubar=1,scrollbars=1,resizable=1,width=1000,height=1000");
+	sealWin.focus();
+	self.name = "mainWin"; 
+<!--  	soumetForme permet d'appeler une partie du dossier de l'étudiant selon ce qui-->
+<!--	a été sélectionné dans le selectList	-->
+}
+function soumetForme(url,etatProg,maj,flagModule,genre) {
+<!-- voir.html est un url générique que l'on va remplacer par l'url désiré -->
+<!--		genre1=document.Form1.genre[document.Form1.genre.selectedIndex].value; -->
+
+     	if (url.substr(0,5) == "avoir") {
+		switch (genre) {
+			case "adm": 
+				page="dossier_adm.html?";
+				break;
+			case "relev":
+				page = "relev_notes.html?";
+				break;
+			case "chem": 
+				page = "cheminement_etud.html?";
+				break;
+			case "grille":
+				page= "grille_horaire_etud.html?session=TRIMESTRE&";
+				break;
+			default:
+				page="";
+		}
+		if (( (( (genre=="relev" || genre=="chem") && (etatProg == "I" || etatProg == "B")) ||
+					genre=="adm" ) && flagModule) ||  genre== "grille" )
+		{
+			re=/avoir.html\?/gi;
+			newurl=url.replace(re,page);
+			url = newurl + "&genre=" + genre + "&liste_prog_permis=" + document.Form1.liste_prog_permis.value;
+			popUp(url);
+		} else {
+			alert ("** Ce choix n\'est pas disponible pour cet étudiant**");
+		}
+	} else {
+<!--	Autrement on prend l'url tel quel -->
+			url = url +"&maj="+maj;
+			document.Form1.action=url;
+			document.Form1.submit();	
+			fenetreAttente();
+	}
+}
+function verifOk(url,indEtatProg,bigShot,maj,flagModule,genre) {
+	     if (url.substr(0,5) == "avoir") {
+			    	soumetForme(url,indEtatProg,"0",flagModule,genre);	
+	     } else {
+			    	soumetForme(url,indEtatProg,maj,flagModule,genre);	
+	     };
+}
+function alerte(mess)
+{
+	alert(mess);
+}
+function questionne(objet,rem)
+{
+	indice=getIndex(objet);
+	if (document.Form1.elements[indice].value == "R") {
+		document.Form1.elements[indice+1].value=prompt("Remarque s.v.p.",rem);
+	}	
+}
+function getIndex(what) {
+    for (var i=0;i<document.Form1.elements.length;i++)
+        if (what == document.Form1.elements[i])
+            return i;
+    return -1;
+}
+
+function blanchirChamp(cdperm) {
+		document.Form1.cdperm.value=cdperm;
+	    document.Form1.operateur.value="";
+	    document.Form1.operateur2.value="";
+	    document.Form1.operateur3.value="";
+	    document.Form1.nbCredR.value="";
+	    document.Form1.trimAdm.value="";
+	    document.Form1.trimDipl.value="";
+	    document.Form1.majeure.value="";
+	    document.Form1.min.value="";
+	    document.Form1.module.value="";
+</SCRIPT>	
+<?
+ 
+
+$nb_etud=0;
+$cdperm_prec='';
+$nb_occ =0;
+$nb_lien=0;
+/*	On définit l'ordre de tri */
+switch ($ordre) {
+	case "cdperm": 
+		$tri="cdperm";
+		break;
+	case "prog": 
+		$tri="code_prog,cdperm";
+		break;
+	case "moye":
+		$tri= "moyenne_cum,cdperm";
+		break;
+	case "cred": 
+		$tri= "nb_cred_reussis,cdperm";
+		break;
+	case "sesa": 
+		$tri= "no_session,cdperm";
+		break;
+     	default:
+     		$tri= "cdperm";
+     		break;
+}
+	
+/*	On constitue une partie du whereclause */
+
+if ($codeProg=="TOUS")
+	if ($module != '0')
+		$cond = " and p.code_module_p like '".(($flagCycle != '')?substr($module,0,2)."%' and p.cycle_prog in $flagCycle ":"$module' ");
+	else 	
+		$cond= "";
+else
+	$cond= " and b.code_prog = '$codeProg' ";;
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+$t1 = "tt_t_1" . $maintenant;
+$t2 = "tt_t_2" . $maintenant;
+$t3 = "tt_t_3" . $maintenant;
+?>
+
+<script>
+
+
+var response = null 
+
+
+function creeOption(prog,trim){
+
+	var chaine  = "";
+	for (k=0 ; k < tableauMajMin.length ; k++) {
+			if (tableauMajMin[k][0] == prog && parseInt(tableauMajMin[k][5]) <= parseInt(trim) && parseInt(tableauMajMin[k][6]) >= parseInt(trim))
+				chaine = chaine + '<option value = "' + tableauMajMin[k][1] + ";" + tableauMajMin[k][2] + '">' + tableauMajMin[k][4]+'</option>';
+	}
+	return chaine;
+}
+
+		function prompt2(nomDuChamp, prompttitle, message, sendto,checkedorno) { 
+	var chaine1 = "";
+	var chaine = "";
+	var programme = "";
+	var trimestre = "";
+		variables = nomDuChamp.split(';');
+		programme = variables[1];
+		trimestre = variables[3];
+		
+		chaine = creeOption(programme,trimestre);
+		if (chaine != "")
+			if (checkedorno) {
+				grandbox = document.createElement('div'); 
+				
+				grandbox.setAttribute ('id' , 'grandfond'); 
+				
+				document.getElementsByTagName('body')[0].appendChild(grandbox); 
+							
+				
+				promptbox = document.createElement('div'); 
+				
+				promptbox.setAttribute ('id' , 'prompt'); 
+				document.getElementsByTagName('body')[0].appendChild(promptbox); 
+				
+				
+				chaine1 = "<table cellspacing='0' cellpadding='0' border='0' width='100%' class='promptbox'><tr><td></td></tr><tr><td>" + message + "<br></td></tr><tr><td align=center><select id='promptbox' onblur='this.focus()' class='promptbox'>";
+		
+		
+				chaine1 = chaine1 + chaine;		
+						
+				chaine1 = chaine1 + "</select></td></tr><tr><td align='center'><br>";
+				chaine1 = chaine1 + "<input type='button' value='OK' ";
+				chaine1 = chaine1 + "onClick=\"" + sendto + "('" + nomDuChamp + "',document.getElementById('promptbox').value); document.getElementById('grandfond').parentNode.removeChild(document.getElementById('grandfond'));document.getElementById('prompt').parentNode.removeChild(document.getElementById('prompt'));\">"; 
+				chaine1 = chaine1 + "<input type='button' value='Cancel'";
+				chaine1 = chaine1 + " onClick=\"" + sendto + "('',''); document.getElementById('" + nomDuChamp + "').checked=false;document.getElementById('grandfond').parentNode.removeChild(document.getElementById('grandfond'));document.getElementById('prompt').parentNode.removeChild(document.getElementById('prompt'));\"></td></tr></table>" ;
+				document.getElementById('prompt').innerHTML = chaine1;
+				document.getElementById("promptbox").focus();
+				} 
+			else {
+				detailNomDuChamp = nomDuChamp.split(';');
+				nomDuChamp1= "A;" + nomDuChamp ;
+				nomDuChamp2= "I;" + nomDuChamp ;
+				document.getElementById(nomDuChamp1).innerHTML = detailNomDuChamp[4];
+				document.getElementById(nomDuChamp2).innerHTML = detailNomDuChamp[5];
+			}
+}  
+
+function myfunction(cle,value) { 
+
+	if(value.length<=0)		
+		return false;
+	else
+		majmin=value.split(';');
+		laCle = 'A;' + cle;
+		document.getElementById(laCle).innerHTML="<input type=\"hidden\" name=\"hor[" + laCle + "][0]\" value=\"" + majmin[0] + "\"><b>" + majmin[0] + "</b>";
+		laCle = 'I;' + cle;
+		document.getElementById(laCle).innerHTML="<input type=\"hidden\" name=\"hor[" + laCle + "][0]\" value=\"" + majmin[1] + "\"><b>" + majmin[1] + "</b>";
+
+} 
+
+</script>
+
+<?
+
+
+/*	On crée une table contenant l'information voulue pour les étudiants sélectionnés
+	selon les critères passés en paramètre */
+$sql = "declare global temporary table session.$t1 as 
+	select b.cdperm,nom_etud,prenom_etud,b.no_session,no_session_adm=ea1.no_session,
+	ea1.no_version_prog,decimal(0,6,2) as nb_cred_cumules,
+	money(0) as som_ci_922,money(0) as som_cipi_922,money(0) as som_ci_923,
+	money(0) as som_cipi_923,b.avis_preliminaire,b.sanction_grad,
+	decimal(0,4,2) as moyenne_cum_adate,b.ind_etat_prog,b.code_prog,code_module_p 
+	from bilan_sess_prog_sl b, etudiant e, programme p, est_admis ea1 
+	where b.cdperm = e.cdperm and b.code_prog = p.code_prog 
+	and b.code_lieu != '' and b.no_session = '$noSession' and
+	b.ind_etat_prog in ('I','B','V','P','E') and ( avis_preliminaire != ' ' or
+	b.sanction_grad != ' ') and b.code_prog = ea1.code_prog and b.cdperm = ea1.cdperm 
+	$cond and b.no_session >= (select max(no_session) from est_admis ea2 where
+	b.cdperm = ea2.cdperm and b.code_prog = ea2.code_prog) 
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);     	
+
+/*	On va calculer la moyenne cumulative à date et le nombre de crédits cumulés (réussis ou non) */
+
+/* 	Une table contenant les étudiants - programmes */
+$sql = "	declare global temporary table session.tt_t_cipi_1 as
+	select	 cdperm = cdperm,
+		 code_prog = code_prog,
+		 no_session = no_session_adm,
+		money(0) as valeur,money(0) as nb_cred,
+		 session_max = no_session
+	from session.$t1 e
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);     	
+
+/*	On crée une table contenant les cours suivis de l'étudiant pour le programme concerné */
+$sql = "	declare global temporary table session.tt_t_cipi_3 as
+	select distinct tt_no_session = max(e.no_session),
+		sigle_cours = e.sigle_cours,
+		temp_cdperm = e.cdperm,
+	 	temp_code_prog = e.code_prog,
+		temp_no_session = t.no_session,
+		valeur = 0.0,
+		nb_cred = t.nb_cred,
+		code_instit = '978003'
+	from est_inscrit e, session.tt_t_cipi_1 t
+	where t.cdperm = e.cdperm and
+	      t.code_prog = e.code_prog and
+	      (e.no_session >= t.no_session and
+	       e.no_session <= t.session_max) and
+		locate('EDCBA',varchar(left(e.resultat_crs,1))) <= 5 and
+		   e.ind_hp != 'H' and e.ind_hp != 'P'
+		and sta_ins in ('A','N')
+	group by e.sigle_cours, e.cdperm, e.code_prog, t.no_session,
+		nb_cred
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+$sql = "	drop table tt_t_sl_102 ";
+$sigare->executeSql($sql);     	
+$sql = "	create table tt_t_sl_102 as select * from session.tt_t_cipi_3";
+$sigare->executeSql($sql);     	
+
+
+/* Insertion des validations */
+
+$sql = "	declare global temporary table session.tt_t_cipi_4 as
+	select distinct tt_no_session = max(e.no_session_crs),
+		sigle_cours = e.sigle_cours,
+		temp_cdperm = e.cdperm,
+	 	temp_code_prog = e.code_prog,
+		temp_no_session = t.no_session,
+		valeur = 0.0,
+		nb_cred = t.nb_cred,
+		code_instit=e.code_instit
+	from a_validation e, session.tt_t_cipi_1 t,est_inscrit i
+	where t.cdperm = e.cdperm and
+	      t.code_prog = e.code_prog and
+	      e.no_session = t.no_session and
+		locate('EDCBA',varchar(left(i.resultat_crs,1))) <= 5 and
+		e.no_session_crs = i.no_session and
+		e.sigle_cours = i.sigle_cours and
+		e.cdperm = i.cdperm
+		and i.sta_ins in ('A','N')
+	group by e.sigle_cours, e.cdperm, e.code_prog, t.no_session,
+		t.nb_cred,e.code_instit
+	union
+	select distinct tt_no_session = max(e.no_session_crs),
+		sigle_cours = e.sigle_cours,
+		temp_cdperm = e.cdperm,
+	 	temp_code_prog = e.code_prog,
+		temp_no_session = t.no_session,
+		valeur = 0.0,
+		nb_cred = t.nb_cred,
+		code_instit=e.code_instit
+	from a_validation e, session.tt_t_cipi_1 t,bordereaux_transf i
+	where t.cdperm = e.cdperm and
+	      t.code_prog = e.code_prog and
+	      e.no_session = t.no_session and
+		locate('EDCBA',varchar(left(i.resultat,1))) <= 5 and
+		e.no_session_crs = i.no_session and
+		e.sigle_cours = i.sigle_cours and
+		e.cdperm = i.cdperm
+		and i.sta_ins in ('A','N')
+	group by e.sigle_cours, e.cdperm, e.code_prog, t.no_session,
+		t.nb_cred,e.code_instit
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+
+/* on va enlever les doubles */
+
+$sql = "	declare global temporary table session.tt_t_cipi_5 as
+	select t4.* from session.tt_t_cipi_4 t4, session.tt_t_cipi_3 t3
+		where
+		t4.sigle_cours = t3.sigle_cours and
+		t4.tt_no_session = t3.tt_no_session and
+		t4.temp_cdperm = t3.temp_cdperm and
+		t4.temp_code_prog = t3.temp_code_prog and
+		t4.temp_no_session = t3.temp_no_session
+        on commit preserve rows
+        with norecovery";
+        
+$sigare->executeSql($sql);     	
+        
+$sql = "	delete from session.tt_t_cipi_4 t4
+	where exists
+	(select temp_cdperm,temp_code_prog,tt_no_session,sigle_cours,temp_no_session
+		from session.tt_t_cipi_5 t5
+		where t4.temp_cdperm=t5.temp_cdperm and t4.temp_code_prog=t5.temp_code_prog
+		and t4.tt_no_session=t5.tt_no_session and t4.sigle_cours=t5.sigle_cours and
+		t4.temp_no_session=t5.temp_no_session)";
+$sigare->executeSql($sql);     	
+
+$sql = "	drop table session.tt_t_cipi_5";
+$sigare->executeSql($sql);     	
+
+$sql = "	declare global temporary table session.tt_t_cipi_5 as
+	    select t1.* from session.tt_t_cipi_4 t1, session.tt_t_cipi_4 t2
+		where t1.temp_cdperm = t2.temp_cdperm and
+			t1.temp_code_prog = t2.temp_code_prog and
+			t1.tt_no_session = t2.tt_no_session and
+			t1.sigle_cours = t2.sigle_cours and
+			t1.temp_no_session = t2.temp_no_session and
+			t1.tid > t2.tid
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+$sql = "	delete from session.tt_t_cipi_4
+	where tid in (
+	    select t1.tid from session.tt_t_cipi_4 t1, session.tt_t_cipi_4 t2
+		where t1.temp_cdperm = t2.temp_cdperm and
+			t1.temp_code_prog = t2.temp_code_prog and
+			t1.tt_no_session = t2.tt_no_session and
+			t1.sigle_cours = t2.sigle_cours and
+			t1.temp_no_session = t2.temp_no_session and
+			t1.tid > t2.tid)";
+$sigare->executeSql($sql);     	
+
+$sql = "	insert into session.tt_t_cipi_3
+	select e.*
+	from session.tt_t_cipi_4 e";
+$sigare->executeSql($sql);     	
+
+/* Insertion des transferts */
+
+$sql = "	declare global temporary table session.tt_t_cipi_6 as
+	select distinct tt_no_session = max(e.no_session_crs),
+		sigle_cours = e.sigle_cours,
+		temp_cdperm = e.cdperm,
+	 	temp_code_prog = e.code_prog,
+		temp_no_session = t.no_session,
+		valeur = 0.0,
+		nb_cred = t.nb_cred,
+		code_instit=e.code_instit
+	from a_transfert e, session.tt_t_cipi_1 t,est_inscrit i
+	where t.cdperm = e.cdperm and
+	      t.code_prog = e.code_prog and
+	      e.no_session = t.no_session and
+		locate('EDCBA',varchar(left(i.resultat_crs,1))) <= 5 and
+		e.no_session_crs = i.no_session and
+		e.sigle_cours = i.sigle_cours and
+		e.cdperm = i.cdperm
+		and i.sta_ins in ('A','N') and
+		e.ind_val_crs = ' '
+	group by e.sigle_cours, e.cdperm, e.code_prog, t.no_session,
+		nb_cred,e.code_instit
+	union
+	select distinct tt_no_session = max(e.no_session_crs),
+		sigle_cours = e.sigle_cours,
+		temp_cdperm = e.cdperm,
+	 	temp_code_prog = e.code_prog,
+		temp_no_session = t.no_session,
+		valeur = 0.0,
+		nb_cred = t.nb_cred,
+                code_instit=e.code_instit
+	from a_transfert e, session.tt_t_cipi_1 t,bordereaux_transf i
+	where t.cdperm = e.cdperm and
+	      t.code_prog = e.code_prog and
+	      e.no_session = t.no_session and
+		locate('EDCBA',varchar(left(i.resultat,1))) <= 5 and
+		e.no_session_crs = i.no_session and
+		e.sigle_cours = i.sigle_cours and
+		e.cdperm = i.cdperm
+		and i.sta_ins in ('A','N')
+		and ind_val_crs = ' '
+	group by e.sigle_cours, e.cdperm, e.code_prog, t.no_session,
+		nb_cred,e.code_instit
+	union
+	select distinct tt_no_session = max(a.no_session_crs),
+		sigle_cours = ta.sigle_cours,
+		temp_cdperm = ta.cdperm,
+	 	temp_code_prog = ta.code_prog,
+		temp_no_session = t.no_session,
+		valeur = 0.0,
+		nb_cred = t.nb_cred,
+                code_instit=ta.code_instit
+	from a_transfert ta, session.tt_t_cipi_1 t,est_inscrit i,a_validation a
+	where t.cdperm = ta.cdperm and
+	      t.code_prog = ta.code_prog and
+	      ta.no_session = t.no_session and
+		locate('EDCBA',varchar(left(i.resultat_crs,1))) <= 5 and
+		a.no_session_crs = i.no_session and
+		a.sigle_cours = i.sigle_cours and
+		a.cdperm = i.cdperm and
+		i.sta_ins in ('A','N') and
+		ta.ind_val_crs = 'V' and
+		ta.cdperm = a.cdperm and
+		ta.sigle_cours = a.sigle_cours and
+		ta.no_session_crs = a.no_session
+	group by ta.sigle_cours, ta.cdperm, ta.code_prog, t.no_session,
+		nb_cred,ta.code_instit
+	union
+	select distinct tt_no_session = max(a.no_session_crs),
+		sigle_cours = ta.sigle_cours,
+		temp_cdperm = ta.cdperm,
+	 	temp_code_prog = ta.code_prog,
+		temp_no_session = t.no_session,
+		valeur = 0.0,
+		nb_cred = t.nb_cred,
+                code_instit=ta.code_instit
+	from a_transfert ta, session.tt_t_cipi_1 t,bordereaux_transf i,a_validation a
+	where t.cdperm = ta.cdperm and
+	      t.code_prog = ta.code_prog and
+	      ta.no_session = t.no_session and
+		locate('EDCBA',varchar(left(i.resultat,1))) <= 5 and
+		a.no_session_crs = i.no_session and
+		a.sigle_cours = i.sigle_cours and
+		a.cdperm = i.cdperm
+		and i.sta_ins in ('A','N')
+		and ta.ind_val_crs = 'V' and
+		ta.cdperm = a.cdperm and
+		ta.sigle_cours = a.sigle_cours and
+		ta.no_session_crs = a.no_session
+	group by ta.sigle_cours, ta.cdperm, ta.code_prog, t.no_session,
+		nb_cred,ta.code_instit
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+
+$sql = "	drop table session.tt_t_cipi_4";
+$sigare->executeSql($sql);     	
+
+$sql = "	declare global temporary table session.tt_t_cipi_4 as
+	select
+		tt_no_session ,
+		sigle_cours ,
+		temp_cdperm,
+	 	temp_code_prog ,
+		temp_no_session = max(temp_no_session),
+		valeur,
+		nb_cred,
+		code_instit
+	from session.tt_t_cipi_6
+	group by tt_no_session,sigle_cours,temp_cdperm,temp_code_prog,
+		valeur,nb_cred,code_instit
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+$sql = "	drop table session.tt_t_cipi_5";
+$sigare->executeSql($sql);     	
+
+$sql = "	declare global temporary table session.tt_t_cipi_5 as
+	select t4.* from session.tt_t_cipi_4 t4, session.tt_t_cipi_3 t3
+		where
+		t4.sigle_cours = t3.sigle_cours and
+		t4.tt_no_session = t3.tt_no_session and
+		t4.temp_cdperm = t3.temp_cdperm and
+		t4.temp_code_prog = t3.temp_code_prog and
+		t4.temp_no_session = t3.temp_no_session
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+$sql = "	delete from session.tt_t_cipi_4
+	where tid in (
+	    select t1.tid from session.tt_t_cipi_4 t1, session.tt_t_cipi_4 t2
+		where t1.temp_cdperm = t2.temp_cdperm and
+			t1.temp_code_prog = t2.temp_code_prog and
+			t1.tt_no_session = t2.tt_no_session and
+			t1.sigle_cours = t2.sigle_cours and
+			t1.temp_no_session = t2.temp_no_session and
+			t1.tid > t2.tid)";
+$sigare->executeSql($sql);     	
+
+$sql = "	delete from session.tt_t_cipi_4 t4
+	where exists (
+		select t3.temp_cdperm,t3.temp_code_prog,t3.tt_no_session,
+			t3.sigle_cours,t3.temp_no_session from session.tt_t_cipi_3 t3
+		where t4.temp_cdperm = t3.temp_cdperm and
+			t4.temp_code_prog = t3.temp_code_prog and
+			t4.tt_no_session = t3.tt_no_session and
+			t4.sigle_cours = t3.sigle_cours and
+			t4.temp_no_session = t3.temp_no_session )";
+$sigare->executeSql($sql);     	
+
+$sql = "	insert into session.tt_t_cipi_3
+	select e.*
+	from session.tt_t_cipi_4 e";
+$sigare->executeSql($sql);     	
+
+/*insertion des exemptions */
+
+$sql = "	insert into session.tt_t_cipi_3 (tt_no_session,sigle_cours,temp_cdperm,
+			temp_code_prog,temp_no_session,valeur,nb_cred,code_instit)
+	select 	tt_no_session=' ',sigle_cours,
+		i.cdperm,i.code_prog,i.no_session,valeur=0,nb_cred=0.0,
+		code_instit=i.code_instit
+	from a_exemption i, session.tt_t_cipi_1 t
+	where
+		i.cdperm = t.cdperm and
+		i.code_prog = t.code_prog and
+		i.no_session = t.no_session";
+$sigare->executeSql($sql);     	
+
+
+/* update de session.tt_t_cipi_3 à partir de cours */
+
+$sql = "	update session.tt_t_cipi_3 t1 from cours_universel c
+		set nb_cred = c.nb_credits
+		where t1.sigle_cours = c.sigle_cours and
+		c.code_instit = t1.code_instit";
+$sigare->executeSql($sql);     	
+
+
+
+/*  insertion des bordereaux de transferts dans session.tt_t_cipi_3  */
+
+$sql = "	declare global temporary table session.tt_t_cipi_7B as
+	select	distinct
+		tt_no_session = a.no_session,
+		sigle_cours = a.sigle_cours,
+		temp_cdperm = t.cdperm,
+		temp_code_prog = t.code_prog,
+		temp_no_session = t.no_session,
+		valeur = 0.0,
+		nb_cred = c.nb_credits,
+		code_instit=a.code_instit
+	from cours_universel c, bordereaux_transf a, session.tt_t_cipi_1 t
+	where c.sigle_cours = a.sigle_cours and
+	      c.code_instit = a.code_instit  and
+	      t.cdperm = a.cdperm and
+	      t.code_prog = a.code_prog and
+	      (a.no_session >= t.no_session and
+	       a.no_session <= t.session_max)  and
+		locate('EDCBA',varchar(left(a.resultat,1))) <= 5 and
+		a.ind_hp = ' '
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+$sql = "	delete from session.tt_t_cipi_7b t
+	where exists
+	(select temp_cdperm,temp_code_prog,tt_no_session,sigle_cours,temp_no_session
+	 from session.tt_t_cipi_3 t3
+	 where t.temp_cdperm=t3.temp_cdperm and t.temp_code_prog=t3.temp_code_prog and
+	 t.tt_no_session=t3.tt_no_session and t.sigle_cours=t3.sigle_cours and
+	 t.temp_no_session=t3.temp_no_session)";
+$sigare->executeSql($sql);     	
+
+$sql = "	delete from session.tt_t_cipi_7B
+	where tid in (
+	    select t1.tid from session.tt_t_cipi_7B t1, session.tt_t_cipi_7B t2
+		where t1.temp_cdperm = t2.temp_cdperm and
+			t1.temp_code_prog = t2.temp_code_prog and
+			t1.tt_no_session = t2.tt_no_session and
+			t1.sigle_cours = t2.sigle_cours and
+			t1.temp_no_session = t2.temp_no_session and
+			t1.tid > t2.tid)";
+$sigare->executeSql($sql);     	
+
+$sql = "	insert into session.tt_t_cipi_3
+	select e.*  from session.tt_t_cipi_7B e";
+$sigare->executeSql($sql);     	
+
+/* insertion des intégrations de crédits */
+
+$sql = "	insert into session.tt_t_cipi_3 (tt_no_session,sigle_cours,temp_cdperm,
+			temp_code_prog,temp_no_session,valeur,nb_cred,code_instit)
+	select 	tt_no_session=varchar(no_ref_cred),sigle_cours=desc_cred_integ,
+		i.cdperm,i.code_prog,i.no_session,valeur=0,nb_cred_integ,
+		code_instit=varchar(no_ref_cred)
+	from a_integ_cred i, session.tt_t_cipi_1 t
+	where
+		i.cdperm = t.cdperm and
+		i.code_prog = t.code_prog and
+		i.no_session = t.no_session";
+$sigare->executeSql($sql);     	
+
+/* On crée une table qui contient les cours suivis des étudiants concernés */
+
+$sql = "	declare global temporary table session.tt_t_cipi_ei as select *
+		from est_inscrit
+	where cdperm in (select temp_cdperm from session.tt_t_cipi_3)
+		and sta_ins in ('N','A')
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+/* On va calculer la valeur numérique des résultats des cours inscrits */
+
+$sql = "	update 	session.tt_t_cipi_3 t1 from session.tt_t_cipi_ei e
+		set valeur =
+			MONEY(charextract('12340',locate('DCBA',varchar(left(e.resultat_crs,1)))))+
+			MONEY(charextract('12340',locate('DCBA',varchar(right(e.resultat_crs,1)))))+
+			(money(.3)*((-1*locate('+-',varchar(right(e.resultat_crs,1))))
+			+locate('-+',varchar(right(e.resultat_crs,1)))))
+	where t1.sigle_cours = e.sigle_cours
+		and t1.tt_no_session = e.no_session
+		and t1.temp_cdperm = e.cdperm
+		and t1.code_instit = '978003'";
+$sigare->executeSql($sql);     	
+
+/*	On crée une table qui contient les bordereaux de transfert des étudiants concernés */
+$sql = "	declare global temporary table session.tt_t_cipi_bt as
+		select * from bordereaux_transf
+	where cdperm in (select temp_cdperm from session.tt_t_cipi_3)
+		and sta_ins in ('N','A')
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+/* On va calculer la valeur numérique des résultats des bordereaux de transfert */
+
+$sql = "	update 	session.tt_t_cipi_3 t1 from session.tt_t_cipi_bt e
+		set valeur =
+			MONEY(charextract('12340',locate('DCBA',varchar(left(e.resultat,1)))))+
+			MONEY(charextract('12340',locate('DCBA',varchar(right(e.resultat,1)))))+
+			(money(.3)*((-1*locate('+-',varchar(right(e.resultat,1))))
+			+locate('-+',varchar(right(e.resultat,1)))))
+	where t1.sigle_cours = e.sigle_cours
+		and t1.tt_no_session = e.no_session
+		and t1.temp_cdperm = e.cdperm
+		and t1.code_instit = e.code_instit";
+$sigare->executeSql($sql);     	
+
+
+/*	on enleve les doubles	*/
+
+$sql = "	declare global temporary table session.tt_t_cipi_3_max as
+	select distinct tt_no_session = max(tt_no_session),
+		sigle_cours,
+		temp_cdperm,
+	 	temp_code_prog,
+		temp_no_session,
+		nb_cred,
+		code_instit
+	from session.tt_t_cipi_3
+	group by sigle_cours,temp_cdperm,temp_code_prog,temp_no_session,
+                nb_cred,code_instit
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+
+$sql = "	declare global temporary table session.tt_t_cipi_3_max_1 as
+	select distinct t2.tt_no_session ,
+		t2.sigle_cours,
+		t2.temp_cdperm,
+	 	t2.temp_code_prog,
+		t2.temp_no_session,
+		t2.valeur,
+		t2.nb_cred,
+		t2.code_instit
+	from session.tt_t_cipi_3 t2 , session.tt_t_cipi_3_max t
+	WHERE
+		t.tt_no_session = t2.tt_no_session and
+		t.sigle_cours = t2.sigle_cours and
+		t.temp_cdperm = t2.temp_cdperm and
+		t.temp_code_prog = t2.temp_code_prog and
+		t.temp_no_session = t2.temp_no_session
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+/*	 création de session.tt_t_som_922 	*/
+
+
+$sql = "	declare global temporary table session.tt_t_som_922 as
+	select temp_cdperm,temp_code_prog,temp_no_session,
+		som_ci=sum(nb_cred),
+		som_cipi_922 = sum(nb_cred*valeur)
+	from session.tt_t_cipi_3_max_1
+	where tt_no_session < '19923'
+	group by temp_cdperm,temp_code_prog,temp_no_session
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+/*	 création de session.tt_t_som_923 	*/
+
+
+$sql = "	declare global temporary table session.tt_t_som_923 as
+	select temp_cdperm,temp_code_prog,temp_no_session,
+		som_ci=sum(nb_cred),
+		som_cipi_923 = sum(nb_cred*valeur)
+	from session.tt_t_cipi_3_max_1
+	where tt_no_session > '19922'
+	group by temp_cdperm,temp_code_prog,temp_no_session
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql);     	
+
+$sql = "	update session.$t1 a from session.tt_t_som_922 t
+	set som_cipi_922 = t.som_cipi_922,
+	    som_ci_922 = t.som_ci
+	where a.cdperm = t.temp_cdperm and
+	      a.code_prog = t.temp_code_prog and
+		a.no_session_adm = t.temp_no_session";
+$sigare->executeSql($sql);     	
+
+
+$sql = "	update session.$t1 a from session.tt_t_som_923 t
+	set som_cipi_923 = t.som_cipi_923,
+	    som_ci_923 = t.som_ci
+	where a.cdperm = t.temp_cdperm and
+	      a.code_prog = t.temp_code_prog 
+	      and a.no_session_adm = t.temp_no_session";
+$sigare->executeSql($sql);     	
+
+
+$sql = "	update session.$t1 e
+        set moyenne_cum_adate = (((som_cipi_922 *
+                4.3)/4.0) + som_cipi_923)/
+                (som_ci_922 + som_ci_923),
+                nb_cred_cumules = som_ci_922 + som_ci_923
+        where (e.som_ci_922 + som_ci_923) != 0";
+$sigare->executeSql($sql);     	
+
+//$sql = "	drop table tt_t_sl_103 ";
+//$sigare->executeSql($sql);     	
+//$sql = "	create table tt_t_sl_103 as select * from session.$t1";
+//$sigare->executeSql($sql);     	
+
+$adresse='                                                            ';
+/*	On prépare le select final en tenant compte des critères de sélection */
+$sql = "declare global temporary table session.$t2 as 
+		select t1.*,adr_etud_0,adr_etud_1,adr_etud_2,adr_etud_3,
+    	code_pos_etud,tel_res_etud,adr_elect_etud='$adresse' 
+		from session.$t1 t1,etudiant e 
+		where t1.cdperm = e.cdperm 
+		on commit preserve rows
+		with norecovery";
+
+$sigare->executeSql($sql);     	
+
+$sql="update session.$t2 t2 from adresses_cour_etud a
+		set adr_elect_etud=a.adresse_cour
+		where t2.cdperm = a.cdperm";
+$sigare->executeSql($sql);
+
+
+
+echo '
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+   	     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l\'enseignement
+	 	le <B>' . $aujourdhui .' </B>			
+	     </FONT>
+    </TD>
+  </TR>
+</TABLE>';
+
+echo  '<P>Gestion des restrictions dans la poursuite des études ';
+
+if ($flagCycle == "")
+	if ($module!='0') 
+		echo  'au '. (($codeProg=="TOUS")?"regroupement de programme":"programme").': <BR><B>' . $nomLongPro . '</B></P>';
+	else 	
+		echo 'dans<BR><B> Tous les programmes <BR>Premier cycle et cycles supérieurs</B>';
+else 
+	echo  'en <BR><B>'.$nomLongPro.'<BR>'.$identCycle.'</B></P>';
+
+echo  '	
+<form name="Form1" method="POST" >
+<table width="100%" cellpadding=0>
+  <tr bgcolor='.$Couleur_Menu.'>
+    <td width="25%"  align=left valign=top>&nbsp;&nbsp;
+        <A HREF="liste_etud_sanction.html?ordre=cdperm&codeProg='.$codeProg.'">
+        	<img src="'.$url_app.'images/actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;Actualiser
+    </td>
+    <td colspan=2 width="75%" align=left valign=center>&nbsp;</td>
+  </tr>
+  <tr>
+    <td align=left  colspan=2 width="75%">Afficher: <input type=checkbox name="affAdr" value="O" '.((isset($_REQUEST["affAdr"]))?"checked":"").'>&nbsp;Adresse&nbsp;&nbsp;<input type=checkbox name="affTel" value="O" '.((isset($_REQUEST["affTel"]))?"checked":"").'>&nbsp;T&eacute;l&eacute;phone</td>
+    <td width="25%" align=right>&nbsp;</td>
+  </tr>
+</table>
+	     ';
+echo  '
+<TABLE BORDER=2 width="100%">
+   <TR>';
+   
+
+echo  '<TH>CODE PERMANENT</TH>';	
+
+echo  '
+	<TH>NOM, PR&Eacute;NOM</TH>'.
+	((isset($_REQUEST["affAdr"]))?"<TH>ADRESSE</TH>":"").
+	((isset($_REQUEST["affTel"])=="O")?"<TH>T&Eacute;L&Eacute;PHONE</TH>":"");
+
+echo  '
+	    <TH><A href="liste_etud_sanction.html?ordre=prog&codeProg='.$codeProg.'">PROG</A></TH>';
+
+/*	On peut trier sur plusieurs champs */
+echo '
+	    <TH><A href="javascript:verifOk(\'liste_etud_chem.html?ordre=sesa&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">TRIM. ADM.</A></TH>
+		<TH>ÉTAT</TH>
+	    <TH>CR&Eacute;DITS INSCRITS </TH>
+	    <TH>MOYENNE &Agrave; DATE</TH>
+	    <TH>Avis Préliminaire</TH>
+	    <TH>Sanction</TH>
+	    </TR>';
+
+
+
+/* 	On lit la table temporaire */     
+$sql= "select t2.*,
+	nom_franc=ifnull(f.francis_nom_elev,' '),prenom_franc=ifnull(f.francis_prenom_elev,' ')
+	 from session.$t2 t2
+     		 left join francisation f on (t2.cdperm=f.cdperm)
+     	order by $tri";
+    	
+$sigare->executeSql($sql);     	
+while ($sigare->recordSuivant()) {
+	$ind_etat_prog = $sigare->Record["ind_etat_prog"];	     	
+    	$noSession = $sigare->Record["no_session"];
+    	$noSessionAdm = $sigare->Record["no_session_adm"];
+ 	$cdperm = $sigare->Record["cdperm"];
+    	$nomEtud = trim($sigare->Record["nom_etud"]);
+    	$prenomEtud = trim($sigare->Record["prenom_etud"]);
+    	$nomFranc = trim($sigare->Record["nom_franc"]);
+    	$prenomFranc = trim($sigare->Record["prenom_franc"]);
+	$nbCredCumules = $sigare->Record["nb_cred_cumules"];
+	$codeProg1 = $sigare->Record["code_prog"];
+	$noVersionProg = $sigare->Record["no_version_prog"];
+	$moyenneCum = $sigare->Record["moyenne_cum_adate"];
+	$adrEtud0 = $sigare->Record["adr_etud_0"];
+	$adrEtud1 = $sigare->Record["adr_etud_1"];
+	$adrEtud2 = $sigare->Record["adr_etud_2"];
+	$adrEtud3 = $sigare->Record["adr_etud_3"];
+	$codePostal = $sigare->Record["code_pos_etud"];
+	$telEtud = $sigare->Record["tel_res_etud"];
+	$adr_elect_etud = $sigare->Record["adr_elect_etud"];
+	$sanctionGradue = $sigare->Record["sanction_grad"];
+	$avisPreliminaire = $sigare->Record["avis_preliminaire"];
+	
+	echo '<TR valign=top>';
+
+	echo '<TD ALIGN="LEFT"><A href="detail_sanction.html?cdperm='.$cdperm.'&codeProg='.$codeProg1.'&noSession='.$noSession.'&trimAdm='.$noSessionAdm.'">'. $cdperm . '</A></TD>';
+	echo '
+	    <TD ALIGN="LEFT" nowrap>' . $nomFranc . ', ' . trim($prenomFranc) . "</TD>";
+	if (isset($_REQUEST["affAdr"]))
+			echo  "<TD ALIGN=\"LEFT\" nowrap>".((trim($adrEtud0)!="")?"$adrEtud0<br>":"")."$adrEtud1<br>$adrEtud2<br>$adrEtud3<br>$codePostal</td>";
+	if (isset($_REQUEST["affTel"]))
+			echo  "<TD ALIGN=\"LEFT\" nowrap>".((trim($telEtud)!="")?"(".substr($telEtud,0,3).")".substr($telEtud,3,3)."-".substr($telEtud,6,4):"&nbsp;")."</td>";
+	echo '<TD ALIGN="CENTER">' . $codeProg1 . '</TD>';
+
+	echo '
+	    <TD ALIGN="CENTER">' . $noSessionAdm . '</TD>
+	    <TD ALIGN="CENTER">'. $ind_etat_prog .'</TD>
+	    <TD ALIGN="CENTER">' . $nbCredCumules . '</TD>
+	    <TD ALIGN="CENTER">' . $moyenneCum .'</TD>
+	    <TD ALIGN="CENTER">' . $avisPreliminaire .'</TD>
+	    <TD ALIGN="CENTER">' . $sanctionGradue .'</TD>
+	    </tr>';
+	
+	$nb_occ++;
+}; /* while */
+     
+if ($nb_occ == 0) {
+	echo("<p align=center> Aucune occurence trouvée"); 
+} else {
+	echo '
+	</table>
+      <center><br><input type="button" name="soumet" value="Enregistrer" onclick="verifOk(\'liste_etud_chem.html?ordre='.$ordre.'&codeProg='.$codeProg.'&noVersionProg='.$noVersionProg.'&cdperm='.$p_cdperm.'\',\''.$ind_etat_prog.'\',\''.$bigShot.'\',\'1\',false,\'\');">
+      <br>';
+	echo '
+	<input type="hidden" name="module" size=5 value="'.$module.'">
+	<input type="hidden" name="cdperm" size=5 value="'.$p_cdperm.'">
+ 	<input name="liste_prog_permis" value="'.$liste_prog_permis.'" type=hidden>
+      </form></basefont></center>';
+	echo ('<p>Nombre d\'occurences: ' . $nb_occ );
+}
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+
+// Impression de l'output
+ob_end_flush();
+
+?>

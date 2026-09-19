@@ -1,0 +1,101 @@
+/******************************************************************************
+* Modifier:
+*
+* 2003-10-10 (FT) Ajouter la sélection sur le code de statut  d'enseignant
+******************************************************************************
+
+      GAR_1_5_3 - LISTE DES PROFESSEURS AVEC ADRESSE ET NUMÉRO DE TÉLÉPHONE
+      =====================================================================
+*/
+
+.name 	GAR_1_5_3
+.output gar_1_5_3.lis
+
+.query
+	select t.*, e.code_sta_ens
+	   from tt_v153 t, employe e
+	   where t.no_emp = e.no_emp
+		and e.code_sta_ens in ('01','02','13','14','17')
+
+
+.sort  nom_emp, prenom_emp, no_emp
+
+.format code_pos_emp(c6), tel_res_emp(c10)
+.formfeeds
+
+.header	REPORT
+	.pl 60
+	.leftmargin 1
+	.rightmargin 132
+	.newpage
+	.block
+	.need 7
+
+.head	PAGE
+	.nl   	.pr "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+		.rt .pr "PAGE:" ,page_number(f3)
+	.nl 	.pr "(GAR_1_5_3)"
+		.ce .pr 
+		  "LISTE DES PROFESSEURS AVEC ADRESSE ET NUMÉRO DE TÉLÉPHONE"
+	        .RT .PR CURRENT_DATE(d"03/02/1901")
+	.nl 	.ce .pr 
+		  "============ (Statuts 01, 02, 13, 14 et 17) ============="
+
+.detail
+	.top    .linestart
+		.nl 2 .pr no_emp(c6) 
+		.nl .pr nom_emp(c20) "  " prenom_emp(c20) 
+		.nl .pr adr_emp_1(c30)
+		.if adr_emp_3 != " "   .then
+			.nl .pr adr_emp_2(c25)
+			.nl .pr adr_emp_3(c20) "  "
+			   left(code_pos_emp,3)(c3) " " right(code_pos_emp,3)
+ 			.if tel_res_emp != " "   
+			.then
+ 			   .if left(tel_res_emp,3) = " "   
+			   .then
+			 	.nl .pr left(right(tel_res_emp,7),3)(c3) "-"
+				.pr right(tel_res_emp,4)(c4)
+			   .else
+			 	.nl .pr "(" .pr left(tel_res_emp,3)(c3) ")"
+			 	.pr left(right(tel_res_emp,7),3)(c3) "-"
+				.pr right(tel_res_emp,4)(c4)
+			   .endif
+			.else
+			 	.nl .pr " "
+			.endif
+		.else
+			.nl .pr adr_emp_2(c25) "  "
+			 left(code_pos_emp,3)(c3) " " right(code_pos_emp,3)
+
+ 			.if tel_res_emp != " "   
+			.then
+ 			   .if left(tel_res_emp,3) = " "   
+			   .then
+			 	.nl .pr left(right(tel_res_emp,7),3)(c3) "-"
+				.pr right(tel_res_emp,4)(c4)
+			   .else
+			 	.nl .pr "(" .pr left(tel_res_emp,3)(c3) ")"
+			 	.pr left(right(tel_res_emp,7),3)(c3) "-"
+				.pr right(tel_res_emp,4)(c4)
+			   .endif
+			.else
+				  .nl .pr " "
+			.endif
+			.nl .pr " "
+		.endif
+
+		.if left_margin + 44 < right_margin   .then
+			.leftmargin +44
+		.else
+			.endblock
+			.leftmargin 1
+			.block
+			.need 7
+		.endif
+
+.footer REPORT
+	.endblock
+	.leftmargin 1
+	.nl 3  .pr "NOMBRE DE PROFESSEURS SÉLECTIONNÉES: " count(no_emp)
+	.noformfeeds

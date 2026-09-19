@@ -1,0 +1,700 @@
+<?
+/*Cette page permet de voir la disponibilité des étudiants inscrits à un cours.
+*/
+ob_start();
+include("../config/config.php");
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+$besoinSigare=1;
+srand((double)microtime()*1000000);
+$maintenant=substr(uniqid(rand()),-16);
+$page = "disponib_etud/disponibilite_etud.html?version=imp&vide=" . $maintenant;
+$titrePage="Grille de disponibilité des étudiants d'un cours";
+
+$pageAImprimer=true;
+?>°<?
+include($header);
+?>¬<?
+include ($debut_page);
+include($c_menu);
+echo '<SCRIPT>
+	function popUp(url) {
+        sealWin=window.open(url,"win","toolbar=0,location=0,directories=0,status=1,menubar=1,scrollbars=1,resizable=1,width=500,height=450");
+		sealWin.focus();
+		self.name = "mainWin";
+	}
+</SCRIPT>
+';
+
+function affiche1 ($col1, $col2, $col3, $col4, $col5, $col6, $col7, $col8)
+{
+	global $session,$cours,$grpCours,$vect_etud,$listeCdperm,$listeCodeprog,$type;
+	for ($i=1;$i < 9;$i++) {
+		$flagHor=false;
+		$var="col$i";
+		$donnees=explode(':',$$var);
+		$nombre=$donnees[0];
+		$horaire=$donnees[1];
+		if ($nombre < 0){
+			$flagHor=true;
+			$nombre=abs($nombre);
+		}
+		$url="liste_etud_disponibilite.html?session=$session&cours=$cours&groupe=$grpCours&codeHor=$horaire&vectEtud=".addslashes($vect_etud)."&type=$type&listeCdperm=".addslashes($listeCdperm)."&listeCodeprog=".addslashes($listeCodeprog);
+		echo "<TD ALIGN=\"CENTER\"  ".(($flagHor)?" bgcolor=lightgrey":"")." HEIGHT=\"17\"><FONT SIZE=\"-1\">" .
+		((trim($$var) != "") ? "°<A href=\"javascript:popUp('$url');\" onmouseover=\"return overlib('Liste des étudiants');\" onmouseout=\"return nd();\">¬".$nombre."°</A>¬" : "&nbsp;");
+		echo "</TD>";
+	}
+	echo "</TR>";
+	return;
+}
+?>
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+	<TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l'enseignement
+				le <B><? echo $momentCreOffre ?></B>
+			</FONT>
+		</TD>
+	</TR>
+</TABLE>
+<?
+$cours=substr($_REQUEST["cours"],0,strpos($_REQUEST["cours"],'-'));
+$grpCours=substr($_REQUEST["cours"],strpos($_REQUEST["cours"],'-')+1);
+$vect_etud="";
+$listeCdperm=strlen(trim($_REQUEST["listecdperm"]))==0?"":$_REQUEST["listecdperm"];
+$listeCodeprog=strlen(trim($_REQUEST["listecodeprog"]))==0?"":$_REQUEST["listecodeprog"];
+
+$whereClause="";
+$whereSigle="";
+$type=$_REQUEST["type"];
+if ($type=="1"){
+	$whereSigle = " and sigle_cours = '$cours' and
+          grp_cours = '$grpCours' ";
+}
+if(isset($_REQUEST["etuds"])){
+	$vect_etud=implode("','",$_REQUEST["etuds"]);
+	if (trim($vect_etud)!=""){
+		$vect_etud="('".$vect_etud."')";
+		$whereClause= " and e.cdperm in $vect_etud";
+	}
+}
+if ($type=="2" and $whereClause == ""){
+	if(isset($listecdperm)){
+		$listeCdperm=implode("','",$listecdperm);
+		if (trim($listeCdperm)!=""){
+			$listeCdperm="('".$listeCdperm."')";
+			$whereClause= " and e.cdperm in $listeCdperm";
+		}
+	}
+}
+if ($type=="3" and $whereClause == ""){
+	if(isset($listeCodeprog)){
+		$listeCodeprog=implode("','",$listeCodeprog);
+		if (trim($listeCodeprog)!=""){
+			$listeCodeprog="('".$listeCodeprog."')";
+			$whereClause= " and code_prog in $listeCodeprog";
+		}
+	}
+}
+/*	On crée une table à partir de WEB_HORAIRE qui est une table contenant le
+masque de la grille horaire	*/
+
+
+$sql = "declare global temporary table session.t1 as
+      	select no_seq, no_ligne, partie, horaire, col1, col2, col3, col4, col5, col6, col7, col8
+		from web_horaire
+      	on commit preserve rows
+      	with norecovery";
+$sigare->executeSql($sql);
+
+/* On crée une table contenant tous les cours-horaires suivis par les étudiants qui sont soit inscrits
+ * 		au cours examiné ou dans la liste des étudiants examinés ou admis à un des programmes spécifiés,
+ * 		au trimestre donné */
+$sql = "declare global temporary table session.t2 as
+          select  h.code_hor,e.cdperm,e.sigle_cours,e.grp_cours
+          from  hor_activite h, est_inscrit e
+          where cdperm in (
+          select cdperm from est_inscrit i where
+          no_session = '$session' $whereSigle and sta_ins in ('A','N') $whereClause) and h.no_session = '$session'
+          and e.sta_ins in ('A','N')
+     and h.no_session = e.no_session and
+     h.sigle_cours = e.sigle_cours and
+     h.grp_cours = e.grp_cours
+      	on commit preserve rows
+      	with norecovery";
+$sigare->executeSql($sql);
+
+/* même chose que la requête précédente mais pour le deuxiême code_horaire */
+$sql = "insert into session.t2
+		select code_hor=h.code_hor2,e.cdperm,e.sigle_cours,e.grp_cours
+          from hor_activite h , est_inscrit e
+          where cdperm in (
+          select cdperm from est_inscrit i where
+          no_session = '$session' $whereSigle and sta_ins in ('A','N') $whereClause) and h.no_session = '$session'
+          and e.sta_ins in ('A','N')
+     and h.no_session = e.no_session and
+     h.sigle_cours = e.sigle_cours and
+     h.grp_cours = e.grp_cours
+	and h.code_hor2 != ' '";
+$sigare->executeSql($sql);
+
+/*	On crée un tableau contenant l'horaire du cours en question */
+
+$sql="select code_hor,date_deb_act,date_fin_act,
+        		hre_deb_act,hre_fin_act,jr_deb_act,jr_fin_act,no_local,
+        		note_hor from hor_activite
+		where no_session = '$session' and sigle_cours = '$cours'
+		and grp_cours = '$grpCours'
+		union
+		select code_hor=code_hor2,date_deb_act,date_fin_act,
+        		hre_deb_act,hre_fin_act,jr_deb_act,jr_fin_act,no_local,
+        		note_hor from hor_activite
+		where no_session = '$session' and sigle_cours = '$cours'
+		and grp_cours = '$grpCours' and
+		code_hor2 != ' '";
+$sigare->executeSql($sql);
+while($sigare->recordSuivant()) {
+	$tableHor[]=$sigare->Record;
+}
+
+
+/* On crée un tableau des horaires non spéciaux trouvés dans t2 */
+
+$sql = "select code_hor,nb=count(distinct cdperm) from session.t2
+	where code_hor not in ('SPE','999')
+	group by code_hor";
+
+$sigare->executeSql($sql);
+while($sigare->recordSuivant()) {
+	$tableau_hor[$sigare->Record["code_hor"]]=$sigare->Record["nb"];
+}
+
+/* On crée un tableau des horaires spéciaux trouvés dans t2 */
+
+$sql = "select sigle_cours,grp_cours,nb=count(distinct cdperm) from session.t2
+	where code_hor in ('SPE','999')
+	group by sigle_cours,grp_cours";
+
+$sigare->executeSql($sql);
+while($sigare->recordSuivant()) {
+	$tableau_hor_spe[$sigare->Record["sigle_cours"].":".$sigare->Record["grp_cours"]]=$sigare->Record["nb"];
+}
+/*	On lit séquentiellement ce tableau pour aller mettre à jour la table contenant
+le masque de la grille horaire */
+
+if (isset($tableau_hor)){
+	foreach ($tableau_hor as $code_hor => $nombre) {
+		if (isset($tableHor)){
+			reset($tableHor);
+			foreach($tableHor as $hor) {
+				if ($hor["code_hor"] == $code_hor) $nombre=-$nombre;
+			}
+		}
+		$sql = "update session.t1
+	      		set col" . substr($code_hor,0,1) . " = '$nombre:$code_hor'
+	      		where no_ligne = right(varchar('$code_hor'),2)";
+	    $sigare->executeSql($sql);
+	}
+}
+$titLongCrs="";
+$url="liste_etud_disponibilite.html?session=$session&cours=$cours&groupe=$grpCours";
+$sql="select tit_long_crs from cours_universel
+		where code_instit = '978003' and sigle_cours = '$cours'";
+$sigare->executeSql($sql);
+$sigare->recordSuivant();
+$titLongCrs=$sigare->Record["tit_long_crs"];
+?>
+<form method="POST" action="disponibilite_etud.html">
+	<table width="100%">
+		<tr align="center">
+			<td valign=top align="left" width="40%">
+
+				<?
+				if ($_REQUEST["type"]=="1"){
+				if (trim($vect_etud)!="") {
+				$url="liste_etud_disponibilite.html?session=$session&cours=$cours&groupe=$grpCours&codeHor=$horaire&vectEtud=".addslashes($vect_etud);
+				echo "<br>Liste des °<A href=\"javascript:popUp('$url');\">étudiants sélectionnés</A>";
+				} else {
+		echo "<Font size=2>Grille de disponibilité des °<A href=\"javascript:popUp('$url');\" onmouseover=\"return overlib('Liste des étudiants du cours');\" onmouseout=\"return nd();\">¬étudiants inscrits°</A>¬ au cours<br><B>$cours-$grpCours ".
+		$titLongCrs."</B></font><br>";
+				}
+				} elseif ($_REQUEST["type"]=="2"){
+				if (trim($vect_etud)!="") {
+				$url="liste_etud_disponibilite.html?session=$session&vectEtud=".addslashes($vect_etud);
+				echo "<br>Liste des °<A href=\"javascript:popUp('$url');\">étudiants sélectionnés</A>";
+				} else {
+				$url="liste_etud_disponibilite.html?session=$session&listeCdperm=".addslashes($listeCdperm)."&type=2";
+		echo "<Font size=2>Grille de disponibilité des °<A href=\"javascript:popUp('$url');\" onmouseover=\"return overlib('Liste des étudiants sélectionnés');\" onmouseout=\"return nd();\">¬étudiants sélectionnés°</A>¬ ".
+			"</font><br>";
+				}
+				} elseif ($_REQUEST["type"]=="3"){
+				if (trim($vect_etud)!="") {
+				$url="liste_etud_disponibilite.html?session=$session&vectEtud=".addslashes($vect_etud);
+				echo "<br>Liste des °<A href=\"javascript:popUp('$url');\">étudiants sélectionnés</A>";
+				} else {
+				$url="liste_etud_disponibilite.html?session=$session&listeCodeprog=".addslashes($listeCodeprog)."&type=3";
+		echo "<Font size=2>Grille de disponibilité des °<A href=\"javascript:popUp('$url');\" onmouseover=\"return overlib('Liste des étudiants sélectionnés');\" onmouseout=\"return nd();\">¬étudiants sélectionnés°</A>¬ ".
+			"</font><br>";
+
+				}
+
+				}
+				?>
+</td><td  align="center" valign=top class="copyright" width="30%"><div class="noprint">Pour obtenir la grille de disponibilité d'un sous-ensemble d'étudiants, sélectionnez-les dans la liste déroulante de droite en appuyant sur la touche CTRL et en cliquant sur le nom de ceux que vous désirez puis cliquez sur le bouton "Actualiser"¬</div></td>
+			<td align="center" valign="top" width="30%">
+				<input type="hidden" name=session value="<?=$session?>">
+                <input type="hidden" name=cours value="<?=$cours."-".$grpCours?>">
+				<input type="hidden" name=vectEtud value="<?=$vect_etud?>">
+				<input type="hidden" name=type value="<?=$type?>">
+				<input type="hidden" name=listecdperm value="<?=$_request['listecdperm']?>">
+				<input type="hidden" name=listecodeprog value="<?=$_request['listecodeprog']?>">
+				<div class="noprint">
+                °<select  size=5 name="etuds[]" multiple class=copyright>
+                <option value="" selected>Choix d'étudiants
+							<?
+							/* On va chercher les étudiants inscrits au cours */
+							$sql="select e.cdperm,nom_etud,prenom_etud, resultat_crs
+							from est_inscrit e, etudiant et
+							where e.cdperm = et.cdperm and
+							e.no_session = '$session' $whereSigle $whereClause and e.sta_ins in ('A','N')";
+							$sigare->executeSql($sql);
+							while ($sigare->recordSuivant()){
+	                            echo "<option ".(eregi($sigare->Record["cdperm"],$vect_etud)?"selected":"")." value=\"".$sigare->Record["cdperm"]."\"><font size=2>".$sigare->Record["cdperm"]."-".$sigare->Record["nom_etud"].",".$sigare->Record["prenom_etud"]." <b>(". $sigare->Record["resultat_crs"] .")</b></font>\n";
+							};
+							?>
+					</select>
+<br><input name="soumet" type="submit" class=copyright  value="Actualiser">
+¬</div></td>
+		</tr>
+	</table>
+</form>
+
+<?
+if ($_REQUEST["type"]=="1"){
+/*	On va chercher les enseignants qui donnent le cours */
+	$sql = "declare global temporary table session.t3 as
+			select distinct e.nom_emp, e.prenom_emp, e.no_emp
+			from donne d, employe e
+		    where d.no_session = '$session'
+				 		 and d.sigle_cours = '$cours' and d.grp_cours = '$grpCours'
+						 and d.no_emp = e.no_emp
+			union
+			select distinct e.nom_emp, e.prenom_emp, e.no_emp
+			from supervise d, employe e
+			where d.no_session = '$session'
+					 	 and d.sigle_cours = '$cours' and d.grp_cours = '$grpCours'
+				 	 	 and d.no_emp = e.no_emp
+			union
+			select distinct e.nom_emp, e.prenom_emp, e.no_emp
+			from entree_taches_prof d, employe e
+			where d.no_session = '$session'
+						 and d.sigle_cours = '$cours' and d.grp_cours = '$grpCours'
+						 and d.no_emp = e.no_emp
+						 and d.flag_off = '0'
+			on commit preserve rows
+			with norecovery";
+	$sigare->executeSql($sql);
+
+/**********************************************************************************************************
+
+	A LA SUGGESTION DE JEAN FORGUES ON NE MET PAS L'HORAIRE DES PROFS POUR LE MOMENT
+
+**********************************************************************************************************/
+
+/*	Tous les horaires des cours que donnent ces enseignants
+
+$sql = "declare global temporary table session.$t4 as
+		select distinct e.no_emp,h.code_hor
+		from donne d, session.$t3 e, hor_activite h
+	    where d.no_session = '$session' and
+			d.no_session = h.no_session and
+			d.sigle_cours = h.sigle_cours and
+			d.grp_cours = h.grp_cours
+					 and d.no_emp = e.no_emp
+		union
+		select distinct e.no_emp,h.code_hor
+		from supervise d, session.$t3 e, hor_activite h
+		where d.no_session = '$session' and
+			d.no_session = h.no_session and
+			d.sigle_cours = h.sigle_cours and
+			d.grp_cours = h.grp_cours
+			 	 	 and d.no_emp = e.no_emp
+		union
+		select distinct e.no_emp,h.code_hor
+		from entree_taches_prof d, session.$t3 e, hor_activite h
+		where d.no_session = '$session' and
+			d.no_session = h.no_session and
+			d.sigle_cours = h.sigle_cours and
+			d.grp_cours = h.grp_cours
+					 and d.no_emp = e.no_emp
+					 and d.flag_off = '0'
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+$sql = "insert into session.$t4
+		select distinct e.no_emp,code_hor=h.code_hor2
+		from donne d, session.$t3 e, hor_activite h
+	    where d.no_session = '$session' and
+			d.no_session = h.no_session and
+			d.sigle_cours = h.sigle_cours and
+			d.grp_cours = h.grp_cours
+			and d.no_emp = e.no_emp and code_hor2 != ' '";
+$sigare->executeSql($sql);
+
+$sql = "insert into session.$t4
+		select distinct e.no_emp,code_hor=h.code_hor2
+		from supervise d, session.$t3 e, hor_activite h
+		where d.no_session = '$session' and
+			d.no_session = h.no_session and
+			d.sigle_cours = h.sigle_cours and
+			d.grp_cours = h.grp_cours
+			 	 	 and d.no_emp = e.no_emp and code_hor2 != ' '";
+$sigare->executeSql($sql);
+
+$sql = "insert into session.$t4
+		select distinct e.no_emp,code_hor=h.code_hor2
+		from entree_taches_prof d, session.$t3 e, hor_activite h
+		where d.no_session = '$session' and
+			d.no_session = h.no_session and
+			d.sigle_cours = h.sigle_cours and
+			d.grp_cours = h.grp_cours
+					 and d.no_emp = e.no_emp and code_hor2 != ' '
+					 and d.flag_off = '0'";
+$sigare->executeSql($sql);
+
+*	On crée un tableau des horaires des enseignants *
+$chaineEns="";
+$horAvant="";
+$sql = "select distinct code_hor,no_emp from session.$t4";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	if ($horAvant != $sigare->Record["code_hor"]) {
+		if ($horAvant != '') {
+			$tableauHorEns[$horAvant]=$chaineEns;
+			$chaineEns="";
+		};
+		$horAvant=$sigare->Record["code_hor"];
+	}
+	$chaineEns.=$sigare->Record["no_emp"].";";
+}
+$tableauHorEns[$horAvant]=$chaineEns;
+
+*	On associe les horaires des enseignants aux cases horaires 	*
+if (isset($tableauHorEns)){
+	foreach ($tableauHorEns as $code_Hor => $lesProfs) {
+		if ($code_Hor != 'SPE') {
+			$sql = "update session.$t1
+	      		set col" . substr($code_Hor,0,1) . " = concat(varchar(col" . substr($code_Hor,0,1)."),':".$lesProfs."')
+	      		where no_ligne = right(varchar('$code_Hor'),2)";
+		};
+	$sigare->executeSql($sql);
+	}
+}
+*/
+
+/* On affiche l'horaire du cours */
+	echo "<B>Horaire:</B>";
+	$tableau3=array();
+	$sql = "select date_deb_act,date_fin_act,hre_deb_act,hre_fin_act,no_local,note_hor,
+	      	jr_deb_act,jr_fin_act,code_hor
+	      	from hor_activite
+	      	where sigle_cours = '$cours'
+	      				and no_session = '$session'
+	      				and grp_cours = '$grpCours'";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+		$tableau3[] = $sigare->Record;
+	};
+
+	/*	On visite les horaires	*/
+	if (count($tableau3) > 0){
+		echo 		'		<TABLE BORDER="0" width="80%">'."\n";
+
+	for ($yy = 0 ; $yy < count($tableau3) ; $yy++) {
+	$jour1 = explode(' ', $tableau3[$yy][0]);
+	$jour1 = explode('-',$jour1[0]);
+	$jour2 = explode(' ', $tableau3[$yy][1]);
+	$jour2 = explode('-',$jour2[0]);
+	?>
+	<TR>
+	<?		if ($tableau3[$yy][8]=='999' )
+				echo "<TD  colspan=13 align=\"left\">Horaire &agrave; d&eacute;terminer</TD>";
+		elseif ($tableau3[$yy][8] == "SPE" and $session <'20071')
+				echo "<TD  colspan=13 align=\"left\">Horaire sp&eacute;cial</TD>";
+		else {
+
+		if ($jour1[0]!="0000"){?>
+
+			    <TD  ALIGN="CENTER" WIDTH="5%">du </TD>
+			    <TD  WIDTH="8%"><?= $jrsSemaine[$tableau3[$yy][6]]?></TD>
+			    <TD  WIDTH="8%"><?= $jour1[2]."/".$jour1[1]."/".$jour1[0]?> </TD>
+			    <TD  ALIGN="CENTER" WIDTH="5%">au</TD>
+		<TD WIDTH="8%"><?= $jrsSemaine[$tableau3[$yy][7]]?></TD>
+		<TD WIDTH="8%"><?= $jour2[2]."/".$jour2[1]."/".$jour2[0]?></TD>
+		<?			} else {
+		if (trim($tableau3[$yy][6])!= '' and $tableau3[$yy][6] = $tableau3[$yy][7]){?>
+		<TD>le <?= trim($jrsSemaine[$tableau3[$yy][6]])?></TD>
+		<?				} else{ ?>
+		<TD>&nbsp;</TD>
+		<?				};
+		}
+		if (trim($tableau3[$yy][2]) != "" or trim($tableau3[$yy][3]) != "") {	?>
+			    <TD  ALIGN="CENTER" WIDTH="8%">de</TD>
+		<TD WIDTH="5%"><?= substr($tableau3[$yy][2],0,2).":".substr($tableau3[$yy][2],2)?></TD>
+			    <TD  ALIGN="CENTER" WIDTH="5%">à</TD>
+		<TD WIDTH="5%"><?= substr($tableau3[$yy][3],0,2).":".substr($tableau3[$yy][3],2)?></TD>
+		<?			} else {		?>
+		<TD colspan="4">&nbsp;</TD>
+		<?			}				?>
+		<TD WIDTH="10%" ALIGN="RIGHT">Local: </TD>
+		<?			if ($onPublie) { ?>
+		<TD ALIGN="LEFT" WIDTH="10%" nowrap>
+			<?
+			if ($tableau3[$yy][4] != null) {
+			if ($tableau3[$yy][4] == "XXXXXXXXX") {
+			echo "aucun";
+			} else {
+			echo $tableau3[$yy][4];
+			}
+			} else {
+			echo " &agrave; venir";
+			};
+					echo "</TD>\n";
+		} else {	?>
+			    <TD ALIGN="LEFT"  WIDTH="10%" nowrap>&agrave; venir</TD>
+		<?			};	?>
+		<TD ALIGN="LEFT" nowrap>
+			<?			if (trim($tableau3[$yy][5]) != "") {
+			$sql = "select desc_note
+			from notes
+			where note_hor = '" . $tableau3[$yy][5] . "'";
+			$sigare->executeSql($sql);
+			while ($sigare->recordSuivant()) {
+			$descNote = $sigare->Record["desc_note"];
+			};
+			echo "(".strtolower($descNote).")";
+			};
+			?>
+		</TD>
+		<?	}?>
+	</TR>
+	<?	};	?>
+</TABLE></UL>
+
+	<?
+	} else  {
+	      echo "Horaire non disponible";
+	};
+
+	$sql = "select remarque_offre_etud
+	      			from remarques_offre_etud
+	      			where no_session = '$session'
+	      			and sigle_cours = '$cours'
+	      			and grp_cours = '$grpCours'";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+	   $remarque = $sigare->Record["remarque_offre_etud"];
+	?>
+			<ul><b>Remarque:</b> <? echo $remarque ?>
+	<?
+	};
+
+	/*	On affiche les enseignants	*/
+	echo "<TABLE><TR><TD><B>Enseignant(s):</B></TD><TD></TR>";
+		$sql = "select nom_emp, prenom_emp, no_emp from session.t3";
+		$sigare->executeSql($sql);
+		while ($sigare->recordSuivant()) {
+		echo "<TR><TD></TD><TD>".ucwords(strtolower($sigare->Record["nom_emp"])) .", ". ucwords(strtolower($sigare->Record["prenom_emp"]))."</TD></TR>";
+		}
+	echo "</TABLE>";
+	}?>
+<TABLE WIDTH="100%"  BORDER="1" CELLSPACING="2" CELLPADDING="0">
+		<?
+		/*	On lit le masque de la grille et on affiche la grille horaire */
+		$sql = "select no_seq, no_ligne, partie, horaire, col1, col2, col3, col4, col5, col6, col7, col8
+		from session.t1 order by no_seq";
+		$sigare->executeSql($sql);
+
+		while ($sigare->recordSuivant()){
+		$no_seq = $sigare->Record["no_seq"];
+		$no_ligne = $sigare->Record["no_ligne"];
+		$partie = $sigare->Record["partie"];
+		$horaire = $sigare->Record["horaire"];
+		$col1 = $sigare->Record["col1"];
+		$col2 = $sigare->Record["col2"];
+		$col3 = $sigare->Record["col3"];
+		$col4 = $sigare->Record["col4"];
+		$col5 = $sigare->Record["col5"];
+		$col6 = $sigare->Record["col6"];
+		$col7 = $sigare->Record["col7"];
+		$col8 = $sigare->Record["col8"];
+		$col9 = $sigare->Record["col9"];
+		if ($no_ligne == "00") {
+		?>
+		<TR>
+		    <TD WIDTH="4%" HEIGHT="30" >&nbsp;</TD>
+		    <TD ALIGN="CENTER" WIDTH="16%" >&nbsp;</TD>
+		    <TD ALIGN="CENTER" WIDTH="10%" ><FONT SIZE="-1"><B><? echo $col1 ?></B></FONT></TD>
+		    <TD ALIGN="CENTER" WIDTH="10%" ><FONT SIZE="-1"><B><? echo $col2 ?></B></FONT></TD>
+		    <TD ALIGN="CENTER" WIDTH="10%" ><FONT SIZE="-1"><B><? echo $col3 ?></B></FONT></TD>
+		    <TD ALIGN="CENTER" WIDTH="10%" ><FONT SIZE="-1"><B><? echo  $col4 ?></B></FONT></TD>
+		    <TD ALIGN="CENTER" WIDTH="10%" ><FONT SIZE="-1"><B><? echo  $col5 ?></B></FONT></TD>
+		    <TD ALIGN="CENTER" WIDTH="10%" ><FONT SIZE="-1"><B><? echo  $col6  ?></B></FONT></TD>
+		    <TD ALIGN="CENTER" WIDTH="10%" ><FONT SIZE="-1"><B><? echo  $col7 ?></B></FONT></TD>
+		    <TD ALIGN="CENTER" WIDTH="10%" ><FONT SIZE="-1"><B><? echo  $col8  ?></B></FONT></TD>
+		</TR>
+		<?
+		};
+		if ($no_ligne == "11") { /**** AM 8h00 à 9h15 *****/
+		?>
+		<TR>
+			<TD ALIGN="CENTER" ROWSPAN="2"><FONT SIZE="-1"><B>A<BR>M</B></FONT></TD>
+			<TD ALIGN="CENTER" HEIGHT="17" NOWRAP><FONT SIZE="-1"><B><? echo $horaire ?></B></FONT></TD>
+			<?
+			affiche1($col1,$col2,$col3,$col4,$col5,$col6,$col7,$col8,$col9);
+			};
+			if (($no_ligne == "12") || ($no_ligne == "25") ||
+			($no_ligne == "37") || ($no_ligne == "38") ||
+			($no_ligne == "39") ) {
+			/**** 	AM 9h30 à 10h45
+			PM 14h30 à 15h45
+			SOIR 17h30 à 18h45
+			SOIR 19h00 à 20h15
+			SOIR 20h30 à 21h45 */
+
+			?>
+		<TR>
+			<TD ALIGN="CENTER" HEIGHT="17" NOWRAP><FONT SIZE="-1"><B><? echo $horaire ?></B></FONT></TD>
+			<?
+			affiche1($col1,$col2,$col3,$col4,$col5,$col6,$col7,$col8,$col9);
+			};
+			if ($no_ligne == "13") {
+			?>
+		<TR>
+			<TD>&nbsp;<FONT SIZE="-1"><B></B></TD>
+		    <TD ALIGN="CENTER"  HEIGHT="17" NOWRAP><FONT SIZE="-1"><B><? echo $horaire ?></B></FONT></TD>
+			<?
+			affiche1($col1,$col2,$col3,$col4,$col5,$col6,$col7,$col8,$col9);
+			};
+			if ($no_ligne == "24") { /*	PM 13h00 à 14h15 */
+			?>
+		<TR>
+			<TD ALIGN="CENTER" ROWSPAN="2"><FONT SIZE="-1"><B>P<BR>M</B></FONT></TD>
+			<TD ALIGN="CENTER" HEIGHT="17" NOWRAP><FONT SIZE="-1"><B><? echo $horaire ?></B></FONT></TD>
+			<?
+			affiche1($col1,$col2,$col3,$col4,$col5,$col6,$col7,$col8,$col9);
+			};
+
+			if ($no_ligne == "36") { /*	SOIR 16h00 à 17h15 */
+			?>
+		<TR>
+			<TD ALIGN="CENTER" ROWSPAN="4"><FONT SIZE="-1"><B>S<BR>O<BR>I<BR>R</B></FONT></TD>
+			<TD ALIGN="CENTER" HEIGHT="17" NOWRAP><FONT SIZE="-1"><B><? echo $horaire ?></B></FONT></TD>
+			<?
+			affiche1($col1,$col2,$col3,$col4,$col5,$col6,$col7,$col8,$col9);
+			};
+			if ($no_ligne == "15") { /* 	19h00 à 22h00	*/
+			?>
+		<TR>
+		    <TD ALIGN="CENTER"ROWSPAN="5" VALIGN="TOP" >&nbsp;</TD>
+		    <TD ALIGN="CENTER"  HEIGHT="17" NOWRAP><FONT SIZE="-1"><B><? echo $horaire ?></B></FONT></TD>
+			<?
+			affiche1($col1,$col2,$col3,$col4,$col5,$col6,$col7,$col8,$col9);
+			};
+			if (($no_ligne == "20") || ($no_ligne == "21") ||
+			($no_ligne == "30") || ($no_ligne == "50") ){
+			/*	9h00 à 12h00
+			13h00 à 17h00
+			17h00 à 20h00
+			toute la journée */
+			?>
+		<TR>
+			<TD ALIGN="CENTER" HEIGHT="17" NOWRAP><FONT SIZE="-1"><B><? echo $horaire ?></B></FONT></TD>
+			<?
+			affiche1($col1,$col2,$col3,$col4,$col5,$col6,$col7,$col8,$col9);
+			};
+			};
+
+echo "	</TABLE>
+<P><B>NOTE:</B></H3> les nombres apparaissant dans les cellules de la grille représentent le nombre d'étudiants occupés à cet horaire. Les cellules grises représentent
+		l'horaire du cours si la sélection concerne un cours.";
+
+		/* Horaires spéciaux des étudiants	*/
+
+		if (isset($tableau_hor_spe)){
+	echo '<P><B>Horaires spéciaux des étudiants:</B><BR>';
+		reset($tableau_hor_spe);
+		foreach($tableau_hor_spe as $lesCours => $leNombre) {
+		$leCours=explode(':',$lesCours);
+
+
+		$sql = "select distinct code_hor,code_hor2,date_deb_act,date_fin_act,
+		hre_deb_act,hre_fin_act,no_local,jr_deb_act,jr_fin_act
+		from hor_activite h
+		where no_session = '$session'
+		and sigle_cours = '".$leCours[0]."'
+        		and grp_cours = '".$leCours[1]."' and code_hor in ('SPE','999')
+		order by code_hor,code_hor2 ";
+		$sigare->executeSql($sql);
+		$tableHoraire=array();
+		while ($sigare->recordSuivant()) {
+		$tableHoraire[] = $sigare->Record;
+		}
+		$url="liste_etud_disponibilite.html?session=$session&cours=".$cours."&groupe=".$grpCours."&codeHor=SPE&cours2=".$leCours[0]."&groupe2=".$leCours[1]."&type=$type&listeCdperm=".addslashes($listeCdperm)."&listeCodeprog=".addslashes($listeCodeprog);
+     	echo "<P><UL>" .$leCours[0]."-".$leCours[1].": (°<A href=\"javascript:popUp('$url');\" onmouseover=\"return overlib('Liste des étudiants');\" onmouseout=\"return nd();\">¬".$leNombre."°</A>¬ étudiant".(($leNombre > 1)?"s":"").")</P>\n";
+
+	for ($j = 0; $j < count($tableHoraire) ; $j++) {
+	if ($tableHoraire[$j]["code_hor"]=='999' )
+	echo "<UL><B>Horaire &agrave; d&eacute;terminer</B></UL> ";
+	elseif ($tableHoraire[$j]["code_hor"]=='SPE' and $session >= '20071'){
+	$jour1 = explode(' ',$tableHoraire[$j]["date_deb_act"]);
+	$jour1=  explode('-',$jour1[0]);
+	$jour2 = explode(' ',$tableHoraire[$j]["date_fin_act"]);
+	$jour2=  explode('-',$jour2[0]);
+
+	if (trim($jour1[0]) != "") {
+			    	echo "<UL>du ".$jrsSemaine[$tableHoraire[$j]["jr_deb_act"]]." ". $jour1[2]."-".$jour1[1]."-".$jour1[0]. " au ".$jrsSemaine[$tableHoraire[$j]["jr_fin_act"]]." ". $jour2[2]."-".$jour2[1]."-".$jour2[0];
+		if (trim($tableHoraire[$j]["hre_deb_act"]) != "" or trim($tableHoraire[$j]["hre_fin_act"]) != "")
+		echo " de ".substr($tableHoraire[$j]["hre_deb_act"],0,2).":".substr($tableHoraire[$j]["hre_deb_act"],2).
+		" à ".substr($tableHoraire[$j]["hre_fin_act"],0,2).":".substr($tableHoraire[$j]["hre_fin_act"],2);
+		echo "</UL>";
+	}
+	}
+	};   /*  for  $j   */
+	/* impression de la remarque pour les étudiants */
+	$sql = "select remarque_offre_etud from remarques_offre_etud
+	where no_session = '$session' and
+	sigle_cours = '".$leCours[0]."'
+	and grp_cours = '".$leCours[1]."'";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+	echo  "<P><UL>" .$sigare->Record["remarque_offre_etud"]."</UL>" ;
+
+		};
+		echo "</UL>";
+
+	}
+}
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+//ob_end_flush();
+?>

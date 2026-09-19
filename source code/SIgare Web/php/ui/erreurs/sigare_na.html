@@ -1,0 +1,39 @@
+<?
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+session_start();
+
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+// Titre de la page
+$titrePage = "Erreur";
+
+// Inclure le header
+include($header2);
+
+
+// **********************************************
+// *			Affichage de la page			*
+// **********************************************
+?>
+
+<H1 ALIGN="CENTER">SIGARE non disponible!</H1><br><br>
+
+<div ALIGN="CENTER">SIGARE n'est pas disponible pour le moment.<br>De retour aussitôt que possible!</div>
+
+<br>
+<center><input type="button" value="Retour" onclick="location.href='<? echo $retour; ?>'"></center>
+
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+// Pied de page
+include($footer);
+?>

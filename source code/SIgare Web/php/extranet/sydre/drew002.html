@@ -1,0 +1,1378 @@
+<?php
+/***********************************************************************************************************************
+	
+  Sigare
+  Service de l'informatique UQAC 2005
+ 
+  Fichier:     sydre/drew002.html                                                                                                                                
+  Description: formulaire Éléments d'évaluation
+
+  Modification:
+	
+  2010-01-20 S.L. On ne prend pas dans donne les assignation dont etat_cours in ('2','3','4','5')
+  23 janvier 2004 N.P. j'ai enlevé la validation des titre de travaux
+  03 décembre 2003 N.P. ajout d'une case à cocher pour le responsable du cours sur les évaluations des autres profs
+  01-02 décembre 2003 N.P. ajout de la casse à cocher non significatif et du champ seuil d'avertissement
+  24 juillet 2003 N.P. standardisation   
+
+************************************************************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fonctions
+include ($fonctions_dre);
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare = 2;
+
+//titre et lien de la page
+$titrePage="Éléments d'appréciation";
+$sous_titre_page = "RÉSULTATS D'APPRÉCIATION"; //titre de l'application à afficher dans le menu de gauche
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "drew004.html?session=". $_REQUEST["session"] ."&genre=". $_GET["genre"] ."&noDept=". $_GET["noDept"] ."&session1=". $_GET["session1"] .
+			  "&sigle=". $_GET["sigle"] ."&groupe=". $_GET["groupe"] ."&order=". $_GET["order"] ."&typeListe=". $_GET["typeListe"] ."&de=". $_GET["de"];
+
+// Adresse pour actualiser la page
+$url_actualise = "drew002.html?session=". $_GET["session"] ."&genre=". $_GET["genre"] ."&noDept=". $_GET["noDept"] ."&session1=". $_GET["session1"] .
+                 "&sigle=". $_GET["sigle"] ."&groupe=". $_GET["groupe"] ."&order=". $_GET["order"] ."&typeListe=". $_GET["typeListe"] ."&de=". $_GET["de"];
+
+// Page courante
+$page = 'drew002.html';
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+// ********************************************************************************
+// * 							Fonctions PHP utiles	 			              *
+// ********************************************************************************
+
+// Fonction de pour l'affichage uniforme des nombres
+function affiche_nombre($nombre, $decimal)
+{
+	if ($nombre != "")
+    {
+		for ($i = 0; $i < strlen($nombre); $i++)
+		{
+			if ((substr($nombre, $i ,1) < '0' || substr($nombre, $i, 1) > '9') && 
+        	      substr($nombre, $i, 1) != '.' &&  substr($nombre, $i, 1) != ',' && substr($nombre, $i, 1) != '-' && substr($nombre, $i, 1) != ' '
+				  &&  substr($nombre, $i, 1) != 'e' &&  substr($nombre, $i, 1) != '+')
+	           return $nombre;
+  		}
+
+   		$nombre = str_replace(",", ".", $nombre);
+	  	$nombre = round($nombre,2);
+   		$nombre = number_format($nombre, 2, ",", " ");
+    
+		if ($decimal == false)
+    		$nombre = str_replace(",00", "", $nombre);
+	    
+		return $nombre;
+  	}
+    else
+    	return $nombre;   
+}
+
+// ********************************************************************************
+// * 	Recherche et initialisations des variables necessaires à l'affichage      *
+// ********************************************************************************
+
+if($coursR)
+	$cours = req_info_cours($session1, $sigle, $groupe);
+else
+	$erreur = 1;
+
+// Rechercher toutes les informations sur les travaux entrés
+if($travauxR)
+	$travail = req_info_travaux($session1, $sigle, $groupe, $_SESSION["matricule"], $_SESSION["superviseR"], -1);
+	
+// Recherche du nombre d'éléments d'évaluation
+if(isset($travail["no_colonne_max"]))
+	$max = (count($travail) + 2);
+else
+	$max = (count($travail) + 3);
+
+
+//Information sur les étudiants********************************************************************************
+if($etudiantR)
+{
+	// Recherche de la liste officiel des étudiants
+	$etudiants = req_etud($session1, $sigle, $groupe, $_SESSION["matricule"], $superviseR);
+	
+	// Rechercher toutes les cotes finales de la liste d'étudiants
+	$etudiants = req_cotes_etud($etudiants, $session1, $sigle, $groupe);
+	
+	$ind_off = false;
+	$officiel_reg = true; //Variable qui détermine si tous les cote son officialisé par le registraire
+	$officiel_prof = true; //Variable qui détermine si tous les cote son officialisé par le prof
+			
+	foreach($etudiants as $cdperm=>$attribut)
+	{
+		//echo $attribut["ind_off"] . " -- " . $attribut["resultat_off"] . "<br>";
+		
+		//Vérifie s'il y a au moin 1 résultat officialisé par le prof ou le registraire (table entree_resultats)
+		if ($attribut["ind_off"] >= 1)
+			$ind_off = true;
+		
+		//Vérifie si tous les résultats on été officialisé par le prof (table entree_resultats)
+		if ($attribut["ind_off"] < 1 || $attribut["ind_off"] == '')
+			$officiel_prof = false;
+		
+		//Vérifie si tous les résultats on été officialisé par le registraire (table est_inscrit)	
+		if (!$attribut["resultat_off"])
+			$officiel_reg = false;		
+	}
+	
+	   
+	if($officiel_prof || $officiel_reg)
+		$erreur = 7;
+}
+else
+	$erreur = 2;
+
+//**************************************************************************************************************
+
+
+
+	 
+// ********************************************************************************
+// * 								Javascript								      *
+// ********************************************************************************
+?>
+
+<script language='JavaScript'>
+<?
+
+if (!isset($erreur))
+{
+?>
+
+var autre_eval_ct = 0; 
+var autre_eval = new Array();
+
+max=<? echo $max ?>;
+maxfloat=99999999999.0;
+
+<?if (!$superviseR && $responsableR){?>
+	nb_par_ligne = 18;
+	nb_hidden_debut = 0 ;
+	
+	position_titre = 10;
+	position_type = 11;  
+	position_note = 12; 
+	position_ponderation = 13;
+	position_checkbox_supp = 16;
+	position_donnees = 17;
+<?}
+else{?>
+	nb_par_ligne = 16;
+	nb_hidden_debut = 0 ;
+	
+	position_titre = 9;
+	position_type = 10;  
+	position_note = 11; 
+	position_ponderation = 12;
+	position_checkbox_supp = 14;
+	position_donnees = 15;
+<?}?>
+
+// ********************************************************************************
+// *			Fonctions de modification et de vérification de données		      *
+// ********************************************************************************
+
+/*function CalculerPond()
+{
+	pond_perte = document.form1.pond_perte;
+    note_perte = document.form1.note_perte;
+    pourcentage_max = document.form1.pourcentage_max
+    ponderation = document.form1.ponderation;
+    point_perte = document.form1.point_perte;
+    
+	pond_perte.value =- (Change_point(pourcentage_max.value) * Change_point(ponderation.value)) / 100; 
+    pond_perte.value = Change_virgule(pond_perte.value);
+    
+	note_perte.value =- (Change_point(pond_perte.value) / Change_point(point_perte.value));
+    note_perte.value = Change_virgule(note_perte.value);
+	return true;
+}*/
+
+/*function ValPourcentageMax()
+{
+	pourcentage_max = document.form1.pourcentage_max;
+    
+    pourcentage_max.value = TrimBlanc(pourcentage_max.value);
+    pourcentage_max.value = Change_point(pourcentage_max.value);
+    
+	if (!VerifieNum(pourcentage_max.value))
+	{
+		alert('La valeur doit être numérique') ;
+		pourcentage_max.value = "";              
+		pourcentage_max.focus();
+		return false;
+	};
+    
+	if (pourcentage_max.value < 0 )
+	{
+		alert('La valeur doit être supérieure ou égale à 0') ;
+		pourcentage_max.value = "";              
+		pourcentage_max.focus();
+		return false;
+	};
+    pourcentage_max.value = Change_virgule(pourcentage_max.value);
+    return true;
+};*/
+
+function BoutonPlus() 
+{
+	document.form1.owa_mode.value=3;
+	Verification(-1);
+}
+
+function LireElement()
+{
+	if  (document.form1.owa_a_partir_de.selectedIndex  == 0)
+		return true;
+	if ( confirm("Attention! Désirez-vous vraiment récupérer les éléments d'appréciation de «"+document.form1.owa_a_partir_de.options[document.form1.owa_a_partir_de.selectedIndex].text+"». Les éléments actuels seront remplacés (sauf si des résultats sont entrés)."))
+	{
+		document.form1.owa_mode.value='4';
+		document.form1.submit();
+	}
+	return true;
+}
+
+function Addition_Ponderation() 
+{
+	total = 0;
+
+	for (numero = 1; numero <= max; numero++)
+	{
+		ponderation = document.form1.elements[((numero-1)* nb_par_ligne) + position_ponderation + nb_hidden_debut];
+        
+		if (!VerifieNum(Change_point(ponderation.value)))
+			valeur = 0.0;
+		else
+        {
+			if  (ponderation.value  == '' || Change_point(ponderation.value) <= 0) 
+        		valeur = 0.0;
+			else 
+    	    	valeur = parseFloat(Change_point(ponderation.value));
+        }    
+		total = total + valeur;
+	}
+    
+	document.form1.owa_total_ponderation.value = total;
+	document.form1.owa_total_ponderation.value = Change_virgule(document.form1.owa_total_ponderation.value);
+	return (true);
+}
+
+// Verifie si la valeur est entre 0 et 999.99
+function VerifieMax(note) 
+{
+	NBRfl = parseFloat(note);
+ 
+    if (NBRfl > 999.99 || NBRfl < 0)
+       return false;
+       
+    return true;
+}
+
+// Verifie si la valeur est numérique
+function VerifieNum(param)
+{
+	for (i = 0; i < param.length; i++)
+	{
+		if ((param.substring(i,i + 1) < '0' || param.substring(i,i + 1) > '9') && 
+             param.substring(i,i + 1) != '.' && param.substring(i,i + 1) != ' ' && 
+             param.substring(i,i + 1) != '-')
+	    {
+            return false;
+	    };
+ 	};
+	return true;
+}
+
+// enleve les blancs de la valeur
+function TrimBlanc(valeur)
+{
+	var resultat = valeur;
+    while (resultat.charAt(resultat.length-1) == " " && resultat.length > 0)
+    {
+    	resultat = resultat.substring(0,resultat.length - 1);
+    }
+    while (resultat.charAt(0) == " " && resultat.length > 0)
+    {
+    	resultat = resultat.substring(1,resultat.length);
+    }
+    return resultat;
+}
+
+// Change la valeur numerique avec point en valeur numerique avec virgule
+function Change_virgule(chaine) {
+	var chaine2="";
+ 
+    for ( var i = 0; i < chaine.length; i++ )
+    {
+    	var caract = chaine.charAt(i);
+
+        if (caract == ".") 
+        	chaine2 = chaine2 + ',' ; 
+        else 
+            chaine2 = chaine2 + caract;
+    };
+
+    return chaine2;
+}
+
+// Change la valeur numerique avec virgule en valeur numerique avec point
+function Change_point(chaine) 
+{
+	var chaine2="";
+	
+	for ( var i = 0; i < chaine.length; i++ )
+	{
+		var caract = chaine.charAt(i);
+	
+		if (caract == ",") 
+			chaine2 = chaine2 + '.' ; 
+		else 
+			chaine2 = chaine2 + caract;
+	};
+	
+	if (!VerifieNum(chaine2))
+        return chaine2.toUpperCase();
+    else if (chaine2 != "")
+        return chaine2 * 100/100;
+    else
+    	return chaine2;
+}
+/*(document.getElementById('quant')
+function pasdenegatif(champ)
+{
+	
+}*/
+
+
+// ********************************************************************************
+// *						Fonction de vérification			                  *
+// ********************************************************************************
+
+// Fonction qui vérifie le total de la pondération négative maximale
+/*function Verifie_pond_neg()
+{
+	pond_neg = document.form1.owa_max_perte_points;
+    
+   	pond_neg.value = TrimBlanc(pond_neg.value);
+	pond_neg.value = Change_point(pond_neg.value);
+    
+    // Si la valeur est n'est pas numérique
+	if (!VerifieNum(pond_neg.value))
+    {
+		Message(-1, 6);
+        pond_neg.focus();
+	    return false;
+    }
+    
+    // si la valeur n'est pas entre 0 et 100
+    if(pond_neg.value < 0 || pond_neg.value > 100)
+    {
+    	Message(-1, 11)
+        pond_neg.focus();
+        return false;
+    }
+    pond_neg.value = Change_virgule(pond_neg.value);
+    return true;
+}*/
+
+// Fonction qui vérifie le total de la pondération du seuil
+function Verifie_seuil()
+{
+	pond_neg = document.form1.owa_seuil;
+    
+   	pond_neg.value = TrimBlanc(pond_neg.value);
+	pond_neg.value = Change_point(pond_neg.value);
+    
+    // Si la valeur est n'est pas numérique
+	if (!VerifieNum(pond_neg.value))
+    {
+		Message(-1, 6);
+        pond_neg.focus();
+	    return false;
+    }
+    
+    // si la valeur n'est pas entre 0 et 100
+    if(pond_neg.value < 0 || pond_neg.value > 100)
+    {
+    	Message(-1, 11)
+        pond_neg.focus();
+        return false;
+    }
+    pond_neg.value = Change_virgule(pond_neg.value);
+    return true;
+}
+
+// Fonction qui valide si la case supprimer est cocher ou pas
+function Detruire(numero)
+{
+	checkbox_supp = document.form1.elements[((numero-1)* nb_par_ligne)  + nb_hidden_debut + position_checkbox_supp];
+    no_donnees = document.form1.elements[((numero-1)* nb_par_ligne) + position_donnees + nb_hidden_debut];
+    
+    // Si il y a des données déja entrées dans la BD 
+    if (no_donnees.value != "")
+    {
+    	if(checkbox_supp.checked)
+        {
+        	Message(numero, 10)
+            return true;
+        }
+    }
+    return true;
+}
+
+// Fonction de vérification de la pondération
+function Verifie_ponderation(numero)
+{
+	pond = document.form1.elements[((numero-1)* nb_par_ligne) + position_ponderation + nb_hidden_debut];
+    titre = document.form1.elements[((numero-1)* nb_par_ligne) + position_titre + nb_hidden_debut];
+    type = document.form1.elements[((numero-1)* nb_par_ligne) + position_type + nb_hidden_debut];
+    
+	//Empêcher d,entrer un nombre négatif)
+	if (pond.value<0){
+		alert('Vous ne pouvez pas entrer une valeur négative pour ce champ.');
+		return false;
+	}
+    // Si il n'y a pas de titre alors qu'il y a une ponderation
+    if (titre.value == "" && pond.value != "")
+    {
+    	Message(numero, 3);
+        TrimBlanc(pond.value);
+        titre.focus();       
+        return false;
+    }   
+    
+    // Si il y a une ponderation d'entrée et que le type de notes est autre que "Note" ou "Cote"
+    if (type.selectedIndex == 0 && pond.value != "")
+    {
+    	Message(numero, 4);
+        TrimBlanc(pond.value);
+        type.focus();       
+        return false;
+    }
+    
+    // Si la pondération est négative et que le type de note est autre que "Cote"
+    if (pond.value < 0 && type.selectedIndex == 2)
+    {
+    	Message(numero, 9);
+        TrimBlanc(pond.value);
+        pond.focus();       
+        return false;
+    }
+
+   	pond.value = TrimBlanc(pond.value);
+	pond.value = Change_point(pond.value);
+    
+    // Si la valeur est n'est pas numérique
+	if (!VerifieNum(pond.value))
+    {
+		Message(numero, 6);
+        pond.focus();
+	    return false;
+    }
+    pond.value = Change_virgule(pond.value);
+    return true;
+}
+
+// Fonction de vérification sur la note maximal
+function Verifie_note_max(numero)
+{
+	note = document.form1.elements[((numero-1)* nb_par_ligne) + position_note + nb_hidden_debut];
+    no_donnees = document.form1.elements[((numero-1)* nb_par_ligne) + position_donnees + nb_hidden_debut];
+    titre = document.form1.elements[((numero-1)* nb_par_ligne) + position_titre + nb_hidden_debut];
+    type = document.form1.elements[((numero-1)* nb_par_ligne) + position_type + nb_hidden_debut];
+
+	//Empêcher d,entrer un nombre négatif)
+	if (note.value<0){
+		alert('Vous ne pouvez pas entrer une valeur négative pour ce champ.');
+		return false;
+	}
+
+    // Si il n'y a pas de titre alors qu'il y a une note entrée
+    if (titre.value == "" && note.value != "")
+    {
+    	Message(numero, 3);
+        TrimBlanc(note.value);
+        titre.focus();       
+        return false;
+    }
+    
+    // Si il y a une note d'entrée et que le type de notes est autre que "Note"
+    if (type.selectedIndex != 1 && note.value != "")
+    {
+    	Message(numero, 5);
+    	note.value = no_donnees.value.substr(5,10);
+        TrimBlanc(note.value);
+        type.focus();       
+        return false;
+    }
+    
+    // Si il y a déja des notes d'entrées dans la base de donnnée
+    if (no_donnees.value != "")
+    {
+    	if(note.value != no_donnees.value.substr(5,10))
+        {
+        	Message(numero, 2);
+	        //note.value = no_donnees.value.substr(5,10);
+            TrimBlanc(note.value);
+            note.focus();
+            //return false;
+        }
+   	}   
+   
+    // Si il n'y a aucune valeur alors que le type de notes est a "Note"
+    if (note.value == "" && type.selectedIndex == 1)
+    {
+        Message(numero, 8);
+	    note.value = no_donnees.value.substr(5,10);
+        TrimBlanc(note.value);
+        note.focus();
+        return false;    	
+    }
+    
+   	note.value = TrimBlanc(note.value);
+	note.value = Change_point(note.value);
+
+    // Si la valeur est n'est pas numérique
+	if (!VerifieNum(note.value))
+    {
+		Message(numero, 6);
+        note.focus();
+	    return false;
+    }
+    // Si la valeur se ne se situe pas entre 0 et 999,99
+    else if (!VerifieMax(note.value))
+    {
+    	Message(numero, 7);
+        note.focus();
+    	return false;
+    }
+	else if (note.value.length > 0 && note.value >=0 && note.value < 1){
+		alert('Il est impossible de corriger une appréciation sur 0 point.  Il est donc obligatoire d\'entrer un nombre plus grand que 0 dans cette case, si vous ne désirez plus utiliser cet élément d\'appréciation, il faut le supprimer en cochant la petite corbeille à sa droite et enregistrer par la suite.');    
+		note.focus();
+		return false;
+	}
+
+    note.value = Change_virgule(note.value);
+    return true;
+}
+
+// fonction de vérification sur le type de note a entrée ("Note" ou "Cote")
+function Verifie_type_result(numero)
+{
+	type = document.form1.elements[((numero-1)* nb_par_ligne) + position_type + nb_hidden_debut];
+	no_donnees = document.form1.elements[((numero-1)* nb_par_ligne) + position_donnees + nb_hidden_debut];
+    titre = document.form1.elements[((numero-1)* nb_par_ligne) + position_titre + nb_hidden_debut];
+
+	// Sil il y a déja des données d'entrées dans la base de données    
+	if (no_donnees.value != '')
+    {
+    	if (no_donnees.value.substring(0,1) == "N")
+        	no_donnees_temp = 1;
+        else
+        	no_donnees_temp = 2;
+            
+    	if(type.selectedIndex != no_donnees_temp)
+        {
+        	if (no_donnees.value.substring(0,4) == "Note")
+            	type.selectedIndex = 1;
+            else
+            	type.selectedIndex = 2;
+                
+        	Message(numero, 2);
+            return false;
+        }
+    }  
+       
+    // Si il n'y a pas de titre et que le choix du type des notes est != de ""      
+    if(titre.value == "" && type.selectedIndex != 0)
+    {
+       	type.selectedIndex = 0;         
+    	Message(numero, 3);
+        return false;
+    }
+    // Si il ya un titre mais pas de choix de type de notes
+    else if (type.selectedIndex != 1 && type.selectedIndex != 2 && titre.value != "")
+    {
+ 		Message(numero, 4);
+        return false;
+    }
+    return true;
+}
+
+// Fonction de vérification du titre de l'évaluation
+function Verifie_titre_eval(numero)
+{
+	num_element = document.form1.elements[((numero-1)* nb_par_ligne) + position_titre + nb_hidden_debut];
+    
+    for(i = 1; i < max; i++)
+    {
+    	num_element_temp = document.form1.elements[((i-1)* nb_par_ligne) + position_titre + nb_hidden_debut];
+        
+        // Si 2 travaux porte le meme nom
+    	if (numero != i && num_element_temp.value != "")
+        {
+        	if(num_element.value == num_element_temp.value)
+            {
+            	Message(numero, 1);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// Fonction qui permet de choisir les évaluations a ne pas compter dans la vérification
+function AutreEnseignant(rang)
+{
+	autre_eval[autre_eval_ct] = rang;
+    autre_eval_ct++;
+}
+
+// Fonction de vérification générale
+function Verification(numero)
+{
+	for(no = 1; no < max; no++)
+    {
+    	valide = true;
+    	for(ct = 0; ct < autre_eval.length; ct++)
+        {
+        	if (autre_eval[ct] == no)
+            	valide = false;
+        }
+                
+        if (valide)
+        {   
+	       	// Effectue la vérification des titres des travaux
+	   		//if (!Verifie_titre_eval(no))
+	           	//return false;           
+            
+	        // Effectue la vérification sur le type de notes
+	        if (!Verifie_type_result(no))
+	            return false;
+	
+	      	// Effectue la vérification sur la note total
+	       	if (!Verifie_note_max(no))
+	       		return false;
+	            
+	      	// Effectue la vérification sur la ponderation
+	       	if (!Verifie_ponderation(no))
+	       		return false;
+	            
+	      	// Effectue la vérification sur la ponderation
+	       	/*if (!Verifie_pond_neg(no))
+	       		return false;*/
+	       	
+	       	<?if(!$superviseR && $responsableR){?>
+		       	// Effectue la vérification sur le seuil
+		       	if (!Verifie_seuil(no))
+		       		return false;
+	       	<?}?>
+        }	
+  	}
+    
+    if(valide)
+	{
+	    if (document.form1.owa_total_ponderation.value != 100)
+	    {
+	    	if (confirm ("Le total des pondérations n'est pas égal à 100%. Désirez-vous continuer?"))
+	        {
+			    document.form1.submit();
+			    return true;       
+	        }
+	    }
+	    else
+	    {
+		    document.form1.submit();
+		    return true;      
+	    }
+	
+	    return true;
+  	}
+}
+
+// ********************************************************************************
+// * 							  Messages d'alertes			                  *
+// ********************************************************************************
+
+// Message d'alerte
+function Message(numero, msg)
+{
+	if(numero == -1)
+    	ligne = "";
+    else
+	   	ligne = "Ligne "+numero+": ";
+       
+   	if(msg == 1)
+   		alert(ligne+'Vous ne pouvez donner le même nom à 2 travaux différents');
+    else if (msg == 2)
+		alert(ligne+"Des résultats sont déjà entrés pour cette appréciation");
+    else if (msg == 3)
+   		alert(ligne+"Vous devez entrer un titre afin que cette appréciation soit considérée");
+    else if (msg == 4)
+		alert(ligne+"Choisir un type d'appréciation entre Note et Cote");
+   else if (msg == 5)
+   		alert(ligne+"Pour entrer une note, vous devez choisir le type d'appréciation par note");
+   else if (msg == 6)
+   		alert(ligne+"La valeur doit être numérique");
+   else if (msg == 7)
+   		alert(ligne+"La valeur doit être comprise entre 1 et 999,99");
+   else if (msg == 8)
+   		alert(ligne+"Vous devez entrer une note maximum pour le type d'appréciation par note");
+   else if (msg == 9)
+   		alert(ligne+"Entrez une pondération positive (ou zéro) pour une cote"); 
+   else if (msg == 10)
+   		alert(ligne+"Attention les résultats déjà entrés pour cette appréciation seront détruits");
+   else if (msg == 11)
+   		alert(ligne+"La valeur doit être comprise entre 0 et 100");    
+}
+// Fin du script 
+<?
+}
+?>
+</SCRIPT>
+
+<?
+// ********************************************************************************
+// *						Affichage du titre et du menu  	          		      *
+// ********************************************************************************
+?>
+
+<!-- Affichage de la barre de titre -->
+
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+<div align="center"><FONT SIZE=+2><B><? echo $titrePage ?></B></font></div>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+
+<!-- Menu d'option -->
+<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+<TR>
+<?
+	// Si il y a un niveau supérieur
+    if ($Niveau_Sup != "")
+    {
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+    	<A HREF="<? echo $Niveau_Sup; ?>">
+    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+	    </A>
+    	&nbsp;&nbsp;
+	</TH>
+<?
+	}
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+        <A HREF="<? echo $page ."?session=". $_GET["session"] ."&genre=". $_GET["genre"] ."&noDept=". $_GET["noDept"] ."&session1=". $_GET["session1"] ."&sigle=". $_GET["sigle"] ."&groupe=". $_GET["groupe"] ."&order=". $_GET["order"] ."&typeListe=". $_GET["typeListe"] ."&de=". $_GET["de"]; ?>">
+        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;
+  	</TH>
+<?
+	if (!isset($erreur))
+    {
+?>
+	<td BGCOLOR="<? echo $Couleur_Menu ?>">
+    	&nbsp;&nbsp;
+        <A HREF="#" onClick="if (Addition_Ponderation()) BoutonPlus()">
+        	<IMG SRC="<?=$url_img;?>ajout_ligne.gif" BORDER=0 HEIGHT=18 WIDTH=18 ALIGN="ABSCENTER" alt="Enregistrer et ajouter 3 lignes à blanc">
+        </A>
+        &nbsp;&nbsp;
+    </td>
+	<td BGCOLOR="<? echo $Couleur_Menu ?>">
+    	&nbsp;&nbsp;
+        <A HREF="#" onClick="Verification(-1);">
+        	<img SRC="<?=$url_img;?>enregistrer.gif" border=0 height=18 width=18 ALIGN="ABSCENTER" alt="Enregistrer">
+        </A>
+        &nbsp;&nbsp;
+  	</td>
+<?
+	}
+?>
+</TR>
+</TABLE>
+
+<br>
+
+<?
+// ********************************************************************************
+// *							Affichage de la page		  	      			  *
+// ********************************************************************************
+?>
+
+<!-- Affichage du tableau principal -->
+<FORM name="form1" ACTION="drew002m.html" METHOD="POST">
+
+<!-- Etiquette avec information sur le cours -->
+<TABLE WIDTH=100% border=0>
+<TR>
+	<TD VALIGN=TOP>
+		<TABLE WIDTH=75% CELLSPACING=2 CELLPADDING=0 border=0>
+		<TR>
+			<TD width=10%><B>Cours:</B>&nbsp;</TD>
+			<TD align="left" valign=top nowrap><? echo $sigle . "-" . $groupe ." " . $nom_cours ?></TD>
+		</TR>
+		<TR>
+			<TD width=10%><B>Trimestre:</B>&nbsp;</TD>
+			<TD align="left"><?
+		   			if (substr($session1, 4, 1) == 1)
+       					echo "Hiver ";
+		        	elseif (substr($session1, 4, 1) == 2)
+			           	echo "Été ";
+			   	    else
+			       	  	echo "Automne ";
+            
+			       	echo substr($session1, 0, 4) 
+			   	?>
+			</TD>
+		</TR>
+		<TR>
+			<TD width=10% valign=top nowrap><B>Enseignant(s):&nbsp;</B></TD>
+			<?
+			     $premier = true;
+			     $sql = "select distinct
+				    	 e.nom_emp, e.prenom_emp, e.no_emp
+					     from donne d, employe e 
+	        			 where d.no_session = '$session1' 
+				 		 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+						 and d.no_emp = e.no_emp and d.etat_cours not in ('2','3','4','5')
+					     union
+					     select distinct
+						 e.nom_emp, e.prenom_emp, e.no_emp
+					     from supervise d, employe e 
+				         where d.no_session = '$session1' 
+					 	 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+				 	 	 and d.no_emp = e.no_emp
+					     union
+					     select distinct 
+						 e.nom_emp, e.prenom_emp, e.no_emp
+					     from entree_taches_prof d, employe e 
+					     where d.no_session = '$session1' 
+						 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+						 and d.no_emp = e.no_emp
+						 and d.flag_off = '0'";
+     
+				$sigare->executeSql($sql);
+				while ($sigare->recordSuivant()) 
+                {
+					if (!$premier) echo "</TR><TR><TD></TD>";
+						$premier=false;
+					echo "<td align=\"left\">";
+					
+					if ($no_employe == $sigare->Record["no_emp"])
+						echo "<b>";
+	     		
+	      				echo ucwords_custom($sigare->Record["nom_emp"]) .", ". ucwords_custom($sigare->Record["prenom_emp"]);
+	     	
+	     				if ($no_employe == $sigare->Record["no_emp"])
+						echo "</b>";
+						
+					echo "</td>"; 
+				};
+			?>
+		</TR>
+		</TABLE>
+	</TD>
+<?
+if($erreur)
+	echo "</tr>\n";
+else
+{
+?>
+<td valign=top>
+	<div align=right>
+	<font SIZE=-1><b>R&eacute;cup&eacute;rer les &eacute;l&eacute;ments d'&eacute;valuation de :&nbsp;</b>
+	<!-- Select Liste pour récupérer les éléments d'évaluation d'un autre cours-gr de l'enseignant -->
+	<select NAME="owa_a_partir_de" ONCHANGE="LireElement();">
+        <option VALUE="" SELECTED>-------</option>        	
+<?
+        $sql = "select distinct dre.no_session, dre.sigle_cours, dre.grp_cours ".
+               "from dre_entete_col_notes dre ".
+               "where  dre.no_emp = '". $_SESSION["matricule"] ."' ".
+  		   	   "and concat(dre.no_session,concat(dre.sigle_cours,dre.grp_cours)) !=	concat('". $session1 ."',concat('". $sigle ."','". $groupe ."')) ".
+               "order by 1,2,3";
+
+       	$sigare->executeSql($sql);
+            
+        while ($sigare->recordSuivant())
+        {
+	       	echo '<option VALUE="'. $sigare->Record["no_session"] .'-'. $sigare->Record["sigle_cours"] .'-'. $sigare->Record["grp_cours"] .'">';
+    	            
+        	if (substr($sigare->Record["no_session"], 4, 1) == 1)
+               	echo "hiv. ";
+	        elseif (substr($sigare->Record["no_session"], 4, 1) == 2)
+    	       	echo "&eacute;t&eacute; ";
+        	else
+               	echo "aut. ";
+                
+	        echo substr($sigare->Record["no_session"], 0, 4) ."-". $sigare->Record["sigle_cours"] ."-". $sigare->Record["grp_cours"];       	            
+
+		}
+?>     
+	</SELECT>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+    <br><br>
+<?
+	if (!$ind_off)
+    {
+?>
+     <a href="entree_result.html?session1=<? echo $session1 ?>&sigle=<? echo $sigle ?>&groupe=<? echo $groupe ?>&owa_no_colonne=C&owa_date_heure=20020305153252">
+     	<img SRC="<?=$url_img;?>edit.gif" BORDER=0 height=21 width=21 alt="Entrée des cotes et OFFICIALISATION">
+     </a>
+     <a href="entree_result.html?session1=<? echo $session1 ?>&sigle=<? echo $sigle ?>&groupe=<? echo $groupe ?>&owa_no_colonne=C&owa_date_heure=20020305153252">
+     	Entrée manuelle des cotes finales et OFFICIALISATION&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+     </a>
+<?
+	}
+?>
+	</font>
+</div>
+</td>
+</tr>
+<?
+}
+?>
+</table>
+
+
+<?
+// Si il n'y a pas d'erreur
+if (!isset($erreur))
+{
+?>
+<br><br>
+<CENTER>
+<TABLE BORDER CELLPADDING=3 >
+<TR>
+	<th bgcolor="<? echo $Couleur_Menu ?>"><font size=-1>Rang</font><br><font size=-1>d'affichage</font></th>
+	<th bgcolor="<? echo $Couleur_Menu ?>"><font size=-1>Titre de l'&eacute;valuation&nbsp;</font></th>
+	<th bgcolor="<? echo $Couleur_Menu ?>"><center><font size=-1>&nbsp;Type de r&eacute;sultats&nbsp;</font></center></th>
+	<th bgcolor="<? echo $Couleur_Menu ?>"><font size=-1>&nbsp;Note</font><br><font size=-1>maximale</font></th>
+	<th bgcolor="<? echo $Couleur_Menu ?>"><center><font size=-1>&nbsp;Pond&eacute;ration</font><br><font size=-1>(+)</font></center></th>
+	<th bgcolor="<? echo $Couleur_Menu ?>"><center><font size=-1>En</font><br><font size=-1>&eacute;quipe</font></center></th>
+	<?if (!$superviseR && $responsableR){?>
+		<th bgcolor="<? echo $Couleur_Menu ?>"><center><font size=-1>&nbsp;Non<br>significatif</font></center></th>
+	<?}?>
+	<th bgcolor="<? echo $Couleur_Menu ?>"><font size=-2><img SRC="<?=$url_img;?>poubelle.gif" BORDER=0 HEIGHT=24 WIDTH=18 ALIGN="ABSCENTER" alt="Cocher pour supprimer l'appréciation"></font></th>
+</TR>
+<?
+	// Pour chaque travail, afficher les infos
+	$tot_pond_pos = 0.00;
+	$no_colonne_max = $travail["no_colonne_max"];
+	$rang = 0;
+	
+	if($max > 3)
+	{
+		foreach($travail as $rang_affichage=>$attribut)
+		{	
+			if($rang_affichage != "no_colonne_max")
+			{
+				$no_colonne = $attribut["no_colonne"];
+				$no_emp = $attribut["no_emp"];
+				$titre_colonne = $attribut["titre_colonne"];
+				$en_equipe = $attribut["en_equipe"];
+				$cd_note_cote = $attribut["cd_note_cote"];
+				$rang++;
+		
+				$ponderation = round($attribut["ponderation"],2);
+				$total_note = round($attribut["total_note"],2);
+				
+				if (!$superviseR && $responsableR)
+					$significatif = $attribut["significatif"];
+				
+				if ($total_note == 0) 
+					$total_note="";
+				
+				if ($ponderation > 0)
+					$tot_pond_pos += $ponderation;
+			
+				if ($en_equipe == "O")
+				{
+					$Echecked = " CHECKED ";
+					$Echeckboxgif="checkbox.gif";
+				} 
+				else 
+				{
+					$en_equipe="N";
+					$Echecked = "";
+					$Echeckboxgif="uncheckbox.gif";
+				}
+				
+				//vérifie si la case non significatif est cocher
+				if (!$superviseR && $responsableR)
+				{
+					if ($significatif == "N")
+						$NSchecked = " CHECKED ";
+					else 
+					{
+						$significatif="O";
+						$NSchecked = "";
+					}
+				}
+					
+				if ($cd_note_cote == "N") 
+				{	
+					$Nselected = "SELECTED";
+					$Cselected = "";
+					$note_cote="Note";
+				}	
+		
+				if ($cd_note_cote == "C") 
+				{
+					$Cselected = "SELECTED";
+					$Nselected = "";
+					$note_cote="Cote";
+				}
+					 
+				if($_SESSION["matricule"] == $no_emp)
+				{
+					$donnees = '';
+					$sql = "select rcount=count(*) ".
+							"from ". $table_ses_ferm_notes ." ". 
+							"where no_session = '$session1' ".
+							"and sigle_cours = '$sigle' ".
+							"and grp_cours = '$groupe' ".
+							"and no_colonne = $no_colonne ";
+							
+					$sigare->executeSql($sql);
+	     			while ($sigare->recordSuivant()) 
+					{
+						$rcount = $sigare->Record["rcount"];
+					}
+				
+					if ($rcount > 0) 
+						$donnees = $note_cote ."+". $total_note;
+					else
+					{	
+						$sql = "select rcount=count(*) ". 
+								"from ". $table_ses_ferm_equipes ." ".
+								"where no_session = '$session1' ".
+								"and sigle_cours = '$sigle' ".
+								"and grp_cours = '$groupe' ".
+								"and no_colonne = $no_colonne ".
+								"and (resultat_equipe != '' ".
+								"or commentaire_equipe != '') ";
+						
+						$sigare->executeSql($sql);
+    		 			while ($sigare->recordSuivant()) 
+						{
+							$rcount = $sigare->Record["rcount"];
+						}
+						
+						if ($rcount > 0) 
+							$donnees = $note_cote ."+". $total_note;
+						else
+						{
+							$sql = "select rcount=count(*) ". 
+								   "from ". $table_ses_ferm_membres ." ".
+								   "where no_session = '$session1' ".
+								   "and sigle_cours = '$sigle' ".
+								   "and grp_cours = '$groupe' ".
+								   "and no_colonne = $no_colonne ";
+						
+ 							$sigare->executeSql($sql);
+    			 			while ($sigare->recordSuivant()) 
+							{
+								$rcount = $sigare->Record["rcount"];
+							}
+						
+							if ($rcount > 0) 
+								$donnees = $note_cote ."+". $total_note;
+						}
+					}
+?>	
+					<TR>
+						<INPUT TYPE="hidden" NAME="owa_no_colonne<? echo $rang ?>" VALUE="<? echo $no_colonne ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_rang_affichage<? echo $rang ?>" VALUE="<? echo $rang_affichage ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_titre_colonne<? echo $rang ?>" VALUE="<? echo $titre_colonne ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_cd_note_cote<? echo $rang ?>" VALUE="<? echo $cd_note_cote ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_total_note<? echo $rang ?>" VALUE="<? echo affiche_nombre($total_note, false) ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_ponderation<? echo $rang ?>" VALUE="<? echo affiche_nombre($ponderation, false) ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_en_equipe<? echo $rang ?>" VALUE="<? echo $en_equipe ?>">
+						<?if (!$superviseR && $responsableR){?>
+							<INPUT TYPE="hidden" NAME="owa_anc_significatif<? echo $rang ?>" VALUE="<? echo $significatif ?>">
+						<?}?>
+						<TD><INPUT TYPE="Text" NAME="owa_rang_affichage<? echo $rang ?>" VALUE="<? echo $rang ?>" SIZE=2 MAXLENGTH=2></TD>
+						<TD><INPUT TYPE="Text" NAME="owa_titre_colonne<? echo $rang ?>"   VALUE="<? echo $titre_colonne ?>" SIZE=15 maxlength=20 > <!--ONCHANGE="Verifie_titre_eval(<? echo $rang ?>);"--></TD>
+						<TD>
+							<SELECT NAME="owa_cd_note_cote<? echo $rang ?>" ONCHANGE="Verifie_type_result(<? echo $rang ?>)">
+								<OPTION VALUE=" ">------------</OPTION>
+								<OPTION VALUE="N" <? echo $Nselected ?>>Note&nbsp;</OPTION>
+								<OPTION VALUE="C" <? echo $Cselected ?>>Cote&nbsp;</OPTION></SELECT>
+						</TD>	
+						<TD><INPUT TYPE="Text" NAME="owa_total_note<? echo $rang ?>" SIZE=4 maxlength=6 VALUE="<? echo affiche_nombre($total_note,false) ?>"    ONCHANGE="Verifie_note_max(<? echo $rang ?>);"></TD>
+						<TD><INPUT TYPE="Text" NAME="owa_ponderation<? echo $rang ?>"  SIZE=6 maxlength=6 VALUE="<? echo affiche_nombre($ponderation,false) ?>" ONCHANGE="Verifie_ponderation(<? echo $rang ?>); Addition_Ponderation();"><B>%</B></TD>
+						<TD align="center"><input name="owa_en_equipe<? echo $rang ?>" TYPE="checkbox" <? echo $Echecked ?> value="<? echo $en_equipe ?>" onClick="if(this.checked==false){ alert('Attention, si vous enregistrez, toutes les notes et les membres de cette équipe seront supprimés.');} this.value=(this.checked==true)?'O':'N'"></TD>
+						<?if (!$superviseR && $responsableR){?>
+							<TD align="center"><input name="owa_significatif<? echo $rang ?>" TYPE="checkbox" <? echo $NSchecked ?> value="<? echo $significatif ?>" onClick="this.value=(this.checked==true)?'N':'O'"></TD>
+						<?}?>
+						<TD align="center"><input name="owa_supprime<? echo $rang ?>" TYPE="checkbox" value="N" onclick="Detruire(<? echo $rang ?>);this.value=(this.checked==true)?'O':'N'"></TD>
+						
+						<INPUT TYPE="hidden" NAME="owa_donnees<? echo $rang ?>" VALUE="<? echo $donnees ?>">
+						<INPUT TYPE="hidden" NAME="owa_update<? echo $rang ?>" VALUE="O">
+					</TR>
+<?	
+				}
+				else
+				{
+					// évaluation d'un autre enseignant
+					$sql2 = "select * from employe ".
+						 	"where no_emp = '". $no_emp ."'";
+						 
+					$sigare2->executeSql($sql2);
+		
+  					while ($sigare2->recordSuivant()) 
+					{
+						$nom = ucwords_custom($sigare2->Record["prenom_emp"]) ." ". ucwords_custom($sigare2->Record["nom_emp"]);
+					}
+					
+					//vérifie si la case non significatif est cocher
+					if (!$superviseR && $responsableR)
+					{
+						if ($significatif == "N")
+							$NSchecked = " CHECKED ";
+						else 
+						{
+							$significatif="O";
+							$NSchecked = "";
+						}
+					}
+?>		
+					<TR>
+						<script language='Javascript'>
+							AutreEnseignant(<? echo $rang ?>);
+						</script>
+						<INPUT TYPE="hidden" NAME="owa_no_colonne<? echo $rang ?>" VALUE="<? echo $no_colonne ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_rang_affichage<? echo $rang ?>" VALUE="<? echo $rang_affichage ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_titre_colonne<? echo $rang ?>" VALUE="<? echo $titre_colonne ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_cd_note_cote<? echo $rang ?>" VALUE="<? echo $cd_note_cote ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_total_note<? echo $rang ?>" VALUE="<? echo affiche_nombre($total_note,false) ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_ponderation<? echo $rang ?>" VALUE="<? echo affiche_nombre($ponderation,false) ?>">
+						<INPUT TYPE="hidden" NAME="owa_anc_en_equipe<? echo $rang ?>" VALUE="<? echo $en_equipe ?>">
+						<?if (!$superviseR && $responsableR){?>
+							<INPUT TYPE="hidden" NAME="owa_anc_significatif<? echo $rang ?>" VALUE="<? echo $significatif ?>">
+						<?}?>
+						<TD ALIGN="CENTER"><B><INPUT TYPE="hidden" NAME="owa_rang_affichage<? echo $rang ?>" VALUE="<? echo $rang ?>" ><? echo $rang ?></B></TD>
+						<TD><B><INPUT TYPE="hidden" NAME="owa_titre_colonne<? echo $rang ?>"   VALUE="<? echo $titre_colonne ?>"><? echo $titre_colonne ?><BR><FONT SIZE=-1>(<? echo $nom ?>)</FONT></B></TD>
+						<TD ALIGN="CENTER"><B><INPUT TYPE="hidden" NAME="owa_cd_note_cote<? echo $rang ?>"   VALUE="<? echo $cd_note_cote ?>"><? echo affiche_nombre($note_cote,false) ?></B></TD>
+						<TD ALIGN="CENTER"><B><INPUT TYPE="hidden" NAME="owa_total_note<? echo $rang ?>" SIZE=4 VALUE="<? echo affiche_nombre($total_note,false) ?>"><? echo ($cd_note_cote=="C")?"&nbsp;":affiche_nombre($total_note,false); ?></B></TD>
+						<TD ALIGN="CENTER"><B><INPUT TYPE="hidden" NAME="owa_ponderation<? echo $rang ?>"  SIZE=6 VALUE="<? echo affiche_nombre($ponderation,false) ?>"><? echo affiche_nombre($ponderation, false) ?></B>%</TD>
+						<TD ALIGN="CENTER"><input TYPE="hidden" name="owa_en_equipe<? echo $rang ?>" value="<? echo $en_equipe ?>" onClick="this.value=(this.checked==true)?'O':'N'"><IMG SRC="<?=$url_img;?><? echo $Echeckboxgif ?>" width=13 height=13></TD>
+						<?if (!$superviseR && $responsableR){?>
+							<TD align="center"><input type="checkbox" <? echo $NSchecked ?> name="owa_significatif<? echo $rang ?>" value="<? echo $significatif ?>" onClick="this.value=(this.checked==true)?'N':'O'"></TD>
+						<?}?>						
+						<th ALIGN="CENTER"><input TYPE="hidden" name="owa_supprime<? echo $rang ?>"  value="N" ><IMG SRC="<?=$url_img;?>uncheckbox.gif" width=13 height=13></th>
+						<INPUT TYPE="hidden" NAME="owa_donnees<? echo $rang ?>" VALUE="O">
+						<INPUT TYPE="hidden" NAME="owa_update<? echo $rang ?>" VALUE="O">
+					</TR>
+<?	
+				}
+			}	
+		}
+	}
+	
+	// colonnes vides de la fin
+	$no_colonne = $no_colonne_max;
+    for ($i = $rang+1; $i <= $max; $i++)
+    {
+       	$no_colonne++;
+?>
+		<TR>
+			<INPUT TYPE="hidden" NAME="owa_no_colonne<? echo $i ?>" VALUE="<? echo $no_colonne ?>">
+			<INPUT TYPE="hidden" NAME="owa_anc_rang_affichage<? echo $i ?>" VALUE="<? echo $i ?>">
+			<INPUT TYPE="hidden" NAME="owa_anc_titre_colonne<? echo $i ?>" VALUE="">
+			<INPUT TYPE="hidden" NAME="owa_anc_cd_note_cote<? echo $i ?>" VALUE="">
+			<INPUT TYPE="hidden" NAME="owa_anc_total_note<? echo $i ?>" VALUE="">
+			<INPUT TYPE="hidden" NAME="owa_anc_ponderation<? echo $i ?>" VALUE="">
+			<INPUT TYPE="hidden" NAME="owa_anc_en_equipe<? echo $i ?>" VALUE="">
+			<?if (!$superviseR && $responsableR){?>
+				<INPUT TYPE="hidden" NAME="owa_anc_significatif<? echo $i ?>" VALUE="">
+			<?}?>
+			<TD><INPUT TYPE="text" NAME="owa_rang_affichage<? echo $i ?>" VALUE="<? echo $i ?>" SIZE=2 MAXLENGTH=2></TD>
+			<TD><INPUT TYPE="Text" NAME="owa_titre_colonne<? echo $i ?>"   VALUE="" SIZE=15 maxlength=20> <!--onchange="Verifie_titre_eval(<? echo $i ?>)"--></TD>
+			<TD>
+				<SELECT NAME="owa_cd_note_cote<? echo $i ?>" ONCHANGE="Verifie_type_result(<? echo $i ?>)">
+					<OPTION VALUE=" " SELECTED >------------</OPTION>
+					<OPTION VALUE="N">Note&nbsp;</OPTION>
+					<OPTION VALUE="C">Cote&nbsp;</OPTION></SELECT>
+			</TD>
+			<TD><INPUT TYPE="Text" NAME="owa_total_note<? echo $i ?>" SIZE=4 maxlength=6 VALUE=""  ONCHANGE="Verifie_note_max(<? echo $i ?>);"></TD>
+			<TD><INPUT TYPE="Text" NAME="owa_ponderation<? echo $i ?>"  SIZE=6 maxlength=6 VALUE="" ONCHANGE="Verifie_ponderation(<? echo $i ?>); Addition_Ponderation(); "><B>%</B></TD>
+			<TD align="center"><input name="owa_en_equipe<? echo $i ?>" TYPE="checkbox" value="N" onClick="this.value=(this.checked==true)?'O':'N'"></TD>
+			<?if (!$superviseR && $responsableR){?>
+				<TD align="center"><input name="owa_significatif<? echo $i ?>" TYPE="checkbox" value="O" onClick="this.value=(this.checked==true)?'N':'O'"></TD>
+			<?}?>
+			<TD align="center"><input name="owa_supprime<? echo $i ?>" TYPE="checkbox" value="N" onclick="this.value=(this.checked==true)?'O':'N';if(this.checked==true)owa_titre_colonne<? echo $i ?>.value='';"></TD>
+			<INPUT TYPE="hidden" NAME="owa_donnees<? echo $i ?>" VALUE="">
+			<INPUT TYPE="hidden" NAME="owa_update<? echo $i ?>" VALUE="N">
+		</TR>
+<?
+	}
+?>
+<TR>
+	<TD VALIGN=BOTTOM COLSPAN="4"><div align=right><b>Total des pond&eacute;rations positives&nbsp;</b></div></TD>
+	<TD>	
+		<CENTER>
+			<HR>
+			<INPUT TYPE="Text" NAME='owa_total_ponderation' value="<? echo affiche_nombre($tot_pond_pos,false) ?>" SIZE=6 Onfocus="document.form1.elements[((max-1)* nb_par_ligne) + nb_hidden_debut+ position_ponderation].focus();"><B>%</B>
+		</CENTER>
+	</TD> 
+</TR>
+<!--<tr>
+	<td COLSPAN="4"><div align=right><b>Maximum possible de perte de points sur la note finale</b></div></td>
+	<td align="center"><b>-&nbsp;<input TYPE="Text" NAME="owa_max_perte_points" value="<? echo affiche_nombre($cours["max_perte_points"],false) ?>" SIZE=6 maxlength=6 OnChange="Verifie_pond_neg()">%</b></td>
+</tr>
+<input TYPE="hidden" NAME="owa_anc_max_perte_points" value="<? echo affiche_nombre($cours["max_perte_points"],false) ?>">-->
+<?if (!$superviseR && $responsableR){?>
+<tr>
+	<td COLSPAN="4"><div align=right><b>Seuil d'avertissement</b></div></td>
+	<td align="center"><b>&nbsp;<input TYPE="Text" NAME="owa_seuil" value="<? echo affiche_nombre($cours["seuil"],false) ?>" SIZE=6 maxlength=6 OnChange="Verifie_seuil()">%</b></td>
+	<input TYPE="hidden" NAME="owa_anc_seuil" value="<? echo affiche_nombre($cours["seuil"],false) ?>">
+</tr>
+<?}?>
+</TABLE>
+</CENTER>
+
+<P>
+<INPUT TYPE="hidden" NAME="owa_trait" VALUE="M">
+<INPUT TYPE="hidden" NAME="owa_mode" VALUE="1">
+<CENTER><INPUT TYPE="button" VALUE="Enregistrer" onClick="Verification(-1);"></CENTER>
+
+<!--<p><center><IMG SRC="<?=$url_img;?>2ebot2.gif" HEIGHT=11 WIDTH=100% BORDER=0></center>
+<blockquote><b>Fautes de fran&ccedil;ais reli&eacute;es &agrave; une &eacute;valuation :</b></blockquote>
+<blockquote>
+<blockquote>&nbsp;
+
+<table BORDER=0 CELLPADDING=0 >
+<tr>
+	<td colspan=3><b>Table de calcul (aucune donn&eacute;e ci-apr&egrave;s ne sera conserv&eacute;e)<b><br>&nbsp;</td>
+</tr>
+<tr>
+	<td>Pourcentage maximum de perte de points :</td>
+	<td><div align=right><input TYPE="Text" NAME="pourcentage_max"   VALUE="25" SIZE=6 ONCHANGE="ValPourcentageMax();CalculerPond();"></div></td>
+	<td>% (ex: 25 %)</td>
+</tr>
+<tr>
+	<td>Pond&eacute;ration de l'&eacute;valuation :</td>
+	<td><b><font size=+1>*&nbsp;</font></b><input TYPE="Text" NAME="ponderation"   VALUE="15" SIZE=6 ONCHANGE="this.value=Change_virgule(this.value);CalculerPond();"></td>
+	<td>% (ex: 15 %)</td>
+</tr>
+<tr VALIGN=BOTTOM>
+	<td>Pond&eacute;ration de la perte de <b>points</b> :</td>
+	<td>
+		<div align=right>
+			<hr SIZE=3 NOSHADE WIDTH="100%">
+			<input TYPE="Text" NAME="pond_perte"   VALUE="-3,75" SIZE=6 onFocus="document.form1.point_perte.focus();" ONCHANGE="this.value=Change_virgule(this.value);">
+		</div>
+	</td>
+	<td><i>% (inscrire en n&eacute;gatif dans la colonne des pond&eacute;rations)</i></td>
+</tr>
+<tr>
+	<td>Nombre de points enlev&eacute;s par faute de fran&ccedil;ais :</td>
+	<td>
+		<div align=right>
+			<b><font size=+1>/&nbsp;</font></b><input TYPE="Text" NAME="point_perte"   VALUE="0,20" SIZE=6 ONCHANGE="this.value=Change_virgule(this.value);CalculerPond();">
+		</div>
+	</td>
+	<td>(ex: 0.20 )</td>
+</tr>
+<tr VALIGN=BOTTOM>
+	<td>Nombre maximal de fautes :&nbsp;</td>
+	<td>
+		<div align=right>
+			<hr SIZE=3 NOSHADE WIDTH="100%">
+			<input TYPE="Text" NAME="note_perte"   VALUE="18,75" SIZE=6 onFocus="document.form1.point_perte.focus();" ONCHANGE="this.value=Change_virgule(this.value);">
+		</div>
+	</td>
+	<td><i>(inscrire en positif dans la colonne des notes maximales)</i></td>
+</tr>
+</table>
+</blockquote>
+</blockquote>-->
+
+<center>
+
+<!-- Variables principales a envoyer dans le post -->
+<input type="hidden" name="session" value="<? echo $session ?>">
+<input type="hidden" name="genre" value="<? echo $genre ?>">
+<input type="hidden" name="noDept" value="<? echo $noDept ?>">
+<input type="hidden" name="session1" value="<? echo $session1 ?>">
+<input type="hidden" name="sigle" value="<? echo $sigle ?>">
+<input type="hidden" name="groupe" value="<? echo $groupe ?>">
+<input type="hidden" name="order" value="<? echo $order ?>">
+<input type="hidden" name="typeListe" value="<? echo $typeListe ?>">
+<input type="hidden" name="de" value="<? echo $de ?>">
+</form>
+
+<IMG SRC="<?=$url_img;?>2ebot2.gif" HEIGHT=11 WIDTH=100% BORDER=0></center>
+<blockquote><b>Notes:</b></blockquote>
+<blockquote>
+<blockquote>
+<li>
+Seuls les &eacute;l&eacute;ments d'&eacute;valuation comportant un titre seront enregistr&eacute;s.</li>
+<!--<li>
+Pour tout &eacute;tudiant, le total des pond&eacute;rations n&eacute;gatives n'exc&egrave;de jamais le maximum &eacute;tabli.</li>-->
+<li>
+Après la récupération des éléments d'évaluation, certains éléments peuvent avoir le même titre et la pondération peut exéder le maximum établi.
+</li>
+</blockquote>
+</blockquote>
+<CENTER><IMG SRC="<?=$url_img;?>2ebot2.gif" HEIGHT=11 WIDTH=100% BORDER=0></CENTER>
+<?
+}
+// Si il y a une erreur
+else
+	include ($msg_erreur);
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+    //c2 30828
+	include ($footer_sydre);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+     
+?>

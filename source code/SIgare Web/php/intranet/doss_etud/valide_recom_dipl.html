@@ -1,0 +1,232 @@
+<?
+/************************************************************************************
+
+	Cette page est incluse dans la page liste_etud_chem.html quand il y a mise à
+	jour des recommandations pour diplômation.
+	
+	Auteur: S.L.
+	
+	modifié le: 
+	
+	14-07-03 N.P.
+	02-03-04 S.L.  Au lieu d'un mail par étudiant, envoyer un mail pour l'ensemble
+	20-05-04 S.L.  Modifier la façon d'aller chercher l'adresse électronique de l'usager
+	08-02-05 S.L.  Traitement de la remarque avec apostrophe
+	10-03-05 S.L.  Modification du courrier envoyé
+	20-09-05 S.L.  On ne met plus à jour le AXPCHC
+	28-04-09 S.L.  On traite les modification de majeure-mineure
+	19-05-10 S.L.  Problème avec la remarque causé par la majeure-mineure
+	23-05-12 M.L.  Problème lorsque plusieurs personnes entraient des recommandation en même temps
+				   Il pouvait arriver des conflits ou une personne écrasait les modifications de l'autre
+				   Ajouter une validation sur la derniere date de mise a jour pour détecter les conflits
+************************************************************************************/
+$redirection_bd = false;
+
+/*	On va chercher l'adresse électronique de l'usager */
+$sql = "select adresse_email,nom_usager,alias_mail from tmvusager 
+		where code_usager = '" . strtolower($_SESSION["matricule"]) . "'";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$adresseEmail=$sigare->Record["adresse_email"];
+	$nomUsager=$sigare->Record["nom_usager"];
+	$aliasMail=$sigare->Record["alias_mail"];
+}
+if (trim($aliasMail) != 'sigare' and trim($aliasMail !='')) $adresseEmail="$aliasMail@uqac.ca";
+$explication = "Bonjour,
+		Voici le résultat de l'opération de diplômation effectuée par $nomUsager:\n\n\n";
+$explicationM = "\n\nRecommandations du module:\n\n"; 
+$explicationRO = "\n\nRecommandations du module non traitées par le bureau du registraire:\n\n"; 
+$explicationRR = "\n\nRecommandations du module refusées par le bureau du registraire:\n\n"; 
+$explicationRA = "\n\nRecommandations du module acceptées par le bureau du registraire:\n\n"; 
+
+
+/*	On balaie les variables du formulaire */
+$cdperm_tmp = "";
+while(list($cle,$valeur) = each($hor)) {
+    unset($elements);
+    
+    $sigare->free();
+	$elements=explode(";",$cle); /* M ou R;$cdperm;$codeProg;$noVersionProg;$noSession;$dern_maj */
+    
+    /* Mathieu Landry 21-10-2013
+    * Si la sanction change, on update la table étudiant avec la nouvelle valeur de saction
+    */
+    if(isset($elements[8]) && $elements[8] >= 0) {
+        $sql = "SELECT sanction_etud FROM etudiant where cdperm = '". $elements[1] ."'";
+        $sigare->executeSql($sql);
+        $sigare->recordSuivant();
+
+        if(($sigare->Record["sanction_etud"] == 0 && $elements[8] > 0) || ($sigare->Record["sanction_etud"] >0 && $elements[8] == 0)) {
+            if ($elements[0]=='S'){     
+                if ($valeur[0] > 0) {
+                    $sql = "UPDATE etudiant SET sanction_etud = ". str_replace(" ", "", date("Y")) ." WHERE cdperm = '". $elements[1] ."'";
+                    $tagSanction[$elements[1]] = 1;
+                }
+                else {
+                    $sql = "UPDATE etudiant SET sanction_etud = 0 WHERE cdperm = '". $elements[1] ."'";
+                    $tagSanction[$elements[1]] = 0;
+                }
+
+                $sigare->executeSql($sql);
+            }
+        }
+    }
+    
+        /*	
+            Mathieu Landry 23-05-2012 
+            Pour chaque cas on valide si la date de derniere mise a jour = celle envoyé dans le post pour éviter les conflits
+        */
+        $sql = "SELECT ind_recom_dipl, date_maj FROM recom_dipl
+                where cdperm = '". $elements[1] . "' 
+                and no_session = '". $elements[4] . "' and
+                code_prog = '" . $elements[2] . "'
+                ORDER BY date_maj DESC";
+
+        $sigare->executeSql($sql);
+        $sigare->recordSuivant();
+    
+        if($sigare->Record["date_maj"] == $elements[7] || $sigare->Record["ind_recom_dipl"] == $valeur[0]) {
+            if ($elements[0] == 'M'){     
+                /*	recommandation par le module */
+                
+                if ($sigare->Record["ind_recom_dipl"] != 'O' && ($valeur[0] == 'O' || $valeur[0]=='on') ){
+                    $tagRecomm[$elements[1]] = 1;
+
+                    /*	On met à jour EST_ADMIS */
+                    $sigare->free();
+                    $sql = "update est_admis set ind_recom_dipl = 'O'
+                            where cdperm = '". $elements[1] . "' 
+                            and no_session = '". $elements[4] . "' and
+                            code_prog = '" . $elements[2] . "'";
+                    $sigare->executeSql($sql);
+
+                    /*	Et on insère une occurence dans RECOM_DIPL */
+                    $sigare->free();
+                    $sql = "insert into recom_dipl values ('".$elements[1].
+                           "','".$elements[2]."','".$elements[4]."','".$nomUsager.
+                           "','now','O')";
+                    $sigare->executeSql($sql);
+
+                    $explicationM .= $elements[1]."	programme: ".$elements[2]."\n";
+                }
+            } elseif ($elements[0] == "A") {
+        /* 
+            Nouvelle majeure	
+        */
+        /*	On met à jour 	EST_ADMIS	*/
+                $sigare->free();
+                $sql = "update est_admis set code_majeure = '".$valeur[0]."'
+                    where cdperm = '". $elements[1] . "' 
+                    and no_session = '". $elements[4] . "' and
+                    code_prog = '" . $elements[2] . "'";
+                $sigare->executeSql($sql);
+
+            } elseif ($elements[0] =="I") {
+        /* 
+            Nouvelle mineure	
+        */
+        /*	On met à jour 	EST_ADMIS	*/
+                $sigare->free();
+                $sql = "update est_admis set code_mineure = '".$valeur[0]."'
+                    where cdperm = '". $elements[1] . "' 
+                    and no_session = '". $elements[4] . "' and
+                    code_prog = '" . $elements[2] . "'";
+                $sigare->executeSql($sql);
+
+            } elseif ($elements[0] =="R") {
+        /* 
+            Recommandation par le registraire	
+
+            $valeur[0] : 	O = recommandé par le module; 
+                    A = Accepté par le registraire
+                    R = Refusé par le registraire
+        */
+                if ($sigare->Record["ind_recom_dipl"] != $valeur[0] && ($valeur[0] == 'O' || $valeur[0] == 'R' || $valeur[0] == 'A')){
+                    $tagRecomm[$elements[1]] = 1;
+
+                    $sigare->free();
+                    /*	On met à jour 	EST_ADMIS	*/
+                    $sql = "update est_admis set ind_recom_dipl = '".$valeur[0]."'
+                        where cdperm = '". $elements[1] . "' 
+                        and no_session = '". $elements[4] . "' and
+                        code_prog = '" . $elements[2] . "'";
+                    $sigare->executeSql($sql);
+
+                       /*	On insère dans RECOM_DIPL	*/
+                    $sql = "insert into recom_dipl values ('".$elements[1].
+                        "','".$elements[2]."','".$elements[4]."','".$nomUsager.
+                        "','now','".$valeur[0]."')";
+                    $sigare->executeSql($sql);
+                       /*	Si c'est un refus, on enlève la remarque existante et on met la nouvelle */
+                    if ($valeur[0] == 'R') {
+                        $sql = "delete from remarques_adm 
+                            where cdperm = '". $elements[1] . "' 
+                            and no_session = '". $elements[4] . "' and
+                            code_prog = '" . $elements[2] . "'";
+                        $sigare->executeSql($sql);
+                        $valeur[1]=str_replace("\'","''",$valeur[1]);
+
+                        $sql = "insert into remarques_adm values ('".$elements[1]."',
+                            '". $elements[4] . "','" . $elements[2] . "','" . $elements[5] . "','" . $elements[6] . "','','".
+                            $valeur[1]."')";
+                            $sigare->executeSql($sql);
+                    };			
+                    if ($valeur[0] == 'R') 
+                        $explicationRR .= $elements[1]."	programme: ".$elements[2]."\n";
+                    elseif ($valeur[0] == 'A') 
+                        $explicationRA .= $elements[1]."	programme: ".$elements[2]."\n";
+                    elseif ($valeur[0] == 'O') 
+                        $explicationRO .= $elements[1]."	programme: ".$elements[2]."\n";
+                }
+            }    
+    }
+    $cdperm_tmp = $elements[1];
+};
+
+/* Les sanction s'efface apres 5 ans*/
+$sigare->free();
+$sql = "UPDATE etudiant SET sanction_etud = 0 WHERE sanction_etud != 0 AND sanction_etud < ". (date("Y")-5);
+$sigare->executeSql($sql);
+    
+ 
+/*	
+	Mathieu Landry 23-05-2012 
+	Envoit d'un e-mail lors de la détection de conflit
+*/
+if($conflit != "") {
+	$emailErreur = "ATTENTION, un conflit est détecté pour les étudiants suivant. Veuillez revalider l'information.<br><br>". $conflit;
+	
+	echo $emailErreur ."<br>";
+	
+	mail("sigare@uqac.ca","Conflit de recommandation de diplômation." ,str_replace("<br>", "\n", $emailErreur));
+	if ($mail_enabled)mail("$adresseEmail","Conflit de recommandation de diplômation." ,str_replace("<br>", "\n", $emailErreur));
+}
+
+if(isset($tagRecomm)) {
+    if ($explicationM != "\n\nRecommandations du module:\n\n")
+        $explication .= $explicationM;
+    else $explication .= $explicationRO .$explicationRR .$explicationRA;
+    $explication .= "\n	Merci!";
+    mail("sigare@uqac.ca","Recommandation de diplômation." ,$explication);
+    if ($mail_enabled)
+        mail("$adresseEmail","Recommandation de diplômation.",$explication);
+}
+
+/* Mathieu Landry 21-10-2013
+ * Envoit d'un mail lors d'une sanction
+ */
+if(isset($tagSanction)) {
+    $explication = "";
+    foreach($tagSanction as $cdperm1=>$value) {
+        if($value == 1)
+            $explication .= "L'étudiant ". $cdperm1 ." à été identifié comme ayant commis un infraction.\n";
+        else if($value == 0)
+            $explication .= "L'infraction de l'étudiant ". $cdperm1 ." à été supprimé.\n";
+    }
+    
+    if ($mail_enabled)
+        mail("$adresseEmail","Sanction - Infraction",$explication);
+}
+
+?>
+<br>

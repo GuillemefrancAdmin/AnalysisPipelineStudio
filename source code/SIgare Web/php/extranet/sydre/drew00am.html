@@ -1,0 +1,565 @@
+<?php
+/***********************************************************************************************************************
+	
+  Sigare
+  Service de l'informatique UQAC 2005
+ 
+  Fichier:     sydre/drew00am.html                                                                                                                                
+  Description: enregistrement des données du formulaire Intervalles de cotes (drew00a.html)
+
+  Modification:
+	
+  24 juillet 2003 N.P. standardisation
+  06 octobre 2003 N.P. ne pas générer les cote déjà officialisées
+
+************************************************************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fonctions
+include ($fonctions_dre);
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Enregistrement des intervalles des cotes";
+
+// Page courante
+$page = 'drew00a.html';
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "drew004.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+			  "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de;
+              
+// Adresse pour actualiser la page
+$url_actualise = "drew00a.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+			  "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de;
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+
+//Redirection si $acces = 1	                     *
+if ($acces == 1){
+	include ($ferme_base);
+	Header("Location: " . $url_actualise);
+	exit;
+}
+            
+// Variable boolean définissant si il y a eu une modification a la BD ou non
+global $Modification,$modif_interv;
+$Modification = false;
+
+// ********************************************************************************
+// * 							Fonctions PHP utiles	 			              *
+// ********************************************************************************
+
+// Fonction de pour l'affichage uniforme des nombres
+function enregistre_nombre($nombre)
+{
+	if ($nombre != "")
+    {
+		for ($i = 0; $i < strlen($nombre); $i++)
+		{
+			if ((substr($nombre, $i ,1) < '0' || substr($nombre, $i, 1) > '9') && 
+        	      substr($nombre, $i, 1) != '.' &&  substr($nombre, $i, 1) != ',' && substr($nombre, $i, 1) != '-' && substr($nombre, $i, 1) != ''
+				  &&  substr($nombre, $i, 1) != 'e' &&  substr($nombre, $i, 1) != '+')
+	           return $nombre;
+  		}
+    
+	   	$nombre = str_replace(",", ".", $nombre);
+   		$nombre = round($nombre,2);
+	    $nombre = str_replace(",", ".", $nombre);
+            
+    	return $nombre;
+  	}
+    else
+    	return $nombre;   
+}
+
+//********************************************************************************
+//* 								Javascript								     *
+//********************************************************************************
+
+?>
+<SCRIPT LANGUAGE='JavaScript'>
+function FaireLienAide() 
+{
+	lien = "<?=$url_doc;?>Html/drew00a_aide.html";
+ 	fenetre_aide = window.open( lien ,'Aide',',menubar=yes,resizable=yes,scrollbars=yes,width=600,height=400')
+ 	if (fenetre_aide != null)
+    	fenetre_aide.focus();
+ 	return true;
+}
+</script>
+
+<?
+//********************************************************************************
+//*					  Fonctions de créations d'enregistrements                   *
+//********************************************************************************
+
+if ($cycle_cours > 1)
+{
+	$max_c_moins = $max_e;
+	$max_d_plus = $max_e;
+	$max_d = $max_e;
+}
+
+// Fonction qui enregistre les intervalles entrées dans la base de donnée
+function Enreg_intervalle()
+{
+	// Variable global à la fonction
+	global $sigare, $session1, $sigle, $groupe, $Modification,$modif_interv, $max_a_plus, $max_a, $max_a_moins,
+    	   $max_b_plus, $max_b, $max_b_moins, $max_c_plus, $max_c, $max_c_moins, $max_d_plus, $max_d, $max_e, 
+		   $anc_max_a_plus, $anc_max_a, $anc_max_a_moins, $anc_max_b_plus, $anc_max_b, $anc_max_b_moins,
+           $anc_max_c_plus, $anc_max_c, $anc_max_c_moins, $anc_max_d_plus, $anc_max_d, $anc_max_e, $cycle_cours;
+    
+    // Vérifie si il y a eu une modification dans les intervalles
+    if (enregistre_nombre($max_a_plus) != enregistre_nombre($anc_max_a_plus) || enregistre_nombre($max_a) != enregistre_nombre($anc_max_a) || enregistre_nombre($max_a_moins) != enregistre_nombre($anc_max_a_moins) || 
+    	enregistre_nombre($max_b_plus) != enregistre_nombre($anc_max_b_plus) || enregistre_nombre($max_b) != enregistre_nombre($anc_max_b) || enregistre_nombre($max_b_moins) != enregistre_nombre($anc_max_b_moins) ||
+        enregistre_nombre($max_c_plus) != enregistre_nombre($anc_max_c_plus) || enregistre_nombre($max_c) != enregistre_nombre($anc_max_c) || enregistre_nombre($max_c_moins) != enregistre_nombre($anc_max_c_moins) ||
+        enregistre_nombre($max_d_plus) != enregistre_nombre($anc_max_d_plus) || enregistre_nombre($max_d) != enregistre_nombre($anc_max_d) || enregistre_nombre($max_e) != enregistre_nombre($anc_max_e))
+   	{         
+		$sql = "update dre_param_actv set ".
+    		   "max_a_plus  = ". enregistre_nombre($max_a_plus) .", ".
+			   "max_a       = ". enregistre_nombre($max_a) .", ".
+			   "max_a_moins = ". enregistre_nombre($max_a_moins) .", ".
+    		   "max_b_plus  = ". enregistre_nombre($max_b_plus) .", ".
+			   "max_b       = ". enregistre_nombre($max_b) .", ".
+			   "max_b_moins = ". enregistre_nombre($max_b_moins) .", ".
+    		   "max_c_plus  = ". enregistre_nombre($max_c_plus) .", ".
+			   "max_c       = ". enregistre_nombre($max_c) .", ".
+			   "max_c_moins = ". ($cycle_cours == 1 ? enregistre_nombre($max_c_moins) : enregistre_nombre($max_e)) .", ".
+    		   "max_d_plus  = ". ($cycle_cours == 1 ? enregistre_nombre($max_d_plus) : enregistre_nombre($max_e)) .", ".
+			   "max_d       = ". ($cycle_cours == 1 ? enregistre_nombre($max_d) : enregistre_nombre($max_e)) .", ".
+			   "max_e       = ". enregistre_nombre($max_e) ." ".
+        	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe'";
+        	   
+	  	$sigare->executeSql($sql);
+    	$Modification = true;
+    	
+    	$modif_interv = true;
+ 	}
+}
+
+// Fonction qui copie les intervalles d'un autre cours selectionné dans la base de donnée
+function Copie_intervalle()
+{
+	// Variable global à la fonction
+	global $sigare, $session1, $sigle, $groupe, $matricule, $a_partir_de, $Modification,$modif_interv,
+    	   $max_a_plus, $max_a, $max_a_moins, $max_b_plus, $max_b, $max_b_moins, 
+           $max_c_plus, $max_c, $max_c_moins, $max_d_plus, $max_d, $max_e, $cycle_cours;
+    
+	// Aller chercher le numéro du departement   	
+    $sql = "select no_dept from offre_crs_gr " .
+    		" where sigle_cours = '$sigle' " .
+    		" and   grp_cours = '$groupe' " .
+    		" and   no_session = '$session1'";   
+    $sigare->executeSql($sql);
+    $sigare->recordSuivant();
+        
+    $num_dept = $sigare->Record["no_dept"];
+
+    if($a_partir_de == "defaut")
+    {
+    	$sql = "select * from dre_inter_cotes ".
+        	   "where no_dept = '". $num_dept ."'";
+        $sigare->executeSql($sql);
+        $sigare->recordSuivant();
+        
+		if($sigare->Record["no_dept"] == "")
+        {
+			$sql = "select * from dre_inter_cotes where no_dept = 'd'";
+	        $sigare->executeSql($sql);
+        }
+        else
+        {
+	    	$sql = "select * from dre_inter_cotes ".
+    	    	   "where no_dept = '". $num_dept ."'";
+        	$sigare->executeSql($sql);
+        }   	
+   	}
+    else
+    {         	
+	    // Extrait la session, le sigle, et le groupe selectionné
+    	    $ses_sigle_group = explode("-", $a_partir_de);
+    	
+		// Construction du tableau contenant les enregistrements à copier
+		$sql = "select dre.sigle_cours, dre.max_a_plus, dre.max_a, dre.max_a_moins, ".
+    		   "dre.max_b_plus, dre.max_b, dre.max_b_moins, ".
+	           "dre.max_c_plus, dre.max_c, dre.max_c_moins, ".
+    	       "dre.max_d_plus, dre.max_d, dre.max_e ".
+    		   "from  dre_param_actv dre ".
+	           "where ".
+    	       " dre.no_session = '$ses_sigle_group[0]' and dre.sigle_cours = '$ses_sigle_group[1]' and dre.grp_cours = '$ses_sigle_group[2]' ";
+               
+    	$sigare->executeSql($sql);
+    	
+   	}
+   	
+    
+    // Nouvelle Valeur
+    while($sigare->recordSuivant())
+   	{
+		//echo $sigare->Record["no_dept"] ."<br>";
+		$Tableau_Copie[0][0] = enregistre_nombre($sigare->Record["max_a_plus"]);
+		$Tableau_Copie[0][1] = enregistre_nombre($sigare->Record["max_a"]);
+		$Tableau_Copie[0][2] = enregistre_nombre($sigare->Record["max_a_moins"]);
+		$Tableau_Copie[0][3] = enregistre_nombre($sigare->Record["max_b_plus"]);
+		$Tableau_Copie[0][4] = enregistre_nombre($sigare->Record["max_b"]);
+		$Tableau_Copie[0][5] = enregistre_nombre($sigare->Record["max_b_moins"]);
+		$Tableau_Copie[0][6] = enregistre_nombre($sigare->Record["max_c_plus"]);
+		$Tableau_Copie[0][7] = enregistre_nombre($sigare->Record["max_c"]);
+		$Tableau_Copie[0][8] = ($cycle_cours == 1 ? enregistre_nombre($sigare->Record["max_c_moins"]) : enregistre_nombre($sigare->Record["max_e"]));
+		$Tableau_Copie[0][9] = ($cycle_cours == 1 ? enregistre_nombre($sigare->Record["max_d_plus"]) : enregistre_nombre($sigare->Record["max_e"]));
+		$Tableau_Copie[0][10] = ($cycle_cours == 1 ? enregistre_nombre($sigare->Record["max_d"]) : enregistre_nombre($sigare->Record["max_e"]));
+		$Tableau_Copie[0][11] = enregistre_nombre($sigare->Record["max_e"]);
+   	}
+    
+    // Ancienne valeur
+    $Tableau_Copie[1][0] = enregistre_nombre($max_a_plus);
+    $Tableau_Copie[1][1] = enregistre_nombre($max_a);
+    $Tableau_Copie[1][2] = enregistre_nombre($max_a_moins);
+    $Tableau_Copie[1][3] = enregistre_nombre($max_b_plus);
+    $Tableau_Copie[1][4] = enregistre_nombre($max_b);
+    $Tableau_Copie[1][5] = enregistre_nombre($max_b_moins);
+    $Tableau_Copie[1][6] = enregistre_nombre($max_c_plus);
+    $Tableau_Copie[1][7] = enregistre_nombre($max_c);
+    $Tableau_Copie[1][8] = ($cycle_cours == 1 ? enregistre_nombre($max_c_moins) : enregistre_nombre($max_e));
+    $Tableau_Copie[1][9] = ($cycle_cours == 1 ? enregistre_nombre($max_d_plus) : enregistre_nombre($max_e));
+    $Tableau_Copie[1][10] = ($cycle_cours == 1 ? enregistre_nombre($max_d) : enregistre_nombre($max_e));
+    $Tableau_Copie[1][11] = enregistre_nombre($max_e);
+    
+    $ct_valide = 0;
+    // Pour chaqu'un des intervalles ....
+    for ($i = 0; $i < 12; $i++)
+    {
+    	// Si le nouveau == l'ancien
+    	if ($Tableau_Copie[0][$i] == $Tableau_Copie[1][$i])
+        	$ct_valide++;
+    }
+    
+    // Si ct_valide == 12, il n'y a donc pas eu de modification
+    if ($ct_valide != 12)
+    {     
+    	// Copie des intervalles dans le bon cours
+	    $sql = "update dre_param_actv ".
+    		   "set max_a_plus = ". $Tableau_Copie[0][0] .", max_a = ". $Tableau_Copie[0][1] .", max_a_moins = ". $Tableau_Copie[0][2] .", ".
+        	   "max_b_plus = ". $Tableau_Copie[0][3] .", max_b = ". $Tableau_Copie[0][4] .", max_b_moins = ". $Tableau_Copie[0][5] .", ".
+	           "max_c_plus = ". $Tableau_Copie[0][6] .", max_c = ". $Tableau_Copie[0][7] .", max_c_moins = ". $Tableau_Copie[0][8] .", ".
+    	       "max_d_plus = ". $Tableau_Copie[0][9] .", max_d = ". $Tableau_Copie[0][10] .", max_e = ". $Tableau_Copie[0][11] ." ".
+	           "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe'";
+//echo "<br> $sql <br> ";
+
+  		$sigare->executeSql($sql);
+	    $Modification = true;
+	    
+	    $modif_interv = true;
+   	}
+   
+}
+
+// Fonction qui génére des cotes aux étudiants dépendemment des intervalles entrés
+function Generation_notes()
+{
+	// Variable global à la fonction
+	global $sigare, $session1, $sigle, $groupe, $noDept, $matricule, $a_partir_de, $Modification,
+    	   $max_a_plus, $max_a, $max_a_moins, $max_b_plus, $max_b, $max_b_moins, 
+           $max_c_plus, $max_c, $max_c_moins, $max_d_plus, $max_d, $max_e, $max_perte_points, $cycle_cours;
+
+    // Initialisation de la variable contenant le nombre d'évaluation (Travail)
+    $nb_eval = 0;   
+    $nb_etud_cote_finale = 0;
+    
+	    
+	// Calcul de la moyenne des intervalles de chaque cotes        
+	$t_moy_cote['A+'] = (enregistre_nombre($max_a_plus) + enregistre_nombre($max_a)) / 2;
+	$t_moy_cote['A']  = (enregistre_nombre($max_a) + enregistre_nombre($max_a_moins)) / 2;
+	$t_moy_cote['A-'] = (enregistre_nombre($max_a_moins) + enregistre_nombre($max_b_plus)) / 2;
+	$t_moy_cote['B+'] = (enregistre_nombre($max_b_plus) + enregistre_nombre($max_b)) / 2;
+	$t_moy_cote['B']  = (enregistre_nombre($max_b)	+ enregistre_nombre($max_b_moins)) / 2;
+	$t_moy_cote['B-'] = (enregistre_nombre($max_b_moins) + enregistre_nombre($max_c_plus)) / 2;
+	$t_moy_cote['C+'] = (enregistre_nombre($max_c_plus) + enregistre_nombre($max_c)) / 2;
+	$t_moy_cote['C']  = (enregistre_nombre($max_c) + enregistre_nombre($max_c_moins)) / 2;
+	
+	if ($cycle_cours == 1){
+		$t_moy_cote['C-'] = (enregistre_nombre($max_c_moins) + enregistre_nombre($max_d_plus)) / 2;
+		$t_moy_cote['D+'] = (enregistre_nombre($max_d_plus) + enregistre_nombre($max_d)) / 2;
+		$t_moy_cote['D']  = (enregistre_nombre($max_d) + enregistre_nombre($max_e)) / 2;
+	}
+	
+	$t_moy_cote['E']  = (enregistre_nombre($max_e)	+ 0) / 2;
+	$t_moy_cote['S']  = 0;
+	$t_moy_cote['R']  = 0;
+	$t_moy_cote['I']  = 0;
+   
+   
+	// *******************************************************************************************
+	// *  							Information sur les étudiants 								 *
+	// *******************************************************************************************
+	
+	// Recherche de la liste officiel des étudiants
+	$etudiants = req_etud($session1, $sigle, $groupe, $_SESSION["matricule"], $superviseR);
+	
+	// Rechercher toutes les notes intermediaires de la liste d'étudiants
+	$etudiants = req_notes_etud($etudiants, $session1, $sigle, $groupe, -1);
+	
+	// Rechercher toutes les cotes finales de la liste d'étudiants
+	$etudiants = req_cotes_etud($etudiants, $session1, $sigle, $groupe);
+
+	
+   	// Selection du contenu des variables de chaque évaluation
+	$sql = "select no_colonne, no_emp, titre_colonne, en_equipe, cd_note_cote, rang_affichage, ponderation, total_note, ".
+		   "diffusion ".
+		   "from dre_entete_col_notes ". 
+		   "where no_session = '" .$session1 . "' and sigle_cours = '" .$sigle . "' and grp_cours = '" . $groupe . "' ".
+		   "order by rang_affichage";
+	$sigare->executeSql($sql);
+    
+   	while ($sigare->recordSuivant()) 
+    {
+		$rang_affichage = $sigare->Record["rang_affichage"];
+		$t_no_colonne[$rang_affichage] = $sigare->Record["no_colonne"];
+		$t_no_emp[$rang_affichage] = $sigare->Record["no_emp"];
+		$t_titre_colonne[$rang_affichage] = $sigare->Record["titre_colonne"];
+		$t_en_equipe[$rang_affichage] = $sigare->Record["en_equipe"];
+		$t_cd_note_cote[$rang_affichage] = $sigare->Record["cd_note_cote"];
+		$t_ponderation[$rang_affichage] = $sigare->Record["ponderation"];
+		$t_total_note[$rang_affichage] = $sigare->Record["total_note"];
+		$t_diffusion[$rang_affichage] = $sigare->Record["diffusion"];
+		$nb_eval++;
+	};
+	
+	foreach($etudiants as $cdperm=>$attribut)
+	{
+		if($attribut["resultat_crs"] != 'X' && $attribut["resultat_crs"] != 'N' && !$attribut["resultat_off"] && $attribut["ind_off"] != 1 && $attribut["ind_off"] != 2)
+		{
+			foreach($attribut as $no_travail=>$note)
+			{
+				if(is_int($no_travail))
+				{
+					$rang_affichage = array_search ($no_travail, $t_no_colonne);
+	        		$t_note_cote[$cdperm][$rang_affichage] = trim($note);
+				}
+			}
+		}
+	}
+    
+    // Pour chaque étudiant du tableau
+	foreach ($etudiants as $cdperm => $attribut) 
+        {
+	    	if($attribut["resultat_crs"] != 'X' && $attribut["resultat_crs"] != 'N' && !$attribut["resultat_off"] && $attribut["ind_off"] != 1 && $attribut["ind_off"] != 2)
+		{ 
+	    	
+			$total_note_pond = 0;
+			$total_note_neg = 0;
+			$a_total = false;
+	
+			if ($nb_eval > 0)
+				{
+		        	// Pour chaque évaluation
+					foreach($t_titre_colonne as $cle=>$valeur) 
+					{
+						$t_cote[$cle] = '';
+		                // Si il y a une note pour le travail
+						if (isset($t_note_cote[$cdperm][$cle]) && $t_note_cote[$cdperm][$cle]!= '')
+						{
+							$a_total = true;
+		
+		                    // Si le travail est évaluer avec des Cotes
+							if ($t_cd_note_cote[$cle] == 'C')
+							{
+								$t_cote[$cle] = $t_note_cote[$cdperm][$cle];
+								$t_note_cote[$cdperm][$cle]=$t_moy_cote[$t_cote[$cle]] ;
+								$t_total_note[$cle] = 100;
+							};	
+		
+							$t_note_pond[$cdperm][$cle] = $t_note_cote[$cdperm][$cle]*$t_ponderation[$cle]/$t_total_note[$cle];
+		                    
+		                   
+		                    if ($t_note_pond[$cdperm][$cle] < 0)
+		                    {
+		                    	if (abs($t_note_pond[$cdperm][$cle]) > $max_perte_points)
+		                        	$t_note_pond[$cdperm][$cle] = $max_perte_points * -1; 
+		                    }
+		                    
+							$total_note_pond += round($t_note_pond[$cdperm][$cle],2); 
+						};
+					}
+					// fin du foreach $t_titre_colonne
+				};
+			// fin du if ($nb_eval >0)
+	
+			if ($total_note_pond < 0)
+	        	$total_note_pond = 0;
+			
+			if(enregistre_nombre($max_a) <= $total_note_pond)
+	        	$cote_finale = 'A+';
+			elseif (enregistre_nombre($max_a_moins) <= $total_note_pond && $total_note_pond < enregistre_nombre($max_a) )
+	        	$cote_finale = 'A';
+			elseif (enregistre_nombre($max_b_plus)  <= $total_note_pond && $total_note_pond < enregistre_nombre($max_a_moins)) 
+	        	$cote_finale = 'A-';
+			elseif (enregistre_nombre($max_b)       <= $total_note_pond && $total_note_pond < enregistre_nombre($max_b_plus) ) 
+	        	$cote_finale = 'B+';
+			elseif (enregistre_nombre($max_b_moins) <= $total_note_pond && $total_note_pond < enregistre_nombre($max_b)      ) 
+	        	$cote_finale = 'B';
+			elseif (enregistre_nombre($max_c_plus)  <= $total_note_pond && $total_note_pond < enregistre_nombre($max_b_moins)) 
+	        	$cote_finale = 'B-';
+			elseif (enregistre_nombre($max_c)       <= $total_note_pond && $total_note_pond < enregistre_nombre($max_c_plus) ) 
+	        	$cote_finale = 'C+';	
+			elseif (enregistre_nombre($max_c_moins) <= $total_note_pond && $total_note_pond < enregistre_nombre($max_c)      ) 
+	        	$cote_finale = 'C';
+			elseif ($cycle_cours == 1 && enregistre_nombre($max_d_plus)  <= $total_note_pond && $total_note_pond < enregistre_nombre($max_c_moins)) 
+	        	$cote_finale = 'C-';
+			elseif ($cycle_cours == 1 && enregistre_nombre($max_d)       <= $total_note_pond && $total_note_pond < enregistre_nombre($max_d_plus) ) 
+	        	$cote_finale = 'D+';
+			elseif ($cycle_cours == 1 && enregistre_nombre($max_e)       <= $total_note_pond && $total_note_pond < enregistre_nombre($max_d)      ) 
+	        	$cote_finale = 'D';
+			elseif (0            <= $total_note_pond && $total_note_pond < enregistre_nombre($max_e)      ) 
+	        	$cote_finale = 'E';
+	
+		        if ($t_resultat_crs[$cdperm] != $cote_finale)
+		        {
+					$sql = "update entree_resultats ".
+						   "set resultat_crs = '$cote_finale' ".
+		               	   "where no_session = '$session1' and   sigle_cours= '$sigle' and   grp_cours  = '$groupe' ".
+		               	   "and   cdperm     = '$cdperm'";
+					$sigare->executeSql($sql);
+					$Modification = true;
+		        
+					if ($sigare->Row <= 0)
+					{
+						$sql = "insert into entree_resultats ". 
+		            		   "(no_session, sigle_cours, grp_cours, cdperm,  resultat_crs, ind_off) ".
+		                   	   "values('$session1', '$sigle', '$groupe', '$cdperm', '$cote_finale', '0')";
+						$sigare->executeSql($sql);
+					};
+		        }
+		}
+  	};	
+	// fin du foreach ($etudiants ... 	
+}
+
+//********************************************************************************
+//* 							Programme principal			                     *
+//********************************************************************************
+
+switch ($mode)
+{
+	case 1: Enreg_intervalle();
+    		break;
+            
+    case 2: Enreg_intervalle();
+    		Generation_notes();
+    		break;
+            
+   	case 3: 
+    		break;
+         
+    case 4: Copie_intervalle();
+    		break;
+}
+
+//si la condition est bonne faire le calcul pour les étudiants en difficultés
+if ($modif_interv)
+{
+	include ($calcul_diff);
+}
+
+?>
+
+<?
+// ********************************************************************************
+// *						Affichage du titre et du menu  	          		      *
+// ********************************************************************************
+?>
+
+<!-- Affichage de la barre de titre -->
+
+<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+<div align="center"><FONT SIZE=+2><B><? echo $titrePage ?></B></font></div>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+
+<!-- Menu d'option -->
+<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+<TR>
+<?
+	// Si il y a un niveau supérieur
+    if ($Niveau_Sup != "")
+    {
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+    	<A HREF="<? echo $Niveau_Sup; ?>">
+    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+	    </A>
+    	&nbsp;&nbsp;
+	</TH>
+<?
+	}
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+        <A HREF="<? echo $url_actualise ?>">
+        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;
+  	</TH>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+    	&nbsp;&nbsp;
+        <A HREF="#" onClick="FaireLienAide()">
+        	<img SRC="<?=$url_img;?>interrogation.gif" border=0 height=17 width=18 ALIGN="ABSCENTER" alt="Aide">
+        </A>
+        &nbsp;&nbsp;
+  	</TH>
+</TR>
+</TABLE>
+
+<? 
+if ($Modification)
+	$erreur = 4;
+else
+	$erreur = 5;
+	
+include ($msg_erreur);
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

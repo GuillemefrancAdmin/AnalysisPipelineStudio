@@ -1,0 +1,1763 @@
+<?
+/************************************************************************************
+
+	Cette page permet d'afficher le cheminement académique d'un étudiant. Elle
+	est appelée par la page liste_etud_chem.html
+	
+	Auteur: S.L.	
+	
+	modifié le: 
+*/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinSigare = 1;
+
+//titre et lien de la page
+$titrePage="Cheminement académique";
+
+//Page imprimable
+$pageAImprimer=false;
+
+include ($header3);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+if (!ereg($codeProg,$liste_prog_permis)) 
+	{
+		$url=$erreur_doss_etud;
+		//fermer les bases de données
+		include ($ferme_base);
+		header("Location: $url");
+		exit;
+	};
+
+
+$compteur=0;
+/*	On s'assure que l'étudiant est bien admis au programme. si non on appelle
+	la page voir_cheminement.html avec un code d'erreur type=1,2,3 */
+$sql= "select code_prog from est_admis where cdperm = '" . strtoupper($cdperm) .
+     	 "'  and code_prog = '$codeProg' and no_session = '$sess' 
+     	 and ind_etat_prog in ('I','B')";
+
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+     	$code_prog = $sigare->Record["code_prog"];
+     	$compteur++;
+};
+if ($compteur == 0) {
+     	
+     	if ($type == "prog") {
+     		$url = $url_app."voir_cheminement.html?cdperm=$cdperm&type=1&genre=chem";
+     	} else {
+     		$url = $url_app."voir_cheminement.html?cdperm=$cdperm&type=2&genre=chem";
+     	}
+		//fermer les bases de données
+		include ($ferme_base);
+     	header("Location: $url");
+	exit;
+} else {
+     	if ($compteur > 1) {
+     		
+     		$url = $url_app."voir_cheminement.html?cdperm=$cdperm&type=3&genre=chem";
+			//fermer les bases de données
+			include ($ferme_base);
+     		header("Location: $url");
+		exit;
+     	}
+}; 
+if (isset($code_prog)) {$codeProg = $code_prog;}
+$ii=0;
+srand((double)microtime()*1000000); 
+     
+$sql = 'set lockmode session where readlock = nolock';
+$sigare->executeSql($sql);
+     
+/*	on crée la table t_base contenant un masque de cheminement */ 
+$sql = "declare global temporary table session.t_base (
+           code_Prog char(4) not null with default,
+	         no_version_prog integer2 not null with default,
+           no_ligne char(3) not null with default,
+           blanc_1 char(1) not null with default,
+           no_session char(5) not null with default,
+           blanc_2 char(1) not null with default,
+           sigle_cours char(9) not null with default,
+           blanc_3 char(1) not null with default,
+           type char(25) not null with default,
+           blanc_4 char(24) not null with default,
+           ind_hor_prog char(1) not null with default,
+           blanc_5 char(7) not null with default,
+           resultat char(2) not null with default,
+           reste char(724) not null with default,
+           img char(1) not null with default)
+     on commit preserve rows
+     with norecovery";
+     
+$sigare->executeSql($sql);
+    
+     
+/*	On va insérer dans cette table, le cheminement de base du programme de
+	l'étudiant à partir de la table MASQUES_PROG_WEB */
+
+$sql = "insert into session.t_base         
+	select m.*,'0' as img          
+	from masques_prog_web m , est_admis a     
+	where          
+     a.code_prog = '$codeProg' and          
+     m.no_version_prog = a.no_version_prog and
+	   a.code_prog = m.code_prog and          
+     ind_etat_prog in ('I','B') and         
+	   a.cdperm = uppercase('$cdperm')";      
+$sigare->executeSql($sql);
+
+          
+
+
+/*	On crée la table t_base2 contenant l'information de base du programme de 
+	l'étudiant */
+
+#echo "$cdperm - $codeProg - $noVersionProg - $sess<br>";
+
+$sql = "declare global temporary table session.t_base2 as 
+	select cdperm,code_prog,no_session,moyenne_cum,
+	       nb_cred_reussis 
+  from est_admis 
+	where 
+    cdperm = uppercase('$cdperm')and 
+    code_prog = '$codeProg' and 
+    ind_etat_prog in ('I','B')and 
+    no_session = '$sess'
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+     
+/*	On crée la table t_10 contenant tous les cours suivis par l'étudiant (le dernier)
+	à l'exception des abandons sans échec. On ne prend 
+	pas le résultat tout de suite pour être capable de prendre le max des sessions
+	pour un cours, i.e. le plus récent suivi. */
+
+$sql = "declare global temporary table session.t_10 as 
+     	 select code_prog,sigle_cours,ind_hp,resultat_crs='  ',
+     	        no_session=max(e.no_session)   
+       from est_inscrit e 
+       where 
+     	    e.cdperm = uppercase('$cdperm') and 
+          sta_ins in ('A','N') and 
+          resultat_crs not in('X','Y') 
+     	 group by code_prog,sigle_cours,ind_hp
+     	 on commit preserve rows
+     	 with norecovery";
+$sigare->executeSql($sql);
+     
+/*	On rajoute le résultat du cours */
+
+$sql = "update session.t_10 t 
+        from est_inscrit e 
+     	     set resultat_crs = e.resultat_crs
+     	  where 
+           t.no_session = e.no_session and 
+           t.sigle_cours = e.sigle_cours and 
+           e.cdperm  = uppercase('$cdperm') and 
+           e.sta_ins in ('A','N') and 
+           e.resultat_crs not in ('X','Y')";
+$sigare->executeSql($sql);
+
+
+/*	On crée la table t_17 contenant les bordereaux de transfert pour les
+	cours non abandonnés  */
+
+$sql = "declare global temporary table session.t_17 as
+     	select e.code_prog,sigle_cours,code_instit,ind_hp,resultat_crs='  ',
+     	       no_session=max(e.no_session) 
+      from bordereaux_transf e,session.t_base2  b 
+     	where 
+         e.cdperm = uppercase('$cdperm') and 
+         sta_ins in ('A','N') and 
+         resultat not in('X','Y') 
+     	group by e.code_prog,sigle_cours,code_instit,ind_hp
+     	on commit preserve rows
+     	with norecovery";
+$sigare->executeSql($sql);
+
+   
+/*	On enlève les bordereaux qui sont aussi des substitutions manuelles*/
+$sql = "delete 
+       from session.t_17 t
+     	 where 
+          exists (select * from a_substit_man a
+     		          where 
+                     cdperm = uppercase('$cdperm') and
+     			           t.code_prog = a.code_prog and
+     			           t.sigle_cours = a.sigle_cours_suivi)";
+$sigare->executeSql($sql);
+
+
+/*	On ajoute le résultat des bordereaux de transfert */
+
+$sql = "update session.t_17 t 
+        from bordereaux_transf e 
+      	set 
+           resultat_crs = e.resultat 
+        where 
+           t.no_session = e.no_session and 
+     	     t.sigle_cours = e.sigle_cours and  
+           t.code_instit = e.code_instit and 
+     	     e.cdperm  = uppercase('$cdperm') and 
+           e.sta_ins in ('A','N') and 
+           e.resultat not in ('X','Y')";
+$sigare->executeSql($sql);
+
+     
+/*	On crée une table contenant seulement les cours du programme voulu à
+	partir de la table contenant tous les cours de l'étudiant */
+
+$sql = "declare global temporary table session.t_11 as 
+     	  select sigle_cours,ind_hp,resultat_crs,e.no_session 
+     	  from session.t_10 e, session.t_base2 b 
+        where 
+     	     e.code_prog = '$codeProg' and 
+           e.ind_hp not in ('H','P') and 
+           e.no_session >= b.no_session
+     	on commit preserve rows
+     	with norecovery";
+$sigare->executeSql($sql);
+
+
+/*	On va mettre dans les cellules du masque du cheminement de ce programme
+	les résultats obtenus et la session à laquelle le cours a été suivi */
+
+$sql = "update session.t_base b 
+        from session.t_11 t 
+     	  set 
+           no_session = t.no_session ,
+     	     resultat = t.resultat_crs,
+           ind_hor_prog = t.ind_hp
+     	  where 
+           b.sigle_cours = t.sigle_cours ";
+$sigare->executeSql($sql);
+   
+/*	On enlève de t_11 les cours qui ont été mis dans t_base i.e.
+	ceux qui ont trouvé place dans le masque */
+
+$sql = "delete 
+        from session.t_11 
+        where 
+          sigle_cours in (select distinct sigle_cours 
+                          from session.t_base)";
+$sigare->executeSql($sql);
+
+     
+/*	On insère dans t_base les cours qui n'ont pas trouvés place dans le masque 
+	en leurs donnant le no. de ligne 801 */
+
+$sql = "insert into session.t_base 
+     	     (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	      sigle_cours,blanc_3,type,blanc_4,ind_hor_prog,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',type=' ',
+     	         blanc_4=concat(' ',c.titre_cours),ind_hp,
+     	         blanc_5=concat(' ',right(varchar(nb_credits),5)),resultat=resultat_crs
+     	  from session.t_11 t ,cours_universel c 
+     	  where 
+           t.sigle_cours = c.sigle_cours and 
+           c.code_instit = '978003'";
+$sigare->executeSql($sql);
+
+/*	On insère dans t_31 les exemptions obtenues par l'étudiant pour ce programme */
+
+$sql = "declare global temporary table session.t_31 as
+     	   select sigle_cours,ind_hp=' ',resultat_crs='K',e.no_session 
+     	   from a_exemption e, session.t_base2 b 
+         where 
+     	       e.cdperm = uppercase('$cdperm') and 
+             e.code_prog = '$codeProg' and 
+     	       e.no_session >= b.no_session
+     	   on commit preserve rows 
+         with norecovery";
+$sigare->executeSql($sql);
+     
+/*	On met les exemptions dans les cellules du masque du cheminement pour les
+	cours qui correspondent */
+	
+$sql = "update session.t_base b 
+        from session.t_31 t 
+     	  set 
+            no_session = t.no_session ,
+            type='EXEMPTION',
+     	      resultat = t.resultat_crs 
+        where 
+            b.sigle_cours = t.sigle_cours and 
+            b.no_session = ''" ;
+$sigare->executeSql($sql);
+
+
+/*	On enlève de t_31 les exemptions traitées */
+
+$sql = "delete 
+       from session.t_31 
+       where 
+         sigle_cours in (select distinct sigle_cours 
+                         from session.t_base )";
+$sigare->executeSql($sql);
+
+/* On insère aux cours suivis les exemptions qui n'ont pas trouvé place dans t_base */     
+$sql="insert into session.t_10
+     	select '$code_prog' as code_prog,sigle_cours,ind_hp,'K' as resultat_crs,
+     	        no_session 
+      from session.t_31";  
+$sigare->executeSql($sql);
+
+
+/*	On insère dans t_base les exemptions qui ne correspondaient à aucun cours
+	dans le masque du cheminement avec le no. de ligne 801 */
+	     
+$sql = "insert into session.t_base 
+     	         (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	          sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+               type='EXEMPTION ',blanc_4=concat(' ',c.titre_cours),
+     	         blanc_5=concat(' ',right(varchar(nb_credits),5)),
+     	         resultat=resultat_crs 
+        from session.t_31 t, cours_universel c 
+     	  where 
+           t.sigle_cours = c.sigle_cours and 
+           c.code_instit = '978003'";
+$sigare->executeSql($sql);
+     
+/*	On insère dans t_41 les validations pour ce programme */
+
+$sql = "declare global temporary table session.t_41 as
+     	  select sigle_cours,code_instit,ind_hp=' ',resultat_crs='  ',
+     	         no_session=e.no_session_crs 
+     	  from a_validation e, session.t_base2 b 
+     	  where  
+           e.cdperm = uppercase('$cdperm') and 
+           e.code_prog = '$codeProg' and 
+           e.no_session >= b.no_session
+     	on commit preserve rows
+	     with norecovery";
+$sigare->executeSql($sql);
+
+ 
+/*	On va chercher les résultats de ces validations dans la table t_10 
+	contenant les cours suivis par l'étudiant */
+	
+$sql = "update session.t_41 t 
+        from session.t_10 e 
+     	  set 
+          resultat_crs = e.resultat_crs 
+     	  where 
+           e.sigle_cours = t.sigle_cours and  
+           e.no_session = t.no_session";
+$sigare->executeSql($sql);
+
+
+/*	On va chercher les résultats des validations dans la table 
+	des bordereaux de transfert suivis par l'étudiant */
+	
+$sql = "update session.t_41 t 
+        from bordereaux_transf e 
+     	  set 
+          resultat_crs = e.resultat 
+     	  where 
+		   e.sta_ins in ('A','N') and 
+           e.sigle_cours = t.sigle_cours and  
+           e.no_session = t.no_session and 
+           t.code_instit = e.code_instit and 
+           e.cdperm = uppercase('$cdperm')";
+$sigare->executeSql($sql);
+
+/*	On identifie les validations dans le masque de base du cheminement avec 
+	le libellé VALIDATION */
+	
+$sql = "update session.t_base b 
+        from session.t_41 t 
+     	  set 
+           no_session = t.no_session ,
+     	     type='VALIDATION',
+           resultat = t.resultat_crs 
+     	  where 
+           b.sigle_cours = t.sigle_cours and 
+           b.no_session = '' and 
+           t.code_instit='978003'";
+$sigare->executeSql($sql);
+
+
+/*	On enlève de t_41 les validations qui ont trouvé place dans le masque
+	du cheminement */
+	
+$sql = "delete 
+        from session.t_41 
+        where sigle_cours in (select distinct sigle_cours 
+                              from session.t_base 
+                              where no_session != ' ')";
+$sigare->executeSql($sql);
+
+/*	On ajoute dans t_base ce qui reste de validations avec no. de ligne=801 */
+
+$sql = "insert into session.t_base 
+     	        (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	         sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+               type='VALIDATION',blanc_4=concat(' ',c.titre_cours),
+               blanc_5=concat(' ',right(varchar(nb_credits),5)),resultat=resultat_crs 
+     	  from session.t_41 t, cours_universel c 
+     	  where 
+           t.sigle_cours = c.sigle_cours and 
+           c.code_instit = t.code_instit";
+$sigare->executeSql($sql);
+
+
+/*	On insère dans t_51 les transferts qui étaient des validations dans 
+	un programme dans lequel l'étudiant était finissant */
+	
+$sql = "declare global temporary table session.t_51 as
+	     select sigle_cours,code_instit,ind_hp=' ',resultat_crs='  ',
+	            no_session=e.no_session_crs  
+     	 from a_transfert e, session.t_base2 b 
+       where
+          e.cdperm = uppercase('$cdperm') and 
+          e.code_prog = '$codeProg' and 
+          e.no_session >= b.no_session and 
+          ind_val_crs = 'V'
+     	 on commit preserve rows
+	     with norecovery";
+$sigare->executeSql($sql);
+
+/*	On indique la session de la validation  */     
+$sql = "update session.t_51 t 
+        from a_validation v 
+     	  set 
+           no_session = v.no_session_crs
+     	  where 
+           t.sigle_cours = v.sigle_cours and 
+           t.no_session = v.no_session and 
+     	     v.cdperm = uppercase('$cdperm')";
+$sigare->executeSql($sql);
+     
+/*	On insère le résultat du transfert */     
+$sql = "update session.t_51 t 
+        from session.t_10 v 
+     	  set 
+           resultat_crs = v.resultat_crs 
+     	  where 
+          t.sigle_cours = v.sigle_cours and 
+          t.no_session = v.no_session";
+$sigare->executeSql($sql);
+     
+$sql = "update session.t_51 t 
+        from  bordereaux_transf v 
+        set 
+           resultat_crs = v.resultat 
+     	  where 
+		   v.sta_ins in ('A','N') and 
+           t.sigle_cours = v.sigle_cours and 
+           t.no_session = v.no_session and 
+           t.code_instit = v.code_instit and 
+           v.cdperm = uppercase ('$cdperm')";
+$sigare->executeSql($sql);
+
+
+/*	On insère dans t_base les transferts pour lesquels on trouve une 
+	correspondance dans le masque du cheminement avec le libellé 
+	VALIDATION TRANSF	*/
+	
+$sql = "update session.t_base b  
+        from session.t_51 t 
+     	  set 
+          no_session = t.no_session ,
+     	    type='VALIDATION TRANSF.',
+          resultat = t.resultat_crs 
+     	  where 
+           b.sigle_cours = t.sigle_cours and 
+           b.no_session = ''";
+$sigare->executeSql($sql);
+
+     
+/*	On enlève de t_51 les transferts qui ont trouvé place dans le
+	cheminement */
+
+$sql = "delete 
+        from session.t_51 
+        where 
+           sigle_cours in (select distinct sigle_cours 
+                           from session.t_base)";
+$sigare->executeSql($sql);
+     
+/*	On insère dans t_base les transferts qui n'ont pas trouvé place
+	avec un code de ligne=801	*/
+	
+$sql = "insert into session.t_base 
+     	         (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	         sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+               type='VALIDATION TRANSF.',blanc_4=concat(' ',c.titre_cours),
+     	         blanc_5=concat(' ',right(varchar(nb_credits),5)),
+     	         resultat=resultat_crs  
+        from session.t_51 t, cours_universel c 
+     	  where 
+           t.sigle_cours = c.sigle_cours and 
+           t.code_instit = c.code_instit";
+$sigare->executeSql($sql);
+          
+/*	On insère dans t_61 les transferts qui ne sont pas des validations dans 
+	le programme d'origine	*/
+	
+$sql = "declare global temporary table session.t_61 as
+     	  select sigle_cours,code_instit,ind_hp=' ',resultat_crs='  ',
+               no_session=e.no_session_crs 
+     	  from a_transfert e, session.t_base2 b 
+        where 
+           e.cdperm = uppercase ('$cdperm') and 
+           e.code_prog = '$codeProg' and 
+           e.no_session >= b.no_session and 
+           ind_val_crs != 'V'
+     	  on commit preserve rows
+	      with norecovery";
+$sigare->executeSql($sql);
+
+/*	On y ajoute le resultat	*/
+$sql = "update session.t_61 t 
+        from  session.t_10 v 
+        set 
+          resultat_crs = v.resultat_crs 
+     	  where 
+          t.sigle_cours = v.sigle_cours and 
+          t.no_session = v.no_session";
+$sigare->executeSql($sql);
+     
+/*	On y ajoute le resultat	si bordereaux de transfert */
+$sql = "update session.t_61 t 
+        from  bordereaux_transf v 
+        set resultat_crs = v.resultat 
+     	  where 
+		   v.sta_ins in ('A','N') and 
+           t.sigle_cours = v.sigle_cours and 
+           t.no_session = v.no_session and 
+           t.code_instit = v.code_instit and 
+           v.cdperm = uppercase ('$cdperm')";
+$sigare->executeSql($sql);
+
+/*	On insère ces transferts dans t_base pour ceux qui correspondent
+	au masque du cheminement du programme */     
+$sql = "update session.t_base b 
+        from session.t_61 t 
+     	  set 
+           no_session = t.no_session,
+     	     type = 'TRANSFERT',
+           resultat = t.resultat_crs 
+       	where 
+           b.sigle_cours = t.sigle_cours and 
+           b.no_session = ''";
+$sigare->executeSql($sql);
+    
+
+/*	On enlève les transferts qui ont trouvé place dans le cheminement */
+$sql = "delete 
+        from session.t_61 
+        where 
+           sigle_cours in (select distinct sigle_cours
+                           from session.t_base)";
+$sigare->executeSql($sql);
+
+/*	On insère dans t_base les transferts qui n'ont pas trouvé place
+	dans le cheminement avec le no. de ligne=801	*/
+$sql = "insert into session.t_base 
+     	       (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	        sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	   select code_prog='codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+                blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+                type='TRANSFERT',blanc_4=concat(' ',c.titre_cours),
+     	          blanc_5 =concat(' ',right(varchar(nb_credits),5)),
+     	          resultat=resultat_crs
+     	   from session.t_61 t, cours_universel c 
+         where 
+            t.sigle_cours = c.sigle_cours and 
+            t.code_instit = c.code_instit ";
+$sigare->executeSql($sql);
+
+/*	On crée la table t_16 pour y mettre les SUBSTITUTIONS MANUELLES */
+	       
+$sql = "declare global temporary table session.t_16 as 
+     	  select sigle_cours=sigle_cours_subs,sigle_cours2=sigle_cours_suivi,
+               code_instit2=code_instit_suivi,resultat_crs='  ',
+               no_session=e.no_session_crs,flag_r=' ',code_prog_val='    ' 
+     	  from a_substit_man e, session.t_base2 b 
+     	  where 
+           e.cdperm = uppercase('$cdperm') and 
+           e.code_prog = '$codeProg' and 
+           e.no_session >= b.no_session
+     	  on commit preserve rows
+     	  with norecovery";
+$sigare->executeSql($sql);
+
+/*	On y ajoute les résultats à partir de la table contenant les cours suivis
+	par l'étudiant */
+	
+$sql = "update session.t_16 t 
+        from session.t_10 v 
+     	  set 
+           resultat_crs = v.resultat_crs
+     	  where 
+           t.sigle_cours2 = v.sigle_cours and 
+           t.no_session = v.no_session ";
+$sigare->executeSql($sql);
+
+/*	On y ajoute les résultats à partir de la table des bordereaux de transfert */
+	
+$sql = "update session.t_16 t 
+        from bordereaux_transf v 
+     	  set 
+          resultat_crs = v.resultat
+     	  where 
+		   v.sta_ins in ('A','N') and 
+           t.sigle_cours2 = v.sigle_cours and 
+           t.no_session = v.no_session and 
+           t.code_instit2 = v.code_instit and 
+           v.cdperm = '".strtoupper($cdperm)."'";
+$sigare->executeSql($sql);
+
+/*	On identifie les substitutions qui sont des validations */
+$sql="update session.t_16 t16 
+      set flag_r = 'V' 
+      where 
+         t16.sigle_cours2 in (select sigle_cours as sigle_cours2 
+                              from a_validation 
+                              where 
+                                 no_session = '$sess' and 
+                                 code_prog = '$codeProg' and 
+                                 cdperm = '".strtoupper($cdperm)."') and 
+         t16.resultat_crs not in (' ','K')";
+$sigare->executeSql($sql);
+
+/*	On identifie les substitutions qui sont des transferts */
+$sql="update session.t_16 t16 set flag_r = 'T' 
+      where 
+         t16.sigle_cours2 in (select sigle_cours as sigle_cours2 
+                              from a_transfert 
+                              where 
+                                 no_session = '$sess' and 
+                                 code_prog = '$codeProg' and 
+                                 cdperm = '".strtoupper($cdperm)."') and 
+         t16.resultat_crs not in (' ','K')";
+$sigare->executeSql($sql);
+
+/*	On identifie les substitutions qui sont des transferts	de validations*/
+$sql="update session.t_16 t16
+		  from a_validation v
+		  set 
+         flag_r = 'W',
+         no_session=v.no_session_crs
+		  where 
+          t16.sigle_cours2 =v.sigle_cours and 
+          t16.no_session = v.no_session and 
+          v.cdperm = '".strtoupper($cdperm)."' and 
+          resultat_crs = ' '";
+$sigare->executeSql($sql);
+
+/*	On y ajoute les résultats pour les transferts de validation à partir de la table 
+	contenant les cours suivis par l'étudiant */
+$sql = "update session.t_16 t 
+        from session.t_10 v 
+     	  set 
+           resultat_crs = v.resultat_crs
+     	  where 
+           t.sigle_cours2 = v.sigle_cours and 
+           t.no_session = v.no_session and 
+           flag_r = 'W' ";
+$sigare->executeSql($sql);
+
+/*	On y ajoute les résultats pour les transferts de validation à partir de la table 
+	des bordereaux de transfert */
+$sql = "update session.t_16 t 
+        from bordereaux_transf v 
+     	  set 
+          resultat_crs = v.resultat
+     	  where
+		  v.sta_ins in ('A','N') and 
+          t.sigle_cours2 = v.sigle_cours and 
+          t.no_session = v.no_session and 
+          t.code_instit2 = v.code_instit and 
+          v.cdperm = '".strtoupper($cdperm)."' and 
+          flag_r = 'W' ";
+$sigare->executeSql($sql);
+
+/* Substitutions d'exemption */
+$sql = "update session.t_16 t  
+     	  set 
+          flag_r = 'E' 
+     	  where 
+          resultat_crs = 'K'";
+$sigare->executeSql($sql);
+
+/* Substitutions de bordereaux de transfert */
+$sql = "update session.t_16 t  
+     	  set 
+          flag_r = 'B' 
+     	  where 
+          code_instit2 != '978003' and 
+          flag_r = ' '";
+$sigare->executeSql($sql);
+
+//Suppression des cours ayant subi une substitution de la section 
+//Autres cours suivis
+$sql = "delete 
+        from session.t_base 
+        where 
+           sigle_cours in (select sigle_cours2 
+                           from session.t_16 
+                           where 
+                              code_instit2 = '978003') and 
+	         (no_session = '' or 
+           (no_session != '' and 
+            no_ligne = '801'))";
+$sigare->executeSql($sql);
+
+/*	On crée la table t_30 qui va contenir les lignes du masque du cheminement
+	correspondant aux cours substitués */
+$sql="declare global temporary table session.t_30 as
+      select b.code_prog,b.no_version_prog,no_ligne,blanc_1,t16.no_session,blanc_2,
+     		     b.sigle_cours,blanc_3,type=concat('SUBSM-',concat(t16.sigle_cours2,'           ')),
+     		     blanc_4,ind_hor_prog,blanc_5,resultat=t16.resultat_crs,reste,img
+     	from session.t_base b, session.t_16 t16
+     	where 
+         b.sigle_cours = t16.sigle_cours and 
+         t16.flag_r = ' '
+     	on commit preserve rows
+     	with norecovery";
+$sigare->executeSql($sql);
+
+/*	Insertion des substitutions de validations */
+$sql="insert into session.t_30 
+      select b.code_prog,b.no_version_prog,no_ligne,blanc_1,t16.no_session,
+                  blanc_2,b.sigle_cours,blanc_3,type=concat('SUBSM-VAL-',
+                  t16.sigle_cours2),blanc_4,ind_hor_prog,blanc_5,
+                  resultat=t16.resultat_crs,reste,img
+      from session.t_base b, session.t_16 t16
+      where 
+         b.sigle_cours = t16.sigle_cours and 
+         t16.flag_r = 'V'";
+$sigare->executeSql($sql);
+
+/*	Insertion des substitutions de transferts */
+$sql="insert into session.t_30 
+      select b.code_prog,b.no_version_prog,no_ligne,blanc_1,t16.no_session,
+             blanc_2,b.sigle_cours,blanc_3,type=concat('SUBSM-TRF-',t16.sigle_cours2),
+     	       blanc_4,ind_hor_prog,blanc_5,resultat=t16.resultat_crs,reste,img
+     	from session.t_base b, session.t_16 t16
+     	where 
+         b.sigle_cours = t16.sigle_cours and 
+         t16.flag_r = 'T'";
+$sigare->executeSql($sql);
+
+/*	Insertion des substitutions de transferts de validations */
+$sql="insert into session.t_30 
+      select b.code_prog,b.no_version_prog,no_ligne,blanc_1,t16.no_session,blanc_2,
+     		     b.sigle_cours,blanc_3,type=concat('SUBSM-TRF-VAL-',t16.sigle_cours2),
+     		     blanc_4,ind_hor_prog,blanc_5,resultat=t16.resultat_crs,reste,img
+     	from session.t_base b, session.t_16 t16
+     	where 
+         b.sigle_cours = t16.sigle_cours and 
+         t16.flag_r = 'W'";
+$sigare->executeSql($sql);
+
+/*	Insertion des substitutions d'exemptions */
+$sql="insert into session.t_30 
+      select b.code_prog,b.no_version_prog,no_ligne,blanc_1,t16.no_session,blanc_2,
+     		     b.sigle_cours,blanc_3,type=concat('SUBSM-EXEMP-',t16.sigle_cours2),
+     		     blanc_4,ind_hor_prog,blanc_5,resultat=t16.resultat_crs,reste,img
+     	from session.t_base b, session.t_16 t16
+     	where 
+         b.sigle_cours = t16.sigle_cours and 
+         t16.flag_r = 'E'";
+$sigare->executeSql($sql);
+  	  
+/*	Insertion des substitutions de bordereaux de transferts */
+$sql="insert into session.t_30 
+      select b.code_prog,b.no_version_prog,no_ligne,blanc_1,t16.no_session,blanc_2,
+     		     b.sigle_cours,blanc_3,type=concat('SUBSM-BORDER-',t16.sigle_cours2),
+     		     blanc_4,ind_hor_prog,blanc_5,resultat=t16.resultat_crs,reste,img
+     	from session.t_base b, session.t_16 t16
+     	where 
+         b.sigle_cours = t16.sigle_cours and 
+         t16.flag_r = 'B'";
+$sigare->executeSql($sql);
+
+
+
+########################################################################################
+#
+#      *Substitutions automatiques de cours*/
+#
+#########################################################################################
+
+####################################################
+# Ajout Par Guy Tremblay 11-janv-2012
+#
+# J'ai ajouté no_session_sigle_cours2 = '     ', 
+#             resultat_crs_sigle_cours2 + '  '
+# dans la requête 
+#
+# Req C2 #10834
+#
+###############################################################
+
+
+$sql = "declare global temporary table session.t_19 (
+	              code_prog char(4) not null with default,
+	              sigle_cours char(9) not null with default,
+	              sigle_dernier char(9) not null with default,
+                resultat_crs_sigle_cours2 varchar(2) not null with default,
+                no_session_sigle_cours2 char(5) not null with default,
+	              cdperm char(12) not null with default,
+	              no_session char(5) not null with default,
+	              flag_r char(1) not null with default)
+	      on commit preserve rows
+	      with norecovery";
+$sigare->executeSql($sql);
+
+
+//Table temporaire qui contient tous les cours suivis par l'étudiant 
+//ayant subi une substitution automatique
+
+####################################################
+# Ajout Par Guy Tremblay 11-janv-2012
+#
+# J'ai ajouté no_session_sigle_cours2 = '     ', 
+#             resultat_crs_sigle_cours2 + '  '
+# dans la requête 
+#
+# Req C2 #10834
+#
+###############################################################
+
+$sql = "declare global temporary table session.t_20 as
+	      select sigle_cours=sa.sigle_cours,
+	 		         sigle_cours2=sa.sigle_cours2,
+			         no_session=max(b.no_session),
+               no_session_sigle_cours2 = '     ',
+               resultat_crs_sigle_cours2 = '  '
+	      from substit_auto sa, session.t_10 b
+	      where 
+           sa.sigle_cours = b.sigle_cours and
+	 	       sa.code_prog = '$codeProg' and 
+           b.ind_hp not in ('H','P') and 
+           sa.no_version_prog = $noVersionProg
+	      group by sa.sigle_cours,sa.sigle_cours2
+	 	    union
+	      select sigle_cours = b.sigle_cours2,
+	 	           sigle_cours2=sa.sigle_cours2,
+	 	           no_session=b.no_session,
+               no_session_sigle_cours2 = '     ',
+               resultat_crs_sigle_cours2 = '  '
+	      from substit_auto sa, session.t_16 b
+	      where 
+           sa.sigle_cours = b.sigle_cours and
+	 		     sa.code_prog = '$codeProg' and
+	 		     sa.no_version_prog = $noVersionProg
+	      on commit preserve rows
+	      with norecovery";
+
+$sigare->executeSql($sql);
+
+##########################################################
+#
+# Ajout par Guy Tremblay 11-janv-2012
+#
+# On insère le no_session du cours d'origine(ou substitué) ainsi que son résultat
+#
+# Pour référence voir req C2 #10834
+#############################################################
+
+$sql = "update session.t_20 t20 
+        from session.t_10 t10
+        set 
+           resultat_crs_sigle_cours2 = t10.resultat_crs,
+           no_session_sigle_cours2 = t10.no_session
+     	  where 
+           t20.sigle_cours2 = t10.sigle_cours and 
+           t10.no_session = (select MAX(no_session) 
+                             FROM session.t_10
+                             WHERE
+                                 t20.sigle_cours2 = sigle_cours) and
+        TRIM(t10.resultat_crs) not in ('X','Y','')";
+$sigare->executeSql($sql);
+
+
+###################################################################
+#
+# On enleve les substitution automatique sur les cours ayant été suivis à une session 
+# antérieure et qui a un résultat. Les cours seront dans Autre cours suivs
+#
+#  Guy Tremblay 15/02/2012
+#
+#####################################################
+$sql = "delete 
+        from session.t_20
+     	  where 
+           trim(no_session_sigle_cours2) != '' and
+           trim(resultat_crs_sigle_cours2)  != ''";
+$sigare->executeSql($sql);
+
+
+##########################################################
+#
+# Ajout par Guy Tremblay 11-janv-2012
+#
+# J'ai ajouté la session et le résultats d'origine des cours substitué
+# dans la requête (resultat_crs_sigle_cours2
+#                  no_session_sigle_cours2)
+#
+# Pour référence voir req C2 #10834
+#
+#########################################################
+
+$sql = "select t.sigle_cours2, t.sigle_cours, t.no_session,
+               t.resultat_crs_sigle_cours2,t.no_session_sigle_cours2
+	      from session.t_20 t";
+$sigare->executeSql($sql);
+$compteur4=0;
+
+while($sigare->recordSuivant())
+{
+ 	$table_dernier_sigle2[]=$sigare->Record["sigle_cours2"];
+ 	$table_resultat_crs_sigle_cours2[]=$sigare->Record["resultat_crs_sigle_cours2"];
+ 	$table_no_session_sigle_cours2[]=$sigare->Record["no_session_sigle_cours2"];
+	$table_debut_sigle[]=$sigare->Record["sigle_cours"];
+	$table_session2[]=$sigare->Record["no_session"];
+	$compteur4++;
+};
+
+//On initialise le compteur qui indique l'enregistrement courant à 
+//lire dans chacun des tableaux utlisés 
+$i = 0;
+	 
+//On assigne chacune des valeurs du même enregistrement pour chacun 
+//des tableaux à une variable statique
+if (isset($table_dernier_sigle2) and isset($table_debut_sigle) and 
+	 	isset($table_session2)) {
+	do
+	{
+    $resultat_crs_sigle_cours2 = "";
+    $no_session_sigle_cours2 = "";
+	 	$dernier_sigle2 = $table_dernier_sigle2[$i];
+ 	  $resultat_crs_sigle_cours2 = $table_resultat_crs_sigle_cours2[$i];
+ 	  $no_session_sigle_cours2 = $table_no_session_sigle_cours2[$i];
+		$debut_sigle = $table_debut_sigle[$i];
+		$session2 = $table_session2[$i];
+			
+		/*On place le sigle de cours de départ dans la variable debut_sigle 
+			et on recherche le dernier sigle de cours
+		  en bouclant dans la table de substitutions automatiques de cours*/
+		do
+		{
+			$indicateur = false;
+			$compteur3 = 0;
+			
+			$sql = "select sa.sigle_cours2
+				      from substit_auto sa
+				      where 
+                 sa.sigle_cours = '$dernier_sigle2' and
+					       sa.code_prog = '$codeProg' and
+					       sa.no_version_prog = $noVersionProg";
+			$sigare->executeSql($sql);
+			while($sigare->recordSuivant($sql))
+			{ 
+				$dernier_sigle2 = $sigare->Record["sigle_cours2"];
+				$compteur3++;
+			};
+
+			//On insère tous les derniers sigles de cours accompagnés de 
+			//leur sigle de départ dans une table temporaire
+
+
+##########################################################
+#
+# Ajout par Guy Tremblay 11-janv-2012
+#
+# J'ai ajouté la session et le résultats d'origine des cours substitué
+# dans la requête (resultat_crs_sigle_cours2
+#                  no_session_sigle_cours2)
+#
+# Pour référence voir req C2 #10834
+#
+#########################################################
+
+			if ($compteur3 == 0)
+			{
+				$dernier_sigle = $dernier_sigle2;
+				$indicateur = true;
+				$sql = "insert into session.t_19
+		 			      (code_prog, sigle_cours, sigle_dernier, cdperm, no_session,resultat_crs_sigle_cours2,no_session_sigle_cours2,flag_r)
+					      values
+					      ('$codeProg', '$debut_sigle', '$dernier_sigle', uppercase('$cdperm'), '$session2','$resultat_crs_sigle_cours2','$no_session_sigle_cours2',' ')";
+				$sigare->executeSql($sql);
+			}
+		}
+		while($indicateur == false);
+			
+		$compteur4--;
+		$i++;
+	}
+	while($compteur4 != 0);
+};			 
+
+/* On enlève des substitutions automatiques les cours qui ne font pas partie du programme affiché
+	en tant que cours suivi ou validation ou transfert */
+$sql = "delete 
+        from session.t_19
+		    where 
+           no_session < '$sess' and 
+           sigle_cours not in (select sigle_cours 
+                               from a_validation 
+                               where 
+                                  no_session = '$sess' and 
+                                  code_prog = '$codeProg' and 
+                                  cdperm = '".strtoupper($cdperm)."') and
+		       sigle_cours not in (select sigle_cours 
+                               from a_transfert 
+                               where 
+                                  no_session = '$sess' and 
+                                  code_prog = '$codeProg' and 
+                                  cdperm = '".strtoupper($cdperm)."') ";
+$sigare->executeSql($sql);
+
+##########################################################
+#
+# Ajout par Guy Tremblay 11-janv-2012
+#
+# J'ai ajouté la session et le résultats d'origine des cours substitué
+# dans la requête (resultat_crs_sigle_cours2
+#                  no_session_sigle_cours2)
+#
+# Pour référence voir req C2 #10834
+#
+#########################################################
+
+$sql = "declare global temporary table session.t_21 as 
+	      select sigle_cours = e.sigle_cours,sigle_cours2 = e.sigle_dernier,
+		           resultat_crs='  ',no_session = e.no_session,e.no_session_sigle_cours2,
+               e.resultat_crs_sigle_cours2,flag_r=e.flag_r 
+	      from session.t_19 e
+	      where 
+            e.cdperm = uppercase('$cdperm') and 
+		        e.code_prog = '$codeProg' 
+	      on commit preserve rows
+ 		    with norecovery";
+$sigare->executeSql($sql);
+	 
+/* On insère le résultats des cours substitués */
+$sql = "update session.t_21 t
+	      from session.t_10 v
+	      set 
+          resultat_crs = v.resultat_crs
+	      where 
+          t.sigle_cours = v.sigle_cours and
+          t.no_session = v.no_session";
+$sigare->executeSql($sql);
+
+///* On identifie les substitutions automatiques qui sont des validations */
+
+$sql="update session.t_21 t21 
+      from a_validation v 
+		  set flag_r = 'V' 
+		  where 
+         t21.sigle_cours = v.sigle_cours and 
+         v.no_session = '$sess' and 
+         v.code_prog = '$codeProg' and 
+         v.cdperm = '".strtoupper($cdperm)."'";
+$sigare->executeSql($sql);
+
+/* On identifie les substitutions automatiques qui sont des transferts */
+$sql="update session.t_21 t21 from a_transfert t 
+		  set flag_r = 'T' 
+		  where 
+         t21.sigle_cours = t.sigle_cours and  
+         t.no_session = '$sess' and 
+         t.code_prog = '$codeProg' and 
+         t.cdperm = '".strtoupper($cdperm)."' and 
+         t21.flag_r != 'V' and 
+         t.ind_val_crs = ' '";
+$sigare->executeSql($sql);
+
+/* On identifie les substitutions automatiques qui sont des transferts de validations*/
+$sql="update session.t_21 t21 
+      from a_transfert t 
+		  set flag_r = 'W' 
+		  where 
+         t21.sigle_cours = t.sigle_cours and  
+         t.no_session = '$sess' and 
+         t.code_prog = '$codeProg' and 
+         t.cdperm = '".strtoupper($cdperm)."' and 
+         t21.flag_r not in ('V','T') and 
+         t.ind_val_crs = 'V'";
+
+$sigare->executeSql($sql);
+
+//
+/* ce qui reste devrait être des substitutions d'exemption */
+$sql = "update session.t_21 t  
+     	  set flag_r = 'E' 
+     	  where 
+           resultat_crs = 'K'";
+$sigare->executeSql($sql);
+
+//On insère le tout dans la table temporaire prévue pour l'affichage 
+//des cours substitués, modèle basé sur les substitutions manuelles de cours
+$sql = "insert into session.t_30
+ 	             (code_prog, no_version_prog, no_ligne, blanc_1, no_session, 
+                blanc_2, sigle_cours,blanc_3, type, blanc_4, 
+                ind_hor_prog, blanc_5, resultat, reste, img)
+	      select b.code_prog, b.no_version_prog, no_ligne, blanc_1, t21.no_session, 
+               blanc_2, b.sigle_cours,blanc_3, type=concat('SUBSA-',t21.sigle_cours), 
+               blanc_4, ind_hor_prog, blanc_5, resultat=t21.resultat_crs, reste, img
+	      from session.t_base b, session.t_21 t21
+	      where 
+          b.sigle_cours = t21.sigle_cours2 and 
+          not exists (select * 
+                      from session.t_30 t30 
+	 		                where 
+                         t30.type = concat('SUBSA-',t21.sigle_cours) and
+	 			                 t30.no_session = t21.no_session and
+	 			                 t30.sigle_cours = t21.sigle_cours2)and 
+                         t21.flag_r = ' '";
+$sigare->executeSql($sql);
+
+///*	substitutions de validations	*/
+$sql = "insert into session.t_30
+ 	           (code_prog, no_version_prog, no_ligne, blanc_1, no_session, blanc_2, 
+              sigle_cours,blanc_3, type, blanc_4, ind_hor_prog, blanc_5, resultat, 
+              reste, img)
+	      select b.code_prog, b.no_version_prog, no_ligne, blanc_1, t21.no_session, 
+               blanc_2, b.sigle_cours,blanc_3, type=concat('SUBSA-VAL-',t21.sigle_cours),
+               blanc_4, ind_hor_prog, blanc_5, resultat=t21.resultat_crs, reste, img
+	      from session.t_base b, session.t_21 t21
+	      where 
+           b.sigle_cours = t21.sigle_cours2 and 
+           not exists (select * 
+                       from session.t_30 t30 
+	 		                 where 
+                         t30.type = concat('SUBSA-VAL-',t21.sigle_cours) and
+	 			                 t30.no_session = t21.no_session and
+	 			                 t30.sigle_cours = t21.sigle_cours2) and 
+           t21.flag_r = 'V'";
+$sigare->executeSql($sql);
+
+/* substitutions de transferts */
+$sql = "insert into session.t_30
+ 	            (code_prog, no_version_prog, no_ligne, blanc_1, no_session, blanc_2, 
+               sigle_cours,blanc_3, type, blanc_4, ind_hor_prog, blanc_5, 
+               resultat, reste, img)
+	      select b.code_prog, b.no_version_prog, no_ligne, blanc_1, t21.no_session, blanc_2, b.sigle_cours,
+	 		         blanc_3, type=concat('SUBSA-TRF-',t21.sigle_cours), blanc_4, 
+               ind_hor_prog, blanc_5, resultat=t21.resultat_crs, reste, img
+	      from session.t_base b, session.t_21 t21
+	      where 
+           b.sigle_cours = t21.sigle_cours2 and 
+           not exists (select * 
+                       from session.t_30 t30 
+	 		                 where 
+                          t30.type = concat('SUBSA-TRF-',t21.sigle_cours) and
+	 			                  t30.no_session = t21.no_session and
+	 			                  t30.sigle_cours = t21.sigle_cours2) and 
+           t21.flag_r = 'T'";
+$sigare->executeSql($sql);
+
+/* substitutions de transferts de validations*/
+$sql = "insert into session.t_30
+ 	            (code_prog, no_version_prog, no_ligne, blanc_1, no_session, 
+               blanc_2, sigle_cours, blanc_3, type, blanc_4, ind_hor_prog, 
+               blanc_5, resultat, reste, img)
+	      select b.code_prog, b.no_version_prog, no_ligne, blanc_1, t21.no_session, 
+               blanc_2, b.sigle_cours,blanc_3, type=concat('SUBSA-TRF-VAL-',t21.sigle_cours), 
+               blanc_4, ind_hor_prog, blanc_5, resultat=t21.resultat_crs, reste, img
+	      from session.t_base b, session.t_21 t21
+	      where 
+           b.sigle_cours = t21.sigle_cours2 and 
+           not exists (select * 
+                       from session.t_30 t30 
+	 		                 where 
+                          t30.type = concat('SUBSA-TRF-VAL',t21.sigle_cours) and
+	 			                  t30.no_session = t21.no_session and
+	 			                  t30.sigle_cours = t21.sigle_cours2) and 
+                          t21.flag_r = 'W'";
+$sigare->executeSql($sql);
+
+/* substitutions d'exemptions */
+$sql = "insert into session.t_30
+ 	          (code_prog, no_version_prog, no_ligne, blanc_1, no_session, blanc_2, 
+             sigle_cours,blanc_3, type, blanc_4, ind_hor_prog, blanc_5, resultat, 
+             reste, img)
+	      select b.code_prog, b.no_version_prog, no_ligne, blanc_1, t21.no_session, 
+               blanc_2, b.sigle_cours,blanc_3, type=concat('SUBSA-EXEMP-',t21.sigle_cours), 
+               blanc_4, ind_hor_prog, blanc_5, resultat=t21.resultat_crs, reste, img
+	      from session.t_base b, session.t_21 t21
+	      where 
+           b.sigle_cours = t21.sigle_cours2 and 
+           not exists (select * 
+                       from session.t_30 t30 
+	 		                 where 
+                          t30.type = concat('SUBSA-EXEMP-',t21.sigle_cours) and
+	 			                  t30.no_session = t21.no_session and
+	 			                  t30.sigle_cours = t21.sigle_cours2) and 
+           t21.flag_r = 'E'";
+$sigare->executeSql($sql);
+
+$sql = "delete 
+        from session.t_base tb
+        where 
+          tb.sigle_cours in (select sigle_cours 
+                             from session.t_19 
+                             where 
+                                code_prog = '$codeProg') and 
+	        (tb.no_session = '' or 
+          (tb.no_session != '' and 
+           tb.no_ligne = '801')) and
+          (0 = (SELECT COUNT(DISTINCT a.cdperm)
+                FROM est_inscrit a,session.t_19 b,substit_auto c
+                WHERE
+                   a.cdperm = '$cdperm' AND
+                   a.code_prog = '$codeProg' and
+                   tb.sigle_cours = c.sigle_cours and
+                   a.sigle_cours = c.sigle_cours and
+                   a.sigle_cours = b.sigle_cours and
+                   a.code_prog = b.code_prog and
+                   a.code_prog = c.code_prog and
+                   a.resultat_crs not in ('') and
+                   CONCAT(TRIM(a.sigle_cours),TRIM(b.sigle_dernier)) IN 
+                           (SELECT CONCAT(TRIM(d.sigle_cours),TRIM(e.sigle_cours))
+                            FROM est_inscrit d,est_inscrit e
+                            WHERE
+                               d.cdperm = '$cdperm' and
+                               d.cdperm = e.cdperm and
+                               d.code_prog = '$codeProg' and
+                               d.code_prog = e.code_prog and
+                               d.sigle_cours = a.sigle_cours AND
+                               e.resultat_crs not in ('X','Y') and
+                               TRIM(e.sta_ins) IN ('A','N') and
+                               e.sigle_cours = b.sigle_dernier)))";
+
+$sigare->executeSql($sql);
+
+
+$sql = "delete 
+        from session.t_base 
+        where 
+          sigle_cours in (select distinct sigle_cours 
+                          from session.t_30) and 
+          resultat in ('L')";
+$sigare->executeSql($sql);
+
+$sql = "delete 
+        from session.t_30 
+        where 
+           sigle_cours in (select distinct sigle_cours 
+                           from session.t_base 
+     		                   where 
+                              no_session != '' and 
+                              type = ' ')";
+     $sigare->executeSql($sql);
+
+/*	On enlève du masque les cours qui ont une substitution 
+	automatique ou manuelle)	*/
+$sql= "delete 
+       from session.t_base 
+ 	     where 
+          sigle_cours in (select sigle_cours 
+                          from session.t_30)";
+$sigare->executeSql($sql);
+
+
+/*	On ajoute au masque les substitutions	*/
+
+$sql="insert into session.t_base
+	    select * 
+      from session.t_30";
+$sigare->executeSql($sql);
+
+/*	On enlève de la section "Autres cours suivis" les cours qui sont une
+	substitution manuelle */
+$sql = "delete 
+        from session.t_base 
+        where 
+           sigle_cours in (select distinct sigle_cours2 as sigle_cours 
+                           from session.t_16) and 
+           no_ligne = '801'";
+$sigare->executeSql($sql);
+
+/*	On enlève de t_16 ce qui était dans t_30	*/
+
+$sql="delete 
+      from session.t_16 
+      where 
+         sigle_cours in (select sigle_cours 
+                         from session.t_30)";
+$sigare->executeSql($sql);
+
+
+/*	On enlève de t_16 tous les cours qui ont trouvé preneur dans le masque ou
+	qui sont dans t_base	*/
+	
+$sql = "delete 
+        from session.t_16 
+        where 
+           sigle_cours in (select distinct sigle_cours 
+                           from session.t_base )";
+$sigare->executeSql($sql);
+     
+
+/*	On ajoute dans t_base, l'intitulé "Autres cours suivis" */
+$sql = "insert into session.t_base 
+     	       (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	        sigle_cours,blanc_3,type,resultat)
+     	 values ('$codeProg',$noVersionProg,'800','*','Autre','s',' cours  s','u',
+               'ivis:',' ')";
+$sigare->executeSql($sql);
+
+
+/*	On insère dans la section "Autres cours suivis, les substitutions manuelles 
+	qui ne correspondent à rien dans le masque  du cheminement*/
+$sql = "insert into session.t_base
+     	     (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	      sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+     	         type=concat('SUBSM-',sigle_cours2),blanc_4=concat(' ',c.titre_cours),
+     	         blanc_5=concat(' ',right(varchar(nb_credits),5)),resultat=resultat_crs
+     	  from session.t_16 t, cours_universel c 
+     	  where 
+           t.sigle_cours = c.sigle_cours and 
+           c.code_instit = '978003' and 
+           flag_r = ' '";
+$sigare->executeSql($sql);
+       
+$sql = "insert into session.t_base
+     	       (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	        sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+     	         type=concat('SUBSM-VAL-',sigle_cours2),
+     	         blanc_4=concat(' ',c.titre_cours),
+     	         blanc_5=concat(' ',right(varchar(nb_credits),5)),
+     	         resultat=resultat_crs
+     	  from session.t_16 t, cours_universel c 
+     	  where 
+           t.sigle_cours = c.sigle_cours and 
+           c.code_instit = '978003' and 
+           flag_r = 'V'";
+$sigare->executeSql($sql);
+       
+$sql = "insert into session.t_base
+     	       (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	        sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',	no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+     	         type=concat('SUBSM-TRF-',sigle_cours2),
+     	         blanc_4=concat(' ',c.titre_cours),
+     	         blanc_5=concat(' ',right(varchar(nb_credits),5)),
+     	         resultat=resultat_crs
+     	  from session.t_16 t, cours_universel c 
+       	where 
+           t.sigle_cours = c.sigle_cours  and 
+           c.code_instit = '978003' and 
+           flag_r = 'T'";
+$sigare->executeSql($sql);
+
+$sql = "insert into session.t_base
+     	      (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	       sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+     	         type=concat('SUBSM-TRF-VAL-',sigle_cours2),
+     	         blanc_4=concat(' ',c.titre_cours),
+            	 blanc_5=concat(' ',right(varchar(nb_credits),5)),
+     	         resultat=resultat_crs
+     	  from session.t_16 t, cours_universel c 
+     	  where 
+           t.sigle_cours = c.sigle_cours  and 
+           c.code_instit = '978003' and 
+           flag_r = 'W'";
+$sigare->executeSql($sql);
+
+$sql = "insert into session.t_base
+     	       (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	        sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+     	         type=concat('SUBSM-EXEMP-',sigle_cours2),
+     	         blanc_4=concat(' ',c.titre_cours),
+      	       blanc_5=concat(' ',right(varchar(nb_credits),5)),
+     	         resultat=resultat_crs
+     	  from session.t_16 t, cours_universel c 
+     	  where 
+           t.sigle_cours = c.sigle_cours  and 
+           c.code_instit = '978003' and 
+           flag_r = 'E'";
+$sigare->executeSql($sql);
+
+$sql = "insert into session.t_base
+     	       (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	        sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+     	         type=concat('SUBSM-BORD-',sigle_cours2),
+     	         blanc_4=concat(' ',c.titre_cours),
+      	       blanc_5=concat(' ',right(varchar(nb_credits),5)),
+     	         resultat=resultat_crs
+     	  from session.t_16 t, cours_universel c 
+     	  where 
+           t.sigle_cours = c.sigle_cours  and 
+           c.code_instit = '978003' and 
+           flag_r = 'B'";
+$sigare->executeSql($sql);
+
+
+/*	On insère dans la section "Autres cours suivis, les bordereaux de transfert */ 
+$sql = "insert into session.t_base
+     	      (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	       sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='801',
+               blanc_1=' ',no_session,blanc_2=' ',t.sigle_cours,blanc_3=' ',
+               type='BORD. TRANS.',
+     	         blanc_4=concat(' ',c.titre_cours),
+     	         blanc_5=concat(' ',right(varchar(nb_credits),5)),
+               resultat=resultat_crs
+     	  from session.t_17 t, cours_universel c 
+     	  where   
+           t.sigle_cours = c.sigle_cours and 
+           t.code_instit = c.code_instit and 
+           t.code_prog = '$codeProg' and 
+           t.ind_hp not in ('H','P') and 
+           t.no_session >= '$sess'";
+$sigare->executeSql($sql);
+     
+/*************************************************************
+   Ajout par Guy Tremblay pour traiter le bug des substitutions automatiques
+   lors d'admissions multiples. 
+
+   04/12/2012
+
+   Si y a une substitution automatique sur un cours dans l'un des programmes actifs
+   pour un étudiant et qu'il suit le même cours dans l'autre programme à un 
+   même trimestre alors la note du cours s'affiche dans le programme non suivi par
+   l'étudiant.
+
+
+   Réf req #19645
+   cdperm VAIN23069205
+
+ *************************************************************************/
+
+$admission_multiple = 0;
+
+$sql = "select count(code_prog) as admission_multiple 
+        from est_admis 
+        where 
+           cdperm = '$cdperm' and
+           ind_etat_prog in ('I','B') AND
+           code_prog != '$codeProg'";
+$sigare->executeSql($sql);
+
+while($sigare->recordSuivant($sql))
+{ 
+  $admission_multiple = $sigare->Record["admission_multiple"];
+}
+
+if ($admission_multiple)
+{
+   $sql = "SELECT a.sigle_cours,a.no_session,c.type,c.resultat,a.code_prog AS prog_cours_inscrit,c.code_prog AS prog_cours_subs
+           FROM session.t_10 a,session.t_21 b,session.t_base c
+           WHERE
+             a.sigle_cours = b.sigle_cours AND
+             a.no_session = b.no_session AND
+             b.sigle_cours2 = c.sigle_cours and
+             a.no_session = c.no_session AND
+             c.code_prog = '$codeProg' AND
+             c.type = CONCAT('SUBSA-',a.sigle_cours)";
+   $sigare->executeSql($sql);
+   $traite_adm_mult=array();
+   while($sigare->recordSuivant($sql))
+   { 
+     $traite_adm_mult[] = $sigare->Record;    
+   }
+   if (count($traite_adm_mult))
+   {
+	   foreach($traite_adm_mult AS $data)
+     {
+       $sigle_cours_adm_mult = $data["sigle_cours"];
+       $no_session_adm_mult = $data["no_session"];
+       $type_adm_mult = $data["type"];
+       $resultat_adm_mult = $data["resultat"];
+       $prog_cours_inscrit = $data["prog_cours_inscrit"];
+       $prog_cours_subs = $data["prog_cours_subs"];
+       if (trim($resultat_adm_mult) != "" && trim($prog_cours_inscrit) != trim($prog_cours_subs))
+       {
+         $sql  = "update session.t_base
+    	 	          set 
+                    resultat='' 
+                  where  
+	     	            type = '$type_adm_mult' and
+                    no_session = '$no_session_adm_mult'";
+	       $sigare->executeSql($sql);
+       }
+     }
+   }
+}
+
+/* FIN GUY AJOUT */
+
+/*	On insère les intégrations de crédits */
+$sql = "insert into session.t_base 
+     	       (code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+     	        sigle_cours,blanc_3,type,blanc_4,blanc_5,resultat)
+     	  select code_prog='$codeProg',no_version_prog=$noVersionProg,no_ligne='802',
+               blanc_1=' ',a.no_session,blanc_2=' ',sigle_cours=left(char(desc_cred_integ),9),
+     	         blanc_3=left(shift(desc_cred_integ,-9),1),
+     	         type=left(shift(desc_cred_integ,-10),18),
+     	         blanc_4=left(shift(desc_cred_integ,-28),22),
+     	         blanc_5=concat(' ',right(varchar(nb_cred_integ),5)),
+               resultat=' '
+     	  from a_integ_cred a, session.t_base2 t 
+     	  where  
+           a.code_prog = t.code_prog and 
+           a.cdperm = t.cdperm and 
+           a.no_session = t.no_session";
+$sigare->executeSql($sql);
+
+/*	On met dans un tableau, tous les cours trouvés dans t_base */
+$sql = "select distinct sigle_cours 
+        from session.t_base 
+     	  where 
+           sigle_cours != ' ' and 
+           no_session = ' '";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	    $tableCours[]="'".$sigare->Record["sigle_cours"]."'";
+};
+
+/*	On va mettre le champs IMG de $t_base à '1' pour les cours qui sont 
+	offerts dans les prochains trimestres. Ce champs permettra d'afficher
+	un icône(calendrier) auquel sera lié un hyperlien donnant accès à
+	l'horaire de ce cours pour les prochains trimestres. La vérification
+	de l'horaire se fait sur WSIGARE */
+if (isset($tableCours)) {
+	     	
+    $sql = "select session_aff_hor as sess_aff 
+            from parametres_divers";
+    $sigare->executeSql($sql);
+    while ($sigare->recordSuivant()) {
+     	$sess_aff = $sigare->Record["sess_aff"];
+    };
+	     
+    $sql = "select distinct sigle_cours 
+            from offre_crs_gr 
+	     	    where 
+               no_session >= '$sess_aff' and 
+               code_sta_offre = 'O' and 
+	     	       sigle_cours in (". implode(",",$tableCours).")";
+    $sigare->executeSql($sql);
+    while ($sigare->recordSuivant()) {
+	    $tableCours2[]="'".$sigare->Record["sigle_cours"]."'";
+    };
+  
+    if (isset($tableCours2)) {
+         $sql  = "update session.t_base t 
+    	 	          set 
+                    img='1' 
+                  where  
+	     	            sigle_cours in (". implode(",",$tableCours2).")";
+	 $sigare->executeSql($sql);
+     };
+};
+
+/*	On va chercher le nom et prénom de l'étudiant */
+$sql= "select nom_etud,prenom_etud 
+       from etudiant 
+     	 where 
+          cdperm = uppercase ('$cdperm')";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+     	$nomEtud = trim($sigare->Record["nom_etud"]);
+     	$prenomEtud = trim($sigare->Record["prenom_etud"]);
+}
+?>
+<script LANGUAGE="JavaScript"><!--
+function Appel(page) {
+    valeur = page.options[page.selectedIndex].value;
+    if (valeur == '') return;
+    document.Form1.action=valeur;
+    document.Form1.submit();
+}
+//--></SCRIPT>
+<form name = "Form1" method = post>
+
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+    	     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l'enseignement
+	 	le <B><? echo $aujourdhui ?></B>			
+	     </FONT>
+    </TD>
+  </TR>
+</TABLE>
+<table width="100%">
+  <tr>
+<?     
+/*	On va chercher le nom du programme */
+$sql= "select nom_long_pro 
+       from programme 
+       where 
+          code_prog = '$codeProg' and 
+	        no_version_prog = $noVersionProg ";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+    	$nom_long_pro = $sigare->Record["nom_long_pro"];
+     	echo "<td colspan=2 align=left>Cheminement de <B>$prenomEtud $nomEtud ($cdperm)</B> pour le programme:</td></tr><tr><td align = left><b>$nom_long_pro ($codeProg version : $noVersionProg)</b>\n";
+}
+?>
+ <tr>
+</table>
+
+<?
+/*	La moyenne cumulative et le nombre de crédits réussis au programme */
+
+$sql= "select moyenne_cum,nb_cred_reussis from session.t_base2 
+     	where code_prog = '$codeProg'";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$moyenneCum = $sigare->Record["moyenne_cum"];
+	$nbCredReussis = $sigare->Record["nb_cred_reussis"];
+	echo "Moyenne cumulative: $moyenneCum<br>\n";
+	echo "Nombre de cr&eacute;dits r&eacute;ussis: $nbCredReussis<br><br>\n";
+}
+
+/*	Et on affiche notre cheminement */
+echo " <table width=\"100%\" border=\"0\" >\n";
+$sql = "SELECT code_prog,no_version_prog,no_ligne,blanc_1,no_session,blanc_2,
+               sigle_cours,blanc_3,type,blanc_4,ind_hor_prog,blanc_5,resultat,
+               reste,img 
+        FROM session.t_base  
+        order by no_ligne,no_session,sigle_cours";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+    	$codeProg = $sigare->Record["code_prog"];
+     	$noLigne = $sigare->Record["no_ligne"];
+     	$blanc1 = $sigare->Record["blanc_1"];
+     	$noSession = $sigare->Record["no_session"];
+     	$blanc2 = $sigare->Record["blanc_2"];
+     	$sigleCours = $sigare->Record["sigle_cours"];
+     	$blanc3 = $sigare->Record["blanc_3"];
+     	$type = $sigare->Record["type"];
+     	$blanc4 = $sigare->Record["blanc_4"];
+     	$indHorProg = $sigare->Record["ind_hor_prog"];
+     	$blanc5 = $sigare->Record["blanc_5"];
+     	$resultat = $sigare->Record["resultat"];
+     	$reste = $sigare->Record["reste"];
+     	$img = $sigare->Record["img"];
+    	if ($noLigne == "  1") {
+?>
+	  <tr>
+	    <th align=left><U>TRIMESTRE</U></TH>
+	    <th align=left><U>CODE</U></TH>
+	    <th><U>CORR./SUBS.</U></TH>
+	    <th><U>TITRE</U></TH>
+	    <th></th><th align=left><U>CR&Eacute;DITS</U></TH>
+	    <th align=left><U>R&Eacute;SULTATS</U></TH>
+	  </TR>
+<?     	} else {
+     		if (($blanc1 != " ") && ($blanc1 != null) ){
+?>
+	  <tr>
+	    <td colspan=7><B>
+<?     			$chaine10 = $noSession . $blanc2 . $sigleCours . $blanc3 . substr($type,0,18) . $blanc4 . $indHorProg . $blanc5 . $resultat . chop($reste);
+     			echo strip_tags($chaine10,"<LI></LI><U></U>");
+?>
+		</B>
+	    </td>
+	  </tr>
+<?     		} else {	
+?>
+	  <tr>
+	    <td><? echo strip_tags($noSession,"<LI></LI><U></U>")?></TD>
+<?
+		    	if ($noLigne == "802") 
+		    		echo "<td colspan=2>$sigleCours$blanc3$type$blanc4</td>
+		    			<td>Intégration de crédits</td>
+		    			<td>&nbsp;</td>
+		    			<td>$blanc5</td>
+		    			</tr>";
+		    	else {		  
+					if ($noSession == "     " ) {
+			    		if ($img !='1'){
+/*	Si IMG='1' on met un hyperlien pour permettre de voir la description du cours 
+	et son horaire pourles trimestres subséquents */
+?>
+	    <td><A HREF="<?=$url_offre.$sigleCours ?>" target='_blank' ><? echo $sigleCours ?></A></TD>
+<?     			    	} else {	?>
+	    <td nowrap><A HREF="<?=$url_offre.$sigleCours ?>" target='_blank' ><?=$sigleCours ?><img src="<?=$url_app?>images/offre2.gif" width="15" height="17" border="0" ALT="Cours offert bientôt!"></A></TD>
+<?			    		};
+     				} else {
+     			    	echo  "	    <td>$sigleCours</td>\n";
+					};
+?>
+	    <td><? echo strip_tags($type,"<LI></LI><U></U>")?></TD>
+	    <td><? echo strip_tags($blanc4,"<LI></LI><U></U>")?></TD>
+	    <td><? echo strip_tags($indHorProg,"<LI></LI><U></U>")?></TD>
+	    <td><? echo strip_tags($blanc5,"<LI></LI><U></U>")?></TD>
+	    <td><? echo strip_tags($resultat,"<LI></LI><U></U>")?></TD>
+	  </tr>
+<?				};
+     		}
+     		$ii++;
+		};
+};
+?>
+</table>
+</form>
+
+<?     
+if ($ii == 0) {
+       	echo "<LI>Cheminement non disponible pour le moment.</LI>\n";
+};
+
+     
+echo "</UL></UL><CENTER>\n";
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//enlever le menu
+$chaine = ob_get_contents();
+$chaine = eregi_replace("°([^¬]*)¬","",$chaine);
+ob_end_clean();
+echo $chaine;
+
+// Impression de l'output
+ob_end_flush();
+     
+?>

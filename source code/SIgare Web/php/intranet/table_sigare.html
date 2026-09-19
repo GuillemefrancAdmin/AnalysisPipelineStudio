@@ -1,0 +1,351 @@
+<?
+/*******************************************************************************
+	
+	
+	modifié le: 23 juillet 2003 N.P. standardisation
+*******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("config/config.php");
+
+// Redirection lors d'erreur de base de donnée
+$redirection_bd = false;
+
+// variable qui permet l'envoi des mail ou non (T or F)
+$mail_enabled = false;
+
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="liste à partir d'une table";
+
+//lien version imprimable
+$page = 'table_sigare.html?version=imp&vide=' . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+$menu = $_GET["menu"];
+if ($menu=='false')
+{
+	//enlever le menu de gauche
+	$menu = false;
+	$menu_quitter = false;
+	$menu_mail_aide = false;
+	$menu_nom = "";
+	$menu_page = "";
+}
+else
+	$menu=true;
+
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+/*	On identifie le fichier excel avec le code d'usager */
+$nomFich="Fichiers/".$matricule."_".$maintenant.".xls";
+
+/*	Ouverture du fichier */
+if(!$fich= fopen($path_app.$nomFich,"w")) {
+	$url=$erreur_fichier;
+	include ($ferme_base);
+	header("Location: $url");
+	exit;
+}
+	$clientCrois = $_SESSION["clientCrois"];
+	$clientTables  = $_SESSION["clientTables"];
+	$clientVars    = $_SESSION["clientVars"];
+	$clientVar_tri = $_SESSION["clientVar_tri"];
+	$clientTitre = $_SESSION["clientTitre"];
+
+$tri = $_GET["tri"];
+if ($_GET["crois"] != "")
+{
+	$clientCrois = $_GET["crois"];
+	$clientCrois = stripslashes($clientCrois);
+}
+if ($_GET["tables"] != "") $clientTables  = $_GET["tables"];
+if ($_GET["vars"] != "") $clientVars    = $_GET["vars"];
+if ($_GET["var_tri"] != "") $clientVar_tri = $_GET["var_tri"];
+if ($_GET["titre"] != "")
+{
+	$clientTitre = urldecode($_GET["titre"]);
+	$clientTitre   = str_replace ("\'","'",stripslashes($clientTitre));
+}
+	$_SESSION["clientCrois"] = $clientCrois;
+	$_SESSION["clientTables"] = $clientTables;
+	$_SESSION["clientVars"] = $clientVars;
+	$_SESSION["clientVar_tri"] = $clientVar_tri;
+	$_SESSION["clientTitre"] = $clientTitre;
+
+$distinct = $_GET["distinct"];
+
+$noms_tables = explode(",", $clientTables);
+$noms_vars = explode(",",$clientVars);
+$titres_cols = array();
+$croisements = explode(";", $clientCrois);
+$vars_tri = explode(",", $clientVar_tri);
+$tris = explode(",", $tri);
+
+if (strpos($clientVars,"*")>=0)	//si il y a un astérisque (wild car) 
+{	
+	$noms_vars_asterisques = array();
+	$j=0; 
+	for ($i=0; $i < sizeof($noms_vars) ; $i++)
+	{
+		$n = explode(".", $noms_vars[$i]);
+		if (sizeof($n) == 1) 			//pas de nom de table
+		{
+			if ($n[0] == "*")		// on a un astérisque sans le nom de la table alors faut mettre tous les noms de tables
+			{
+				for ($t=0; $t < sizeof($noms_tables); $t++)
+				{
+					// cherche les noms des colonnes de la table
+					$sql = "select column_name from iicolumns where table_name = '" . $noms_tables[$t] . "' order by column_sequence";
+
+					$sigare->executeSql($sql);
+					while ($sigare->recordSuivant()) 
+					{
+						$noms_vars_asterisques[$j] = "$noms_tables[$t]." . $sigare->Record["column_name"];
+						$j++;
+					}
+				}
+			}
+			else				// on a un nom de colonne
+			{				
+				$noms_vars_asterisques[$j] = $n[0];
+				$j++;
+
+			}
+		
+		}
+		else		// le nom de la table est dans $n[0]
+		{
+			if ($n[1] == "*")		// on a un astérisque AVEC le nom de la table
+			{
+				// cherche les noms des colonnes de la table 
+				$sql = "select column_name from iicolumns where table_name = '" . $n[0]  . "' order by column_sequence";
+				$sigare->executeSql($sql);
+				while ($sigare->recordSuivant()) 
+				{
+					$noms_vars_asterisques[$j] = trim($n[0]) . "." . $sigare->Record["column_name"];
+					$j++;
+				}
+			}
+			else	// on a un nom de table et nom de colonne
+			{				
+				$noms_vars_asterisques[$j] = $noms_vars[$i];
+				$j++;
+
+			}
+
+		}
+		
+	}
+	
+	$noms_vars = $noms_vars_asterisques;
+}
+
+
+for ($i=0; $i < sizeof($noms_vars) ; $i++)
+{
+	$n = explode(".", $noms_vars[$i]);
+	if (sizeof($n) == 1) 
+	{
+		$titres_cols[$i] = $n[0];
+	}
+	else
+	{
+		$titres_cols[$i] = $n[1];
+	}
+	
+	// cherche l'alias du titre de la colonne (s'il en existe un)
+	$sql = "select alias from table_cles_alias where nom_colonne = '" . $titres_cols[$i]  . "'";
+	$sigare->executeSql($sql);
+	$alias = "";
+	while ($sigare->recordSuivant()) 
+	{
+		$alias = $sigare->Record["alias"];
+	}
+	if ($alias != "") $titres_cols[$i] = $alias;
+}
+
+
+// ON DETERMINE LE WHERECLAUSE
+
+if ($clientCrois != "")
+{
+	for ($i=0; $i < sizeof($croisements) ; $i++)
+	{
+		if ($i > 0) $whereclause .= " AND ";
+		$whereclause .= $croisements[$i];
+	}
+};
+
+?>     
+
+
+<h3 align="center"><? echo $clientTitre ?></h3>
+<h3 aligh="left"><a href="<?=$url_app ?><?=$nomFich ?>" target="_blank">Fichier EXCEL</a>
+<CENTER><P>
+<TABLE BORDER="1" CELLPADDING="0" WIDTH="100%">
+  <TR>
+<?     
+$rec="	$clientTitre \n";
+fwrite($fich,$rec);
+
+$rec="";
+for ($i=0; $i < sizeof($titres_cols) ; $i++)
+{
+   	$titre_col = strtolower($titres_cols[$i]);
+   	$rec .= "$titre_col	";
+
+   	$position = $i + 1;
+   	if (in_array($position, $tris)) $titre_col = strtoupper($titres_cols[$i]);
+
+	
+  	if (in_array($position, $vars_tri) or in_array("*",$vars_tri) )
+  	{
+?>
+    			<TH>°<A HREF="table_sigare.html?menu=<?=($menu?'true':'false')?>&tri=<? echo $position ?>">¬<? echo $titre_col ?>°</A>¬</TH>
+<?     	}
+	else 
+	{	?>
+   			 <TH><? echo ($titre_col!="")?$titre_col:"&nbsp;" ?> </TH>	
+<?     
+	}
+}
+$rec .= " \n";
+fwrite($fich,$rec);
+
+?>     
+  </TR>
+<?     
+$sql_commande = "select $distinct ";
+
+// ON DETERMINE LES VARIABLES DES COLONNES
+
+for ($i=0; $i < sizeof($noms_vars) ; $i++)
+{
+	if ( $i > 0) $sql_commande .= ", ";
+	
+	$n = explode(".", $noms_vars[$i]);
+	
+	if (sizeof($n) == 1) 		// s'il n'y avait pas de point dans le nom de la variable
+		$sql_commande .= $n[0];
+	else
+		$sql_commande .= trim($n[1]) . $i . " = $noms_vars[$i]";
+
+}
+
+
+$sql_commande .= " from $clientTables ";
+
+//Billet C2 29358
+if ($clientTables=='institution')
+	$whereclause="code_regr_instit <> 'NV'";
+//fin billet c2 29358
+
+
+if ($clientCrois != '') $sql_commande .=  " where " . $whereclause;
+if ($tri != '') $sql_commande .=  " order by " . $tri ;
+
+
+$nb_li = 0;
+$nb_occ = 0;
+//echo "<br>$sql_commande";
+$rec="";
+
+$sigare->executeSql($sql_commande);
+
+while ($sigare->recordSuivant()) {
+	$nb_li++;
+	$nb_occ++;
+	if ($nb_li > 50)
+	{
+			flush();
+	 		$nb_li = 0;
+	}
+	?>         
+	<TR>
+	<?
+	for ($i=0; $i < sizeof($noms_vars); $i++)
+	{
+		echo "	    <TD>";
+
+		$n = explode(".", $noms_vars[$i]);
+	
+		if (sizeof($n) == 1) 
+			$nom = $n[0];
+		else
+			$nom = trim($n[1]) . $i;
+
+		$valeur_col = $sigare->Record["$nom"];
+   		echo  ((($valeur_col == null) || (trim($valeur_col) == ""))?"&nbsp;":$valeur_col );
+   		echo "</TD>\n";
+   		$rec .= "$valeur_col	";
+
+	}
+
+	echo "	  </TR>\n";
+	$rec .= " \n";
+}
+fwrite($fich,$rec);
+
+echo "	</TABLE></CENTER>\n";
+echo "nb. occurences: $nb_occ ";
+$rec = "nb. occurences: $nb_occ  \n";
+fwrite($fich,$rec);
+fclose($fich);
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+     
+?>

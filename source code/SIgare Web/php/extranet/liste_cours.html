@@ -1,0 +1,1054 @@
+<?
+/***********************************************************************************************************************
+
+  Commun
+
+  $RCSfile: liste_cours.html,v $
+  $Revision: 1.25 $
+  $Date: 2010/07/14 19:56:57 $
+
+  @author Service de l'informatique
+  @copyright Service de l'informatique UQAC 2006
+
+  Description: Affichage de la liste des cours
+
+  Modification:
+
+  03-06-10  S.L.		Les dates à blanc ne sont plus 31-12-9999
+  24-07-09  S.L.		Vérification de la date limite d'entrée des résultats et envoie d'un mail si
+  						elle n'a pas été entrée encore
+  18-01-07  M.B.		ajout du unset($_SESSION["noEmpResponsableR"])
+  23-08-07  S.L.		Petit bug pour le hors-campus
+  22-08-07  S.L.		Permettre à l'école de langue d'entrer les résultats et petit bug pour
+  						trouver à quels trimestres les cours sont offerts pour un département
+  26 sept 2005 S.L.     Ajustement pour le SFC
+  30 mai 2005  N.P.     Sydre dans un sous dossier
+  31 Jan. 2005 N.P.	Modification de la requête pour les cours avec des non jumelés
+  21 Jan. 2005 N.P.	Affichage des cours dans des popups + lien sur le nom du prof
+  11 Nov. 2004 N.P.     Utilisation du tableau $_SESSION
+  26 Aout 2004 N.P.     Réglé le problème du Mac et Mozilla
+  10 juin 2004 N.P.     Ajout des hors campus
+  20 avril 2004 N.P     Modification du trimestre d'affichage
+  15 mars 2004 N.P      J'ai comptabilisé les abandons et les auditeurs dans les notes officiels
+  05 fév 2004 N.P       J'ai ajouté une case à cocher pour les jumellages
+  04 fév 2004 N.P.	J'ai mis de l'ordre dans le fichier
+  02-03 fév 2004 N.P.	Ajout du nombre d'étudiants non jumelés
+  28 janv 2004 N.P 	Ajout de la case à cocher + trimestre + tri
+  26-28 janv 2004 N.P.	Afficher résultats officiel + optimisation des requetes
+  3 déc. 2003 M.B.	type = module (entrer des résultats pour RECHER, THESE)
+  25 aout 2003 N.P.     Réparation du bugs dans l'affichage des étudiants															*
+  13 aout 2003 N.P.	Enlever l'heure	+ affichage
+
+************************************************************************************************************************/
+
+/******************************************************************
+		Initialisation des paramètres initiaux de la page
+******************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 		//récupération des variables de session
+
+//titre et lien de la page
+$titrePage="Liste des cours d'un département";
+
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare = 1;
+
+//lien version imprimable
+$page = "liste_cours.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+// Lorsqu'on offre le choix de cours, unregister les variables necessaires
+unset($_SESSION["session1R"]);
+unset($_SESSION["sigleR"]);
+unset($_SESSION["groupeR"]);
+unset($_SESSION["coursR"]);
+unset($_SESSION["etudiantR"]);
+unset($_SESSION["travauxR"]);
+unset($_SESSION["superviseR"]);
+unset($_SESSION["responsableR"]);
+unset($_SESSION["noEmpResponsableR"]);
+unset($_SESSION["affiche_cdpermR"]);
+unset($_SESSION["affiche_nomR"]);
+unset($_SESSION["affiche_resultatR"]);
+unset($_SESSION["affiche_faib_francR"]);
+unset($_SESSION["affiche_nipR"]);
+unset($_SESSION["dern_ses_ferm"]);
+
+$affiche_off = isset($_REQUEST["affiche_off"])?$_REQUEST["affiche_off"]:false;
+$affiche_jumel = isset($_REQUEST["affiche_jumel"])?$_REQUEST["affiche_jumel"]:false;
+$order = isset($_REQUEST["order"])?$_REQUEST["order"]:"code";
+
+
+srand((double)microtime()*1000000);
+$maintenant=substr(uniqid(rand()),-16);
+$t1 = "tt_t_1" . $maintenant;
+$t2 = "tt_t_2" . $maintenant;
+
+//************** Fonction JavaScript ****************************/
+?>
+<SCRIPT>
+function Commentaire(lien)
+{
+	fenetre = window.open( lien ,'Commentaires',',menubar=yes,resizable=yes,scrollbars=yes,width=550,height=400')
+	if (fenetre != null)
+		fenetre.focus();
+	return true;
+}
+
+function tri(tri)
+{
+	document.Form5.order.value=tri;
+	document.Form5.submit();
+}
+
+function soumetForme(param)
+{
+	genre1=document.Form5.genre[document.Form5.genre.selectedIndex].value;
+	tableauValeur=param.split(";");
+	session1=tableauValeur[0];
+	sigle=tableauValeur[1];
+	groupe=tableauValeur[2];
+	temp=tableauValeur[3];
+	compPart=tableauValeur[4];
+	type=tableauValeur[5];
+	no_employe=tableauValeur[6];
+
+	document.Form5.type_cours.value=type;
+
+	if (temp == "nj")
+		document.Form5.non_jumel.value = 1;
+
+	switch (genre1)
+	{
+		case "inter": 		page="sydre/drew004.html";
+			      		document.Form5.session1.value=session1;
+			      		document.Form5.sigle.value=sigle;
+			      		document.Form5.groupe.value=groupe ;
+			      		break;
+		case "eleval": 		page="sydre/drew002.html";
+					document.Form5.session1.value=session1;
+					document.Form5.sigle.value=sigle;
+					document.Form5.groupe.value=groupe ;
+					break;
+		case "cotes": 		page="sydre/drew00a.html";
+					document.Form5.session1.value=session1;
+					document.Form5.sigle.value=sigle;
+					document.Form5.groupe.value=groupe ;
+					break;
+		case "entree": 		page="sydre/entree_result.html";
+					document.Form5.order.value="cdperm";
+					document.Form5.session1.value=session1;
+					document.Form5.sigle.value=sigle;
+					document.Form5.groupe.value=groupe ;
+					document.Form5.no_employe.value=no_employe;
+					break;
+		case "liste": 		<?if($login_ens == "sigarens"){?>	//Enseignant
+					page="sydre/liste_etud.html";
+					document.Form5.order.value="cdperm";
+					document.Form5.typeListe.value="etudiant";
+					document.Form5.de.value="cours";
+					document.Form5.session1.value=session1;
+					document.Form5.sigle.value=sigle;
+					document.Form5.groupe.value=groupe;
+					document.Form5.no_employe.value=no_employe;
+					<?}else{?>				//Departement et module
+					liste_etud("cdperm","etudiant","cours",session1,sigle,groupe,no_employe,temp);
+					page=" ";
+					<?}?>
+					break;
+		case "bordres":		<?if($login_ens == "sigarens"){?>	//Enseignant
+					page = "sydre/liste_etud.html";
+					document.Form5.order.value="codeSecret";
+					document.Form5.typeListe.value="bordereau";
+					document.Form5.de.value="cours";
+					document.Form5.session1.value=session1;
+					document.Form5.sigle.value=sigle;
+					document.Form5.groupe.value=groupe;
+					document.Form5.no_employe.value=no_employe;
+					<?}else{?>				//Departement et module
+					liste_etud("codeSecret","bordereau","cours",session1,sigle,groupe,no_employe,temp);
+					page=" ";
+					<?}?>
+					break;
+		case "bordoff":		if (compPart > 0) {
+                    			 	page="prob";
+     	  				} else {
+          	     			  	page="sydre/bordereauOfficiel.html";
+          	     			  	document.Form5.session1.value=session1;
+          	     			  	document.Form5.sigle.value=sigle;
+          	     			  	document.Form5.groupe.value=groupe ;
+          	     			  	document.Form5.no_employe.value=no_employe;
+             				};
+          	  			break;
+		case "courriel": 	
+					page="site_cours/pcow014.html";
+					document.Form5.order.value="cdperm";
+					document.Form5.session1.value=session1;
+					document.Form5.sigle.value=sigle;
+					document.Form5.groupe.value=groupe ;
+					document.Form5.no_employe.value=no_employe;
+					break;
+		default: 		page="";
+					break;
+	}
+
+	if (page != " ")
+	{
+		if (page != "supervise")
+		{
+			document.Form5.action=page;
+			document.Form5.submit();
+		}
+		else
+			alert ("Vous ne pouvez accéder à cette option car le cours est une supervision. \n\n Vous pouvez cependant entrer vos cotes finales et voir la liste de vos étudiants à charge.");
+	}
+}
+
+//afficher la liste d'étudiants dans un popup (pour dept et module)
+function liste_etud(order,type,de,session1,sigle,groupe,no_emp,temp)
+{
+	var query = "order=" + order + "&typeListe=" + type + "&de=" + de + "&session1=" + session1 +
+	            "&sigle=" + sigle + "&groupe=" + groupe + "&no_employe=" + no_emp;
+
+	if (temp == "nj")query = query + "&non_jumel=1";
+
+	var param = "scrollbars=yes,height=600,width=800,top=10,left=25";
+	var newWindow = window.open("sydre/liste_etud.html?popup=true&" + query,"newWindow",param)
+	newWindow.focus()
+}
+
+//exportation d'un dépot
+function exportDepot(param)
+{
+	var msg = "Êtes-vous sûr de vouloir faire l\'exportation des documents de ce cours-groupe ?";
+
+	if(confirm(msg))
+	{
+		tableauValeur=param.split(";");
+
+		document.Form5.session1.value=tableauValeur[0];
+		document.Form5.sigle.value=tableauValeur[1];
+		document.Form5.groupe.value=tableauValeur[2];
+		document.Form5.no_employe.value=tableauValeur[6];
+
+		document.Form5.action="export_depot_moodle.html";
+		document.Form5.submit();
+	}
+}
+
+</SCRIPT>
+<?
+
+/*  On va définir le type d'utilisation de la page
+	si enseignant -> type = 'enseignant'
+	si module     -> type = 'module'
+	si hors campus     -> type = 'horscampus'
+	autrement     -> type = ' '
+*/
+
+	((substr(strtoupper($matricule),0,2) == 'G0') ) ? $type = " " : $type = "enseignant";
+	if (substr(strtoupper($matricule),0,5) == 'G031H' || substr(strtoupper($matricule),0,5) == 'G031C'){$type = "horscampus";}
+	if (substr(strtoupper($matricule),0,5) == 'G031L'){
+		$type = "ecolelang";
+		$wherethese="";
+	}
+	if ((substr(strtoupper($matricule),0,5) == 'G031M') || (substr(strtoupper($matricule),0,5) == 'G031V')
+	       || (substr(strtoupper($matricule),0,5) == 'G031Y') || (substr(strtoupper($matricule),0,5) == 'G031P'))
+	{
+		$type = "module";
+		$wherethese= " and (d.sigle_cours like '%THESE' or d.sigle_cours like '%RECHER') ";
+		if (substr(strtoupper($matricule),0,7) == 'G031M91') $wherethese=" and (d.code_module = '9.1') ";
+	}
+
+	/***  on va chercher le no. de département ****/
+
+	$sql = "";
+
+    if (substr(strtoupper($matricule),0,5) == 'G031U' || substr(strtoupper($matricule),0,5) == 'G031Y' || substr(strtoupper($matricule),0,5) == 'G031H')
+	{
+		/**** pour plus de sécurité *****/
+     		$sql = "select no_dept=uadm from tmvusager where code_usager = '" . strtolower($matricule) . "'";
+    	}
+    else
+	{
+     		if(($noDept == null or $noDept == "") and $type == "enseignant")
+			$sql = "select no_dept  from employe e,departement d where no_emp  = '$matricule' and e.no_uni_adm = d.no_uni_adm";
+    	}
+
+    if ($sql != "")
+    {
+	     $sigare->executeSql($sql);
+	     while ($sigare->recordSuivant())
+	     {
+	     	$noDept = $sigare->Record["no_dept"];
+	     }
+    }
+
+     $sql = "SELECT s.date_lim_result_off,s.no_session FROM sessions s order by s.no_session ASC";
+     $sigare->executeSql($sql);
+
+     $date_actuel = date("Ymd");
+
+     $moisdelannee = array('','janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre');
+     $sesFinCour = "";
+     while($sigare->recordSuivant() and $sesFinCour == "")
+     {
+		if ( $sigare->Record["date_lim_result_off"] != "")
+		{
+	     	$dateJour = explode("-", $sigare->Record["date_lim_result_off"]);
+	    		$dateHeure = explode(" ", $dateJour[2]);
+
+	    		$heure = $dateHeure[1];
+			$jour = $dateHeure[0];
+			$mois = $dateJour[1];
+			$annee = $dateJour[0];
+
+			if ($jour != 31 && $mois != 12 && $annee != 9999) /* ne devreait plus arriver. sl 03-06-10 */
+			{
+				$date_limite = $annee . $mois . $jour;
+				if ($date_actuel <= $date_limite)
+				{
+					$sesFinCour = $sigare->Record["no_session"];
+	     				$sessionAffichage = $sesFinCour;
+	     		}
+	     	}
+	     }
+     };
+
+     //si la date n'est pas entrée on affiche le trimestre financier courant
+     if ($sesFinCour == "")
+     {
+    	$sql="select ses_fin_cour from parametres_divers";
+        $sigare->executeSql($sql);
+
+        while ($sigare->recordSuivant())
+        {
+    		$sesFinCour = $sigare->Record["ses_fin_cour"];
+        	$sessionAffichage = $sesFinCour;
+    	}
+     }
+
+    $sesFinCour -= 10;
+
+/*    Modification temporaire pour le prof.
+
+	if ($type == "enseignant" and $matricule == '060108')
+	$sesFinCour -= 10;
+	   	*/
+
+
+    $saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+    $sequence = "123";
+
+    /*** Un SELECTLIST contenant les trimestres disponibles ****
+    *** On croise avec COURS pour éliminer les activités de chargés de cours ACTIVITE_CC*/
+
+    if ($type == "enseignant")
+    {
+    	$sql = "SELECT distinct no_session = d.no_session ".
+	       "FROM donne d, cours c ".
+               "where no_emp = '$matricule' and d.sigle_cours = c.sigle_cours ".
+	       "and d.no_session >= '$sesFinCour' and etat_cours not in ('2','3','5')".
+	       "union ".
+	       "SELECT distinct no_session = d.no_session ".
+	       "FROM supervise d, cours c ".
+	       "where no_emp = '$matricule' and d.sigle_cours = c.sigle_cours ".
+	       "and d.no_session >= '$sesFinCour' ".
+	       "union ".
+	       "select distinct no_session = t.no_session ".
+	       "from entree_taches_prof t, cours c ".
+	       "where t.no_emp = '$matricule' and t.sigle_cours = c.sigle_cours ".
+	       "and t.no_session >= '$sesFinCour' and t.flag_off = '0' ".
+	       "order by no_session desc";
+    }
+    elseif ($type == "module" || $type == "ecolelang")
+    {
+	$sql = "select distinct no_session from offre_crs_gr d
+	       where d.code_module in
+	       (select code_module = uadm from tmvusager where
+	       	code_usager = lowercase('$matricule')
+	               or
+	       	compte_commun in (select compte_commun from tmvusager where
+	       	code_usager = lowercase('$matricule') )
+	       	and compte_commun != '')
+	       $wherethese and d.no_session >= '$sesFinCour' and d.code_sta_offre = 'O'
+	       order by no_session desc";
+    }
+    elseif($type == "horscampus")
+    {
+		$wclause=($noDept=='H')?" code_lieu > '10' and ":" code_lieu = '$noDept' and ";
+    	$sql = "select distinct no_session from offre_crs_gr d".
+	       " where $wclause ".
+	       "no_session >= '$sesFinCour' and code_sta_offre = 'O' ".
+	       "order by no_session desc";
+    }
+    else
+    {
+		$sql = "select distinct no_session from offre_crs_gr
+					where no_session >= '$sesFinCour' and code_sta_offre = 'O'
+					and no_dept = '$noDept'
+					order by no_session desc";
+//		else
+//	    	$sql = "SELECT distinct no_session = d.no_session ".
+//		       "FROM donne d, cours c ".
+//		       "where d.no_dept = '$noDept'  and d.sigle_cours = c.sigle_cours ".
+//		       "and d.no_session >= '$sesFinCour' ".
+//		       "union ".
+//		       "select distinct no_session = s.no_session ".
+//		       "from supervise s, cours c ".
+//		       "where s.no_dept = '$noDept'  and s.sigle_cours = c.sigle_cours ".
+//		       "and s.no_session >= '$sesFinCour' ".
+//		       "union ".
+//		       "select distinct no_session = s.no_session ".
+//		       "from entree_taches_prof s ".
+//		       "where s.no_dept = '$noDept' and s.flag_off = '0' ".
+//		       "and s.no_session >= '$sesFinCour' ".
+//		       "order by no_session desc";
+    }
+
+    $compteur = 1;
+
+    $sigare->executeSql($sql);
+
+
+if (!($encore_record = $sigare->recordSuivant()) ){
+	$erreur = 10;
+	?>
+	<table width=90% cellspacing=10>
+    <tr>
+    	<td>
+	 <?
+	 include ($msg_erreur);
+}
+else{
+
+    while ($encore_record and ($compteur < 7))
+    {
+    	$noSession = $sigare->Record["no_session"];
+
+     	if ($compteur == 1)
+        {
+     	    if ($session != "TRIMESTRE")
+            {
+  			$sessionParam = $session;
+     	    }
+            else
+     			$sessionParam = $sessionAffichage;
+?>
+	    <table width=90% cellspacing=10>
+	     <tr>
+	     <td>
+		<H3 ALIGN="center"> Voici la liste de vos cours au trimestre</H3><H1 ALIGN="center"> <? echo $saisons[strpos($sequence,substr($sessionParam,4,5))] . " " . substr($sessionParam,0,4) ?></H1>
+		°
+		<FORM NAME="Form5" METHOD="GET" ACTION="liste_cours.html?noDept=<? echo $noDept ?>">
+		<TABLE BORDER="0" WIDTH="100%">
+		   <TR>
+		   <TD ALIGN="CENTER" WIDTH="100%">
+		      <SELECT NAME="session" onchange='submit();'>
+		      <option value="<?=$session;?>">Trimestre</option>
+<?
+	};
+?>
+        <OPTION value='<?=$noSession;?>'><? echo $saisons[strpos($sequence,substr($noSession,4,5))] . " " . substr($noSession,0,4);
+	$encore_record = $sigare->recordSuivant();
+     	$compteur++;
+     };
+?>
+	      </OPTION>
+	     </SELECT>
+	    </TD>
+	  </TR>
+	</TABLE>
+     <br>
+     <hr>
+     <H3>N.B. Faites votre choix et cliquez sur le cours d&eacute;sir&eacute;
+     <?if ($login_ens == "sigarens"){?>
+	     <select name="genre">
+	      <option value="inter">Résultats d'appréciation
+	      <option value="eleval">Éléments d'appréciation
+	      <option value="cotes">Intervalles des cotes
+	      <option value="entree">Entrée manuelle des cotes finales et OFFICIALISATION
+	      <option value="liste">Liste des étudiants
+		  <option value="courriel">Courriel au groupe
+     </select></h3>
+     <?}
+     else{?>
+	     <select name="genre"
+	             <?if($type == "horscampus"){?>onchange="if(this.selectedIndex != 0){alert('Ce choix ne vous est pas possible.');this.options[0].selected=true;}"<?}?> >
+	      <option value="liste">Liste des étudiants
+	      	<option value="bordres">Bordereau de résultats
+	      	<option value="entree">Entrée des résultats
+	      <!--<option value="bordoff">Bordereau pour officialisation-->
+	     </select></h3>
+      <?}?>
+
+	<center><b><font size=2 color="red">Les étudiant(e)s qui n'apparaissent pas sur vos listes doivent s'adresser au bureau du registraire.</font></b></center>
+	<br><br>
+
+     <? if ($type != "enseignant"){?>
+	<div align="center">
+	<i>Afficher:</i>
+     <?}
+       if ($type != "enseignant"){?>
+	<input TYPE="CHECKBOX" NAME="affiche_off" onclick="submit();" <? echo (($affiche_off == true)?'CHECKED':'') ?> ><font size=-1>&nbsp;Résultats officiels&nbsp;&nbsp;
+     <?}
+       if ($type != "enseignant" && $type != "module" && $type != "horscampus"){?>
+	<input TYPE="CHECKBOX" NAME="affiche_jumel" onclick="submit();" <? echo (($affiche_jumel == true)?'CHECKED':'') ?> ><font size=-1>&nbsp;Non jumelé(s)&nbsp;&nbsp;
+     <?}
+       if ($type != "enseignant"){?>
+	</div>
+	<br>
+     <?}?>
+
+     ¬
+
+<!-- Affichage de la date maximal pour remettre les résultats officiels -->
+<?
+	$sql = "select date_lim_result_off ".
+    	   "from sessions where no_session = '$sessionParam'";
+
+    $sigare->executeSql($sql);
+    $sigare->recordSuivant();
+
+    if ($sigare->Record["date_lim_result_off"] != "") {
+	    $dateJour = explode("-", $sigare->Record["date_lim_result_off"]);
+	    $dateHeure = explode(" ", $dateJour[2]);
+	    $heure = $dateHeure[1];
+	    $jour = $dateHeure[0];
+	    $mois = $dateJour[1] + 0;
+	    $annee = $dateJour[0];
+
+	    $moisdelannee = array('','janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre');
+
+	    echo "<b><center>Date limite pour enregistrer officiellement les résultats : ";
+//    if ($annee != 9999)
+    	    echo $jour ." ". $moisdelannee[$mois] ." ". $annee;
+    } else {
+		$objet="Date limite pour enregistrer officiellement les résultats";
+		$grdMessage="La date limite pour enregistrer officiellement les résultats du trimestre $sessionParam n'a pas encore été entrée dans Sigare. S.V.P. faire le nécessaire.";
+		$entetes="Cc:sigare@uqac.ca\n";
+ 	  	$resp="rtrancha@uqac.ca";
+
+		mail($resp,$objet,$grdMessage,$entetes);
+    }
+
+
+    echo " </center></b>";
+
+/*** 	On se prépare à afficher la liste des cours dans une table
+	avec un hyperlien sur le sigle permettant de spécifier le cours sur lequel
+	on veut travailler 							****/
+
+?>
+	<TABLE BORDER="1" WIDTH="100%" CELLPADDING="5" cellspacing="0">
+	  <TR BGCOLOR=<? echo $Couleur_Menu ?>>
+	    <TH ALIGN="CENTER" width=1% nowrap><?=($type != "enseignant" ? "°<a href='javascript:tri(\"code\");'>¬Code du cours°</a>¬" : "Code du cours");?></TH>
+	    <TH ALIGN="CENTER"><?=($type != "enseignant" ? "°<a href='javascript:tri(\"titre\");'>¬Titre&nbsp;(nb. d'inscrits)°</a>¬" : "Titre&nbsp;(nb. d'inscrits)");?></TH>
+	    <TH ALIGN="CENTER" width=1% nowrap>Groupe</TH>
+		<!--<TH ALIGN="CENTER" width=1% nowrap>Exporter</TH>-->
+<?
+     if ($type != "enseignant") {
+?>
+	    <TH ALIGN="CENTER"><?=($type != "enseignant" ? "°<a href='javascript:tri(\"ens\");'>¬Enseignant°</a>¬" : "Enseignant");?></TH>
+<?   };
+
+     if ($affiche_off){?>
+	  <TH ALIGN="CENTER">Résultats <br> officiels <br>nb rés/nb jum</TH>
+     <?}
+     	if ($type != "enseignant" && $type != "module" && $type != "horscampus" && $affiche_jumel){
+     ?>
+     	  <TH ALIGN="CENTER">Non jumelé(s)</TH>
+     <?}?>
+	  </TR>
+<?
+	 $ind = 0;
+
+/* 	le champ "comp_part" permet de savoir si l'enseignant peut ou ne peut pas faire l'entrée
+	des résultats pour un cours. Si comp_part > 0 l'enseignant ne peut pas, si comp_part = 0
+	l'enseignant peut entrer les résultats
+*/
+
+     if ($type == "enseignant")
+     {	 
+	$sql =  "declare global temporary table session.$t1 as ".
+	        "select distinct d.no_session, d.sigle_cours, c.titre_cours, d.grp_cours, ".
+		"temp='perm', comp_part=MONEY(lvc.limitevaleur)-(pourc_tache+pourc_charg),ind_ratio_s=' ',int4(0) as nb_etud_crs ".
+		"from donne d, cours c ".
+		"left join view_get_limite_valeur_cours lvc ON lvc.sigle_cours =  c.sigle_cours ".
+		"where d.sigle_cours = c.sigle_cours and d.no_session = '$sessionParam' ".
+		"and d.no_emp = '$matricule' and etat_cours not in ('2','3','5')".
+		"union ".
+		"select distinct d.no_session, d.sigle_cours, c.titre_cours, d.grp_cours, ".
+		"temp='perm', comp_part=0,ind_ratio_s=' ',int4(0) as nb_etud_crs ".
+		"from supervise d, cours c ".
+		"where d.sigle_cours = c.sigle_cours and d.no_session = '$sessionParam' ".
+		"and d.no_emp = '$matricule' ".
+		"union ".
+		"select distinct d.no_session, d.sigle_cours, c.titre_cours, d.grp_cours, ".
+		"temp='perm', comp_part=MONEY(lvc.limitevaleur)-nb_tache,ind_ratio_s=' ',int4(0) as nb_etud_crs ".
+		"from entree_taches_prof d, cours c ".
+		"left join view_get_limite_valeur_cours lvc ON lvc.sigle_cours =  c.sigle_cours ".
+		"where d.sigle_cours = c.sigle_cours and d.no_session = '$sessionParam' ".
+		"and d.no_emp = '$matricule' ".
+		"and d.flag_off='0' and nb_superv = 0.0".
+		"union ".
+		"select distinct d.no_session, d.sigle_cours, c.titre_cours, d.grp_cours, ".
+		"temp='perm', comp_part=0,ind_ratio_s=' ',int4(0) as nb_etud_crs ".
+		"from entree_taches_prof d , cours c ".
+		"where  d.sigle_cours = c.sigle_cours and d.no_session = '$sessionParam' ".
+		"and d.no_emp = '$matricule'  ".
+		"and d.flag_off='0' and nb_superv != 0.0 ".
+		"on commit preserve rows ".
+		"with norecovery";
+     }
+     elseif ($type != "module" && $type != "horscampus" && $type != "ecolelang")  //Département et DBA
+     {
+
+
+     	$sql = "declare global temporary table session.$t1 as ".
+     		"select d.no_dept,d.no_session,d.sigle_cours,c.titre_cours,d.grp_cours, ".
+		"nom_ens=concat(squeeze(e.prenom_emp),concat(' ',e.nom_emp)),temp='perm', ".
+		"comp_part=0,no_emp=e.no_emp,ind_ratio_s=' ',int4(0) as nb_etud_crs from donne d , ".
+		"cours c,employe e where  d.sigle_cours = c.sigle_cours ".
+		"and d.no_session = '$sessionParam' and d.no_emp = e.no_emp ".
+		"and d.no_dept = '$noDept' and d.etat_cours not in ('2','3','5')".
+		"union ".
+		"select d.no_dept,d.no_session,d.sigle_cours,c.titre_cours,d.grp_cours, ".
+		"nom_ens=concat(squeeze(e.prenom_emp),concat(' ',e.nom_emp)),temp='perm', ".
+		"comp_part=0,no_emp=e.no_emp,ind_ratio_s=' ',int4(0) as nb_etud_crs from supervise d, ".
+		"cours c, employe e where  d.sigle_cours = c.sigle_cours ".
+		"and d.no_session = '$sessionParam' and d.no_emp = e.no_emp and ".
+		"d.no_dept = '$noDept' ".
+		"union ".
+		"select d.no_dept,d.no_session,d.sigle_cours,c.titre_cours,d.grp_cours, ".
+		"nom_ens=concat(squeeze(e.prenom_emp),concat(' ',e.nom_emp)),temp='perm', ".
+		"comp_part=0,no_emp=e.no_emp,ind_ratio_s=' ',int4(0) as nb_etud_crs from entree_taches_prof d, ".
+		"cours c, employe e where  d.sigle_cours = c.sigle_cours ".
+		"and d.no_session = '$sessionParam' and d.no_emp = e.no_emp and ".
+		"d.no_dept = '$noDept' and d.flag_off = '0' ".
+		"on commit preserve rows ".
+		"with norecovery";
+      }
+      elseif($type == "horscampus") //Hors-campus
+      {
+         $sql = "declare global temporary table session.$t1 as ".
+		"select d.no_dept,d.no_session,d.sigle_cours,c.titre_cours,d.grp_cours ".
+		",nom_ens=' ',temp='perm',comp_part=0,no_emp=lowercase('$matricule'),ind_ratio_s=' ',int4(0) as nb_etud_crs ".
+		"from offre_crs_gr d LEFT JOIN cours c ON (d.sigle_cours = c.sigle_cours) ".
+		"where $wclause ".
+		" d.no_session = '$sessionParam' and d.code_sta_offre = 'O' ".
+		"on commit preserve rows ".
+		"with norecovery";
+       }
+      else //Module
+      {
+         $sql = "declare global temporary table session.$t1 as
+		select d.no_dept,d.no_session,d.sigle_cours,c.titre_cours,d.grp_cours
+		,nom_ens=' ',temp='perm',comp_part=0,no_emp=lowercase('$matricule'),ind_ratio_s=' ',int4(0) as nb_etud_crs
+		from offre_crs_gr d LEFT JOIN cours c ON (d.sigle_cours = c.sigle_cours)
+		where
+		d.code_module in (select code_module = uadm from tmvusager where
+		code_usager = lowercase('$matricule')
+		or
+		compte_commun in (select compte_commun from tmvusager where
+		code_usager = lowercase('$matricule') )
+		and compte_commun != '')
+		$wherethese
+		and d.no_session = '$sessionParam' and d.code_sta_offre = 'O'
+		on commit preserve rows
+		with norecovery";
+       };
+
+       $sigare->executeSql($sql);
+
+/*****  Cours (normal) non associés à un prof ************************************************/
+     if ($type != "enseignant" && $type != "module" && $type != "horscampus")
+     {
+     	$sql = "insert into session.$t1 ".
+	       "select d.no_dept,d.no_session,d.sigle_cours,c.titre_cours,d.grp_cours ".
+	       ",nom_ens=' ',temp='perm',comp_part=0,no_emp=lowercase('$matricule'),ind_ratio_s=' ',int4(0) as nb_etud_crs ".
+	       "from offre_crs_gr d LEFT JOIN cours c ON (d.sigle_cours = c.sigle_cours) ".
+	       "where d.no_dept = '$noDept' ".
+	       "and d.no_session = '$sessionParam' and d.code_sta_offre = 'O' ".
+	       "and not exists ".
+	       "(select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours ".
+	       "from session.$t1 t where d.no_dept = t.no_dept and ".
+	       "d.no_session = t.no_session and d.sigle_cours = t.sigle_cours and ".
+	       "d.grp_cours = t.grp_cours ) ";
+
+	//if ($affiche_jumel)
+	//	$sql .= "and d.ind_ratio_s != 'R' ";
+
+	$sigare->executeSql($sql);
+     }
+
+/*****  Cours (supervision) contenant des étudiants non jumelés ****************************/
+     if ($type != "enseignant" && $type != "module" && $type != "horscampus" && $affiche_jumel)
+     {
+     	$sql = "insert into session.$t1 ".
+	       "select d.no_dept,d.no_session,d.sigle_cours,c.titre_cours,d.grp_cours ".
+	       ",nom_ens='ZZ',temp='nj',comp_part=0,no_emp=lowercase('$matricule'),ind_ratio_s=' ',int4(0) as nb_etud_crs ".
+	       "from offre_crs_gr d LEFT JOIN cours c ON (d.sigle_cours = c.sigle_cours) ".
+	       "where d.no_dept = '$noDept' ".
+	       "and d.no_session = '$sessionParam' ".
+	       "and d.ind_ratio_s = 'R' ".
+	       "and d.code_sta_offre = 'O' ".
+	       "and d.nb_inscrits > (select count(distinct j.cdperm) from jumel_etud_ens j ".
+	       "			where d.sigle_cours = j.sigle_cours ".
+	       "			and d.grp_cours = j.grp_cours ".
+	       "			and d.no_session = j.no_session ".
+	       "                        and j.cdperm not in (select e.cdperm from est_inscrit e ".
+	       "						where e.sigle_cours = j.sigle_cours ".
+	       "						and e.grp_cours = j.grp_cours ".
+	       "						and e.no_session = j.no_session ))";
+
+	$sigare->executeSql($sql);
+     }
+
+/*****  Nombre d'étudiant inscrits au cours (supervision)*****************************/
+     	$sql = "update session.$t1 t1 ".
+	       "from offre_crs_gr e ".
+	       "set nb_etud_crs = e.nb_inscrits ".
+	       "where t1.no_session = e.no_session and ".
+	       "t1.sigle_cours = e.sigle_cours and ".
+	       "t1.grp_cours = e.grp_cours";
+
+     	$sigare->executeSql($sql);
+
+/*****	Pour savoir si le cours est une supervision  *********************************/
+     $sql = "update session.$t1 t1 ".
+	    "set ind_ratio_s = 'R' ".
+	    "where exists ( select * from offre_crs_gr e ".
+	    "	        where t1.no_session = e.no_session and ".
+	    "           t1.sigle_cours = e.sigle_cours and ".
+	    "           t1.grp_cours = e.grp_cours and ";
+
+     if ($type != "enseignant")
+            $sql .= "t1.no_emp != '$matricule' and ";
+
+     $sql .= "e.ind_ratio_s = 'R')";
+
+     $sigare->executeSql($sql);
+
+/*****	Pour permettre ou non à l'enseignant de faire l'entrée des résultats  *****/
+     if ($type == "enseignant") {
+	$sql = "update session.$t1 t1 ".
+	       "set comp_part=0 ".
+	       "where exists ( select * from enseignant_responsable e ".
+	       "	where t1.no_session = e.no_session and ".
+	       "	t1.sigle_cours = e.sigle_cours and ".
+	       "	t1.grp_cours = e.grp_cours and ".
+  	       "	e.no_emp = '$matricule')";
+
+	     $sigare->executeSql($sql);
+     };
+     $ii = 1;
+
+
+     $sql = "select * from session.$t1 ";
+
+     // Faire le tri par colonne
+     if ($type != "enseignant")
+     {
+     	switch ($order)
+     	{
+     		case "ens" :	$ordre = "nom_ens,sigle_cours,grp_cours";
+     			  	break;
+     		case "titre" :	$ordre = "titre_cours,grp_cours";
+     			  	break;
+     		default:	$ordre = "sigle_cours,grp_cours,nom_ens";
+     			  	break;
+     	}
+
+     	$sql .= "order by " . $ordre;
+     }
+
+     $sigare->executeSql($sql);
+
+     $y = 0; //Compteur
+
+     while ($sigare->recordSuivant())
+     {
+     	$noSession_tmp[$y] = $sigare->Record["no_session"];
+     	$sigleCours_tmp[$y] = $sigare->Record["sigle_cours"];
+     	$titreCours_tmp[$y] = $sigare->Record["titre_cours"];
+     	$grpCours_tmp[$y] = $sigare->Record["grp_cours"];
+
+	if ($sigare->Record["ind_ratio_s"] == 'R')
+		$typeCours_tmp[$y] = "supervise";
+	else
+		$typeCours_tmp[$y] = "normal";
+
+
+     	if ($type != "enseignant"){
+     		$no_employe_tmp[$y] = $sigare->Record["no_emp"];
+     		$nom_ens_tmp[$y] = $sigare->Record["nom_ens"];
+     	}
+	else
+     		$compPart_tmp[$y] = $sigare->Record["comp_part"];
+
+     	$temp_tmp[$y] = $sigare->Record["temp"];
+     	$nb_etud_crs_tmp[$y] = $sigare->Record["nb_etud_crs"];
+
+     	$y++;
+      }
+
+      $tab_temp = false;
+
+//***** Requete Sql permettant de récupérer les résultats officialisés pour les cours normaux et les supervision********
+      if ($affiche_off){
+
+	      $sql = "declare global temporary table session.$t2 as ".
+	             "select i.no_session, i.cdperm, i.sigle_cours, i.grp_cours, i.resultat_crs, e.ind_off, " .($type == "enseignant"? "no_emp='$matricule'": "t1.no_emp"). " from est_inscrit i ".
+	             "LEFT JOIN entree_resultats e ON (i.cdperm = e.cdperm and i.no_session = e.no_session and i.grp_cours = e.grp_cours ".
+	             "and i.sigle_cours = e.sigle_cours), session.$t1 t1 ".
+	             "where i.no_session = '$sessionParam' ".
+	             "and i.sigle_cours = t1.sigle_cours and i.grp_cours = t1.grp_cours and ind_ratio_s != 'R'".
+		     "and i.sta_ins in ('N','A')".
+		     "on commit preserve rows with norecovery";
+
+	       $sigare->executeSql($sql);
+
+	       $sql = "insert into session.$t2 ".
+	              "select i.no_session, i.cdperm, i.sigle_cours, i.grp_cours, i.resultat_crs, e.ind_off, " .($type == "enseignant"? "no_emp='$matricule'": "t1.no_emp"). " from est_inscrit i ".
+		      "LEFT JOIN entree_resultats e ON (i.cdperm = e.cdperm and i.no_session = e.no_session and i.grp_cours = e.grp_cours ".
+	              "and i.sigle_cours = e.sigle_cours), jumel_etud_ens j, session.$t1 t1 ".
+		      "where i.no_session = '$sessionParam' ".
+	  	      "and i.sigle_cours = t1.sigle_cours and i.grp_cours = t1.grp_cours and ind_ratio_s = 'R'".
+		      "and i.sta_ins in ('N','A') and j.no_session = i.no_session and j.sigle_cours = i.sigle_cours ".
+		      "and j.grp_cours = i.grp_cours and j.cdperm = i.cdperm and  j.no_emp = " .($type == "enseignant"? "'$matricule'": "t1.no_emp"). "";
+
+	       $sigare->executeSql($sql);
+
+	        //$sql = "delete from session.$t2 ".
+		//      "where cdperm IN(select ep.cdperm from epurins_cp ep where no_session = ep.no_session and cdperm = ep.cdperm) ";
+
+	        //$sigare->executeSql($sql);
+
+	        $tab_temp = true;
+      }
+
+//***** Permet de récupérer les résultats officialisés et le nb d'étudiant pour les cours non jumelés ****************
+      if ($type != "enseignant" && $type != "module" && $type != "horscampus" && $affiche_jumel)
+      {
+		if (!$tab_temp)
+			$sql = "declare global temporary table session.$t2 as ";
+		else
+			$sql = "insert into session.$t2 ";
+
+	        $sql .= "select i.no_session, i.cdperm, i.sigle_cours, i.grp_cours, i.resultat_crs, e.ind_off,no_emp='nj' from est_inscrit i ".
+	       		"LEFT JOIN entree_resultats e ON (i.no_session = e.no_session and i.sigle_cours = e.sigle_cours and i.grp_cours = e.grp_cours ".
+			"and i.cdperm = e.cdperm), session.$t1 t1 ".
+	       		"where i.no_session = '$sessionParam' ".
+			"and i.sigle_cours = t1.sigle_cours and i.grp_cours = t1.grp_cours  and t1.temp = 'nj'".
+			"and i.sta_ins in ('N','A') ".
+			"and NOT EXISTS (select * from jumel_etud_ens j where ".
+			"i.no_session = j.no_session and i.sigle_cours = j.sigle_cours ".
+			"and i.grp_cours = j.grp_cours and i.cdperm = j.cdperm) ";
+
+		if (!$tab_temp)
+			$sql .= "on commit preserve rows with norecovery";
+
+      		$sigare->executeSql($sql);
+      }
+
+//***** Mettre l'information sur l'officialisation des cotes des étudiants dans un tableau ****************
+      if ($affiche_off || $affiche_jumel){
+	      $sql = "select * from session.$t2";
+
+	      $sigare->executeSql($sql);
+
+	      while($sigare->recordSuivant())
+	      {
+			$sigle_cours = trim($sigare->Record["sigle_cours"]);
+			$grp_cours = trim($sigare->Record["grp_cours"]);
+			$cdperm =  trim($sigare->Record["cdperm"]);
+			$no_emp = trim($sigare->Record["no_emp"]);
+			$resultat_crs = trim($sigare->Record["resultat_crs"]);
+			$ind_off = trim($sigare->Record["ind_off"]);
+
+			//Test echo  $sigle_cours . " " . $grp_cours . " " . $no_emp . " " . $cdperm . "<br>";
+
+			if (($resultat_crs != "" || $ind_off >= 1) /*&& $resultat_crs != "N" && $resultat_crs != "X"*/)
+				$etudiants[$sigle_cours][$grp_cours][$no_emp][$cdperm] = true;
+			else /*if ($resultat_crs != "N" && $resultat_crs != "X")*/
+				$etudiants[$sigle_cours][$grp_cours][$no_emp][$cdperm] = false;
+	       }
+	}
+
+//********************************************************************************
+      for($x = 0;$x < $y;$x++)
+      {
+      	  	$noSession = $noSession_tmp[$x];
+     	  	$sigleCours = $sigleCours_tmp[$x];
+     	  	$titreCours = $titreCours_tmp[$x];
+     	  	$grpCours = $grpCours_tmp[$x];
+	  	  	$typeCours = $typeCours_tmp[$x];
+	      	$nb_etud_crs = $nb_etud_crs_tmp[$x];
+	      	$compPart=0;
+		$precedent_different = true;
+
+	  		if ($typeCours == 'normal')
+    			$superviseR = false;
+
+          	if ($type != "enseignant"){
+     			$no_employe = trim($no_employe_tmp[$x]);
+     			$no_empl = $no_employe;
+       			$nom_ens = $nom_ens_tmp[$x];
+     	  	}
+	  		else
+	  		{
+	  			$precedent_different = ($x == 0 or ($x > 0 and ($sigleCours != $sigleCours_tmp[$x-1] or $grpCours != $grpCours_tmp[$x-1])));
+	  			$no_empl = $matricule;
+     				$compPart = isset($compPart_tmp[$x])?$compPart_tmp[$x]:0;
+     	  	}
+
+     	  	$temp = trim($temp_tmp[$x]);
+
+	  		$nb_off = 0;
+	  		$nb_etud = 0;
+	  		$non_jumel = 0;
+
+	  //**** Cotes officielles ************************************
+	  		if (isset($etudiants[$sigleCours][$grpCours][$no_empl]) and count($etudiants[$sigleCours][$grpCours][$no_empl]) != 0)
+	  		{
+	 	  		foreach($etudiants[$sigleCours][$grpCours][$no_empl] as $cdperm => $officiel)
+		  		{
+		  			if ($officiel)
+		  			$nb_off++;
+
+		  			$nb_etud++;
+		  		}
+	  		}
+
+	  //compter le nombre de non jumelés pour un cours
+	  		if (isset($etudiants[$sigleCours][$grpCours]['nj']) and count($etudiants[$sigleCours][$grpCours]['nj']) != 0)
+	  		{
+	 	  		foreach($etudiants[$sigleCours][$grpCours]['nj'] as $cdperm => $officiel)
+		  		{
+		  			$non_jumel++;
+		  		}
+	  		}
+
+	  //Test
+	  //echo $sigleCours . " " . $grpCours . " " .$no_employe;
+	  //echo " :: " . $non_jumel;
+	  //echo "<br>" . $nb_off ."/". $nb_etud;
+	  //echo "<br><br>";
+
+	 		if ($temp != "nj" and $precedent_different){
+
+		 ?>
+		  <TR BGCOLOR='<?=($ii % 2 == 0 ? $Couleur_Ln_Pair : $Couleur_Ln_Impair);?>'  >
+		    <TD ALIGN="LEFT" VALIGN="MIDDLE">°<a href="javascript:soumetForme('<? echo "$noSession;$sigleCours;$grpCours;$temp;$compPart;$typeCours;$no_employe" ?>')" title="Les étudiants du groupe associés à l'enseignant">¬<?=$sigleCours;?>°</a>¬</TD>
+		    <TD ALIGN="LEFT" VALIGN="MIDDLE"><?echo $titreCours . "&nbsp;(". $nb_etud_crs . ")";?></TD>
+		    <TD ALIGN="LEFT" VALIGN="MIDDLE">°<a href="javascript:soumetForme('<? echo "$noSession;$sigleCours;$grpCours;$temp;$compPart;$typeCours;$matricule" ?>')" title="Tous les étudiants du groupe">¬<?=$grpCours;?>°</a>¬</TD>
+			<!--<TD><a href="javascript:exportDepot('<? echo "$noSession;$sigleCours;$grpCours;$temp;$compPart;$typeCours;$no_employe" ?>')" title="Exporter un dépôt de documents">¬exporter°</a></TD>-->
+
+		<?		if ($type != "enseignant"){?>
+		    <TD ALIGN="LEFT" VALIGN="MIDDLE">°<a href="javascript:soumetForme('<? echo "$noSession;$sigleCours;$grpCours;$temp;$compPart;$typeCours;$no_employe" ?>')" title="Les étudiants du groupe associés à l'enseignant">¬<?=(trim($nom_ens) != "" ? $nom_ens : "&nbsp;")?>°</a>¬</TD>
+		<?		};
+	        	if ($affiche_off){?>
+		  <TD ALIGN="LEFT" VALIGN="MIDDLE">
+		  <?
+		  			if ($nb_etud == 0)
+		  			{
+		  				echo "&nbsp;Aucun étudiant";
+		  			}
+		  			else
+		  			{
+		  				if($nb_off == $nb_etud)
+		  					echo "&nbsp;" .$nb_off ."/". $nb_etud . " Complet";
+		  				else
+		  					echo "&nbsp;" . $nb_off ."/". $nb_etud;
+		  			}
+		  ?>
+		  </TD>
+		 <?		}
+		  		if ($type != "enseignant" && $type != "module" && $type != "horscampus" && $affiche_jumel){?>
+		  	<TD ALIGN="LEFT" VALIGN="MIDDLE">
+		  	<?
+		  			if($non_jumel != "")
+		  	 			echo "&nbsp;<a href=\"javascript:soumetForme('$noSession;$sigleCours;$grpCours;nj;$compPart;normal;$matricule')\" title='Les étudiants du groupe non jumelés à un enseignant'>" . $non_jumel ."&nbsp;(détail)</a>";
+		  			else
+				  		echo "&nbsp;";
+		  	?>
+		  	</TD>
+		  <?	}?>
+		  </TR>
+	<?
+	     	$ii++;
+			}
+      };
+?>
+
+	</TABLE>
+<?}?>
+    </td>
+    </tr>
+    </table>
+	°
+	<input type="hidden" name="noDept" value="<? echo $noDept ?>">
+	<input type="hidden" name="session1" value="">
+	<input type="hidden" name="sigle" value="">
+	<input type="hidden" name="groupe" value="">
+	<input type="hidden" name="order" value="">
+	<input type="hidden" name="typeListe" value="">
+	<input type="hidden" name="de" value="">
+	<input type="hidden" name="no_employe" value="">
+	<input type="hidden" name="non_jumel" value="0">
+	<input type="hidden" name="type_cours" value="">
+     ¬
+<?
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+
+?>

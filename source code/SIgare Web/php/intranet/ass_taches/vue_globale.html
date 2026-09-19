@@ -1,0 +1,526 @@
+<?
+/******************************************************************************
+
+	Cette page permet d'afficher la liste des cours et leur assignation
+	pour un département à un trimestre.
+	
+	Auteur: S.L.
+	
+	modifié le: 
+		22-07-03 	N.P. standardisation
+		23-09-03	S.L. ajout du nombre d'activités et nombre
+								total de tâches assignées
+		11-02-04	S.L. Modification des totaux
+		28-09-04	S.L. Ajout d'une colonne indiquant si le cours est comptabilisé et
+						 ne pas tenir compte des cours non comptabilisés dans le calcul
+						 du nombre d'activités
+						
+		30-11-04	S.L. On ne calcule plus les etat_cours 4 et 5 dans le total de la
+						 tâche.
+		22-04-05	S.L. Modification pour corriger un ambiguous replace lors de la
+						 mise à jour de l'état du cours à partir de contrat.
+		17-05-05	S.L. Ajustements pour les récupération de tâches anticipées et
+						 tâches en récupération de dette (code_ens=C)
+		09-09-05	S.L. Augmenter le nombre de décimales à 2 pour le nombre de
+						 supervisions.
+		12-05-06	S.L. Identification des tâches anticipées et utilisées ultérieurement.
+		10-12-07 	S.L. On affiche le trimestre auquel a été donné le cours pour les cours pris
+							de la banque d'anticipation.
+		13-11-08	S.L. On ne présente plus les cours non comptabilisés.
+		14-11-08	S.L. Erreur de débutant, j'ai identifié les cours comptabilisés avec 'C' au lieu
+							 de 'O'.
+						  
+		
+******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Liste des cours attribués pour un département par cours";
+
+//lien version imprimable
+$page = "ass_taches/vue_globale.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+
+if (ereg('MSIE',$HTTP_USER_AGENT)) {
+     echo "<p align=center><FONT SIZE = 5>".$saisons[strpos($sequence,substr($_REQUEST["session"],4,5))]. " " . substr($_REQUEST["session"],0,4) . "</font></p>\n";;
+}
+else {
+     echo "<p class=titre align=center>".$saisons[strpos($sequence,substr($_REQUEST["session"],4,5))]. " " . substr($_REQUEST["session"],0,4) . "</p>\n";;
+};
+echo '
+<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+  <TR>
+    <TD ALIGN="CENTER" >
+     °<A href="entree_taches.html?noDept='.$_REQUEST["noDept"]."&session=".$_REQUEST["session"].'">Retour</A>¬</TD>
+  </TR>
+</TABLE>
+';     
+$chaine = '
+<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+  <TR>
+    <TH ALIGN="CENTER" WIDTH="45" >°<A href="vue_globale.html?noDept='.$_REQUEST["noDept"]."&session=".$_REQUEST["session"].'&tri=code">¬CODE°</a>¬</TH>
+    <TH ALIGN="CENTER">TITRE </TH>
+    <TH ALIGN="CENTER">GRP </TH>
+    <TH ALIGN="CENTER">°<A href="vue_globale.html?noDept='.$_REQUEST["noDept"]."&session=".$_REQUEST["session"].'&tri=ens">¬ENSEIGNANT°</a>¬</TH>
+    <TH ALIGN="CENTER">NB T&Acirc;CHE</TH>
+    <TH ALIGN="CENTER">NB &Eacute;T.</TH>
+    <TH ALIGN="CENTER">CR&Eacute;D.</TH>
+    <TH ALIGN="CENTER">F. RATIO</TH>
+    <TH ALIGN="CENTER">NB INSC.</TH>
+    <TH ALIGN="CENTER">COMPT.</TH>
+    <TH ALIGN="CENTER">TRIM.</TH>
+    <TH ALIGN="CENTER">°<A href="vue_globale.html?noDept='.$_REQUEST["noDept"]."&session=".$_REQUEST["session"].'&tri=type">¬CODE ENS°</a>¬</TH>
+    <TH ALIGN="CENTER">STATUT</TH>
+  </TR>';
+
+$ind = 0;
+ 	
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16);
+$t1 = "tt_t_1" . $maintenant;
+$t2 = "tt_t_2" . $maintenant;
+
+/*	On met dans une table les tâches non officialisées de ce département
+	entrées par le WEB  */
+$sql = "declare global temporary table session.$t1 as 
+     	select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,flag_ann='N',t.no_emp,
+	nb_tache,ses_ant_rep,t.code_ens,nb_superv,flag_off,
+	e.nom_emp,e.prenom_emp,g.desc_ens,ens_resp='      ',etat_cours=' '
+	 from entree_taches_prof t, employe e, enseignement g 
+	 where t.no_dept = '".$_REQUEST["noDept"]."' and 
+	((t. no_session = '". $_REQUEST["session"]. "' and (ses_ant_rep = ' ' or (ses_ant_rep != ' ' and t.code_ens = 'C'))) or
+	 (t.no_session != '". $_REQUEST["session"]. "' and ses_ant_rep = '". $_REQUEST["session"]. "' and t.code_ens != 'C'))
+ 	and flag_off in ('0','1') and t.no_emp = e.no_emp and 
+ 	 t.code_ens = g.code_ens
+ 	 on commit preserve rows
+ 	 with norecovery";
+$sigare->executeSql($sql);
+     
+/*	On ajoute les tâches non officialisées assignées à des profs de ce département
+	pour des cours d'autres départements et qui sont entrées par le WEB  */
+$sql = "insert into session.$t1 
+	select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,flag_ann='N',t.no_emp,
+	nb_tache,ses_ant_rep,t.code_ens,nb_superv,flag_off,
+	e.nom_emp,e.prenom_emp,g.desc_ens,ens_resp='      ',etat_cours=' '
+	 from entree_taches_prof t, employe e, enseignement g, departement d 
+	 where d.no_dept = '".$_REQUEST["noDept"]."' 
+	 and no_session = '".$_REQUEST["session"]."' and 
+	 flag_off in ('0','1') and t.no_emp = e.no_emp and 
+	 t.code_ens = g.code_ens and e.no_uni_adm = d.no_uni_adm and 
+	 t.no_dept != '".$_REQUEST["noDept"]."'";
+$sigare->executeSql($sql);
+
+/* 	On ajoute les contrats non officialisés	pour les cours du département*/
+$sql = "insert into session.$t1 
+	select c.no_dept,c.no_session,c.sigle_cours,c.grp_cours,flag_ann='N',c.no_emp,
+	nb_tache=c.pourc_tache,ses_ant_rep='',c.code_ens,nb_superv=c.nb_etudiants,
+	flag_off='2',e.nom_emp,e.prenom_emp,desc_ens=' ',ens_resp='      ',etat_cours  
+	from contrat c, employe e where c.no_dept = '".$_REQUEST["noDept"]."' 
+	 and c.no_session = '".$_REQUEST["session"]."' and c.phase in ('P','V')
+	 and e.no_emp = c.no_emp";
+$sigare->executeSql($sql);
+
+/*	On ajoute les contrats non officialisés	pour les cours d'autres départements
+	mais donnés par les profs de ce département			*/
+$sql = "insert into session.$t1 
+	select c.no_dept,c.no_session,c.sigle_cours,c.grp_cours,flag_ann='N',c.no_emp,
+	nb_tache=c.pourc_tache,ses_ant_rep='',c.code_ens,nb_superv=c.nb_etudiants,
+	flag_off='2',e.nom_emp,e.prenom_emp,desc_ens=' ',ens_resp='      ',etat_cours  
+	from contrat c, employe e, departement d where d.no_dept = '".$_REQUEST["noDept"]."' 
+	 and c.no_session = '".$_REQUEST["session"]."' and c.phase in ('P','V')
+	 and d.no_uni_adm = e.no_uni_adm and e.no_emp = c.no_emp and 
+	 c.no_dept != '$noDept'";
+$sigare->executeSql($sql);
+
+/*	On ajoute les cours réguliers officialisés	*/
+$sql = "insert into session.$t1 
+	select d.no_dept,d.no_session,d.sigle_cours,d.grp_cours,flag_ann='N',d.no_emp,
+	nb_tache=d.pourc_tache+d.pourc_charg,ses_ant_rep,code_ens,nb_superv=0.0,
+	flag_off='3',e.nom_emp,e.prenom_emp,desc_ens=' ',ens_resp='      ',etat_cours 
+	from donne d,employe e where d.no_dept = '".$_REQUEST["noDept"]."' 
+	 and d.no_session = '".$_REQUEST["session"]."' and e.no_emp = d.no_emp  
+	 and not exists 
+	 (select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,
+	t.no_emp,t.code_ens from session.$t1 t where d.no_dept = t.no_dept and
+ 	 d.no_session = t.no_session and d.sigle_cours = t.sigle_cours and 
+	 d.grp_cours = t.grp_cours and d.no_emp = t.no_emp and 
+	 d.code_ens = t.code_ens and t.flag_off != '2') ";
+$sigare->executeSql($sql);
+
+/*	On ajoute les cours réguliers officialisés qui ont été donnés par des
+	profs du département dans d'autres départements	*/
+$sql = "insert into session.$t1 
+	select d.no_dept,d.no_session,d.sigle_cours,d.grp_cours,flag_ann='N',d.no_emp,
+	nb_tache=d.pourc_tache+d.pourc_charg,ses_ant_rep,code_ens,nb_superv=0.0,
+	flag_off='3',e.nom_emp,e.prenom_emp,desc_ens=' ',ens_resp='      ',etat_cours 
+	from donne d,employe e, departement de 
+	where de.no_dept = '".$_REQUEST["noDept"]."' 
+	 and d.no_session = '".$_REQUEST["session"]."' and e.no_emp = d.no_emp and 
+	 e.no_uni_adm = de.no_uni_adm and d.no_dept != '".$_REQUEST["noDept"]."'
+	 and not exists 
+	 (select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,
+	t.no_emp,t.code_ens from session.$t1 t where d.no_dept = t.no_dept and
+	 d.no_session = t.no_session and d.sigle_cours = t.sigle_cours and 
+	 d.grp_cours = t.grp_cours and d.no_emp = t.no_emp and 
+	 d.code_ens = t.code_ens and t.flag_off != '2') ";
+$sigare->executeSql($sql);
+
+/*	On ajoute les supervisions officialisées	*/
+$sql = "insert into session.$t1 
+	select d.no_dept,d.no_session,d.sigle_cours,d.grp_cours,flag_ann='N',d.no_emp,
+	nb_tache=pourc_superv,ses_ant_rep,code_ens,nb_superv,
+	flag_off='4',e.nom_emp,e.prenom_emp,desc_ens=' ',ens_resp='      ',etat_cours=' ' 
+	from supervise d, employe e where d.no_dept = '".$_REQUEST["noDept"]."' 
+	 and d.no_session = '".$_REQUEST["session"]."' and e.no_emp = d.no_emp 
+	 and not exists 
+	 (select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,
+	t.no_emp,t.code_ens from session.$t1 t where d.no_dept = t.no_dept and
+	 d.no_session = t.no_session and d.sigle_cours = t.sigle_cours and 
+	 d.grp_cours = t.grp_cours and d.no_emp = t.no_emp and 
+	 d.code_ens = t.code_ens  and t.flag_off != '2') ";
+$sigare->executeSql($sql);
+
+/*	On ajoute les supervisions officialisées, données par des profs du département
+	dans d'autres départements					*/
+
+$sql = "insert into session.$t1 
+	select d.no_dept,d.no_session,d.sigle_cours,d.grp_cours,flag_ann='N',d.no_emp,
+	nb_tache=pourc_superv,ses_ant_rep,code_ens,nb_superv,
+	flag_off='4',e.nom_emp,e.prenom_emp,desc_ens=' ',ens_resp='      ',etat_cours=' ' 
+	from supervise d, employe e, departement de 
+	where de.no_dept = '".$_REQUEST["noDept"]."' 
+	 and d.no_session = '".$_REQUEST["session"]."' and e.no_emp = d.no_emp and 
+	 e.no_uni_adm = de.no_uni_adm and d.no_dept != '".$_REQUEST["noDept"]."'
+	 and not exists 
+	 (select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,
+	t.no_emp,t.code_ens from session.$t1 t where d.no_dept = t.no_dept and
+	 d.no_session = t.no_session and d.sigle_cours = t.sigle_cours and 
+	 d.grp_cours = t.grp_cours and d.no_emp = t.no_emp and 
+	 d.code_ens = t.code_ens  and t.flag_off != '2') ";
+$sigare->executeSql($sql);
+
+/*	On ajoute la description du code d'enseignement	*/
+$sql = "update session.$t1 t from enseignement e
+	 set desc_ens=e.desc_ens 
+	where t.code_ens = e.code_ens";
+$sigare->executeSql($sql);
+
+/*	On identifie les tâches anticipées qui auraient été utilisées	*/
+$sql = "update session.$t1 
+	 set ses_ant_rep= no_session
+	where no_session != '".$_REQUEST["session"]."' and ses_ant_rep != ' '
+	and code_ens != 'C' ";
+$sigare->executeSql($sql);
+
+
+/*	On insère l'état du cours pour les supervisions qui n'ont pas de contrats 
+	correspondant avec des états de cours différents	*/
+
+$sql = "declare global temporary table session.sup
+		as select s.sigle_cours,s.grp_cours,s.no_emp,s.code_ens,nb=count(*)
+			from session.$t1 t, contrat s
+	where t.no_emp = s.no_emp and
+		t.no_session = s.no_session and
+		t.sigle_cours = s.sigle_cours and
+		t.grp_cours = s.grp_cours and
+		t.code_ens = s.code_ens 
+		group by s.sigle_cours,s.grp_cours,s.no_emp,s.code_ens
+		on commit preserve rows
+		with norecovery";			
+$sigare->executeSql($sql);
+
+
+$sql = "update session.$t1 t from contrat c
+	 set etat_cours  = c.etat_cours 
+	where t.no_emp = c.no_emp and
+		t.no_session = c.no_session and
+		t.sigle_cours = c.sigle_cours and
+		t.grp_cours = c.grp_cours and
+		t.code_ens = c.code_ens and t.etat_cours = ' '
+		and exists (
+		select * from session.sup s
+			where s.no_emp = t.no_emp and
+				s.sigle_cours = t.sigle_cours and
+				s.grp_cours = t.grp_cours and
+				s.code_ens = t.code_ens and
+				s.nb = 1)";
+$sigare->executeSql($sql);
+
+
+/*	On ajoute les cours offerts pour lesquels il n'y a pas eu d'assignation */
+
+$sql = "insert into session.$t1 
+	select d.no_dept,d.no_session,d.sigle_cours,d.grp_cours,flag_ann='N',no_emp=' ',
+	nb_tache=0.0,ses_ant_rep=' ',code_ens=' ',nb_superv=0.0,
+	flag_off='5',nom_emp=' ',prenom_emp=' ',desc_ens=' ',ens_resp='      ',etat_cours=' ' 
+	from offre_crs_gr d where d.no_dept = '".$_REQUEST["noDept"]."' 
+	 and sigle_cours not like '%RECHER' and sigle_cours not like '%THESE' 
+	 and d.no_session = '".$_REQUEST["session"]."' and d.code_sta_offre = 'O'
+	 and ind_no_s = 'O' and not exists 
+	 (select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours
+	 from session.$t1 t where d.no_dept = t.no_dept and
+	 d.no_session = t.no_session and d.sigle_cours = t.sigle_cours and 
+	 d.grp_cours = t.grp_cours ) ";
+$sigare->executeSql($sql);
+
+/*	On enlève les activités de chargés de cours	*/
+$sql = "delete from session.$t1 t1 where exists 
+	 (select sigle_act_cc from activites_cc c 
+	 where t1.sigle_cours = c.sigle_act_cc)";
+$sigare->executeSql($sql);
+
+/*	On enlève les activités de superviseurs de stages	*/
+$sql = "delete from session.$t1 t1 where exists 
+	 (select sigle_act_ss from activites_ss c 
+     	where t1.sigle_cours = c.sigle_act_ss)";
+$sigare->executeSql($sql);
+
+/*	On identifie le responsable du cours lorsqu'il y a plus d'une assignation */
+$sql = "update session.$t1 t1 from enseignant_responsable e
+     		set ens_resp=e.no_emp 
+     		where e.no_session = t1.no_session and 
+     		t1.sigle_cours = e.sigle_cours and
+     		t1.grp_cours = e.grp_cours and
+     		t1.no_emp = e.no_emp";
+$sigare->executeSql($sql);
+
+/* On identifie les cours assignés et annulés */
+
+$sql = "update session.$t1 t from offre_crs_gr o
+		set flag_ann = 'O' 
+		where t.no_session = o.no_session and
+		t.sigle_cours = o.sigle_cours and
+		t.grp_cours = o.grp_cours and o.code_sta_offre = 'A'";
+$sigare->executeSql($sql);
+
+
+/* 	On définit l'ordre de tri	*/
+if ($tri=='code') {
+ 	$ordreTri = "sigle_cours,grp_cours,nom_emp,prenom_emp";
+} else {
+	if ($tri=='ens') {
+     		$ordreTri = "nom_emp,prenom_emp,sigle_cours,grp_cours";
+	} else {
+		if ($tri=='type') {
+			$ordreTri = "desc_ens,sigle_cours,grp_cours,nom_emp,prenom_emp";
+		} else {
+			$ordreTri = "flag_off,sigle_cours,grp_cours,nom_emp,prenom_emp";
+		};
+	};
+};
+
+
+/*	On calcule le nombre d'activités */
+
+$sql = "declare global temporary table session.$t2 as 
+	select distinct t.sigle_cours,t.grp_cours,nb=
+     ((nb_inscrits*fact_ratio_s) +((money(lvc.limitevaleur))
+                               *INT4(1.0-fact_ratio_s)))
+     	from session.$t1 t, offre_crs_gr o,cours_universel c 
+		left join view_get_limite_valeur_cours lvc on lvc.sigle_cours = c.sigle_cours
+	 where t.no_session = o.no_session and t.sigle_cours = o.sigle_cours 
+	 and code_instit = '978003' and t.grp_cours = o.grp_cours 
+	 and o.sigle_cours = c.sigle_cours and o.code_sta_offre != 'A'
+	 and t.no_dept = '".$_REQUEST["noDept"]."' and o.ind_no_s = 'O'
+	 and t.etat_cours not in ('2','3','4','5')
+	 on commit preserve rows
+	 with norecovery";
+
+$sigare->executeSql($sql);
+
+$sql = "select nb_tot=sum(nb) from session.$t2";
+$sigare->executeSql($sql);
+$sigare->recordSuivant();
+$nbAct=$sigare->Record["nb_tot"];
+
+$nbCours = 0;
+$nbTachTot=0; /* le nombre total de tâches assignées */
+$nbTachTotDept=0; /* le nombre total de tâches assignées pour le département*/
+
+/*	On se prépare à afficher les cours		*/
+$sql = "select t.*,o.fact_ratio_s,o.nb_inscrits,c.nb_credits,c.titre_cours,o.ind_no_s 
+     	from session.$t1 t, offre_crs_gr o,cours_universel c 
+	 where t.no_session = o.no_session and t.sigle_cours = o.sigle_cours 
+	 and code_instit = '978003' and t.grp_cours = o.grp_cours 
+	 and o.sigle_cours = c.sigle_cours order by $ordreTri ";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+     	$sigleCours = $sigare->Record["sigle_cours"];
+     	$grpCours = $sigare->Record["grp_cours"];
+     	$flagAnn = $sigare->Record["flag_ann"];
+     	$no_dept = $sigare->Record["no_dept"];
+     	$noEmp = trim($sigare->Record["no_emp"]);
+     	$nbTache = number_format($sigare->Record["nb_tache"],3);
+     	$sesAntRep = trim($sigare->Record["ses_ant_rep"]);
+     	$codeEns = trim($sigare->Record["code_ens"]);
+     	$nbSuperv = number_format($sigare->Record["nb_superv"],2);
+     	$flagOff = trim($sigare->Record["flag_off"]);
+     	$nomEmp = trim($sigare->Record["nom_emp"]);
+     	$prenomEmp = trim($sigare->Record["prenom_emp"]);
+     	$descEns = trim($sigare->Record["desc_ens"]);
+     	$factRatio = number_format($sigare->Record["fact_ratio_s"],3);
+     	$nbInscrits = $sigare->Record["nb_inscrits"];
+     	$nbCredits = $sigare->Record["nb_credits"];
+     	$titre = $sigare->Record["titre_cours"];
+     	$ensResp = $sigare->Record["ens_resp"];
+     	$etatCours = $sigare->Record["etat_cours"];
+     	$indNoS = $sigare->Record["ind_no_s"];
+		if ($etatCours =='4') {
+			$descEtat="(Contracté-maladie)";
+			$flagEtat=0;
+		} elseif ($etatCours == '5') {
+			$descEtat="(Contracté-maternité)";
+			$flagEtat=0;
+		} elseif ($etatCours == '2') {
+			$descEtat="(Contracté-annulé)";
+			$flagEtat=0;
+		} elseif ($etatCours == '3') {
+			$descEtat="(Contracté-abandon)";
+			$flagEtat=0;
+		} else {
+			$descEtat="";
+			$flagEtat=1;
+		}			
+     	$chaine .= '
+	  <TR>
+	    <TD ALIGN="LEFT" VALIGN="MIDDLE">'.$sigleCours.'</TD>
+	    <TD ALIGN="LEFT" VALIGN="MIDDLE">'.$titre.'</TD>
+	    <TD ALIGN="LEFT" VALIGN="MIDDLE">'.$grpCours.'</TD>
+	    <TD>'.(($noEmp == $ensResp and trim($noEmp) != '')? "(" : "").
+     		((trim($nomEmp) != '')? "$nomEmp,$prenomEmp-$noEmp" : "&nbsp;").
+     		(($noEmp == $ensResp and trim($noEmp) != '')? ")" : "").'
+	    </TD> 
+	    <TD ALIGN="CENTER">';
+
+     	if ($nbSuperv != 0.0 and ($flagOff == '0' or $flagOff == '1') and
+		$nbTache == 0.0 and $flagAnn == "N"){	/* cours à ratio 	*/
+			$chaine .= number_format($nbSuperv*$factRatio*$flagEtat,3);
+			$nbTachTot+=($nbSuperv*$factRatio*$flagEtat);
+			if ($no_dept == $_REQUEST["noDept"] and $flagEtat) {
+				$nbTachTotDept+=($nbSuperv*$factRatio*$flagEtat);
+			}
+		} 
+      	else {	/* cours réguliers */
+			if ($flagAnn == "N") {
+	      		$chaine .= ($nbTache*$flagEtat != 0.0)? $nbTache*$flagEtat : "&nbsp;";
+				$nbTachTot+=$nbTache*$flagEtat;
+				if (($no_dept == $_REQUEST["noDept"]) and $flagEtat) {
+					$nbTachTotDept+=$nbTache;
+				}
+			} else $chaine .= "&nbsp;";
+      	};
+      	$chaine .= '
+	    </td>
+	    <TD ALIGN="CENTER">'.(($nbSuperv != 0.0)?"$nbSuperv" : "&nbsp;").'
+	    </td>
+	    <TD ALIGN="CENTER">'.$nbCredits.'</td>
+	    <TD ALIGN="CENTER">'.(($factRatio == 0.0) ? "&nbsp;" : $factRatio).'</td>
+	    <TD ALIGN="CENTER">'.(($nbInscrits == 0) ? "&nbsp;" : $nbInscrits).'</td>
+	    <TD ALIGN="CENTER">'.(($indNoS == 'O') ? "oui" : "non").'</td>
+	    <TD ALIGN="CENTER">'.(($sesAntRep == null) ? "&nbsp;" : $sesAntRep).'</td>
+	    <td>'.((trim($descEns) != '') ?  "$descEns" : "&nbsp;").'
+	    </td>
+	    <td>';
+      	switch ($flagOff) {
+		case "0":
+			$chaine .= "Non officialisée";
+			break;
+		case "1":
+			$chaine .= "Officielle";
+			break;
+		case "2":
+			$chaine .= "Cont. non off.";
+			break;
+		case "3":
+			$chaine .= "Officialisée";
+			break;
+		case "4":
+			$chaine .= "Officialisée";
+			break;
+		case "5":
+			$chaine .= "Non traitée";
+			break;
+      	};
+		if ($flagAnn == 'O') $chaine .= "<BR><b>COURS ANNULÉ</b>";
+		if (!$flagEtat) $chaine .= "<BR><b>$descEtat</b>";
+      	$chaine .= '
+	    </td>
+	  </TR>';
+};
+echo "Nombre d'activit&eacute;s de votre d&eacute;partement: ".number_format($nbAct,3)."<br>";
+echo "Nombre de t&acirc;ches assign&eacute;es pour vos enseignants: ".number_format($nbTachTot,3)."<br>";
+echo "Nombre de t&acirc;ches assign&eacute;es pour votre d&eacute;partement: ".number_format($nbTachTotDept,3)."<br>";
+
+echo "<br><B>Note:</B> Les enseignants dont le nom est entre parenthèses sont responsables pour l'entr&eacute;e des r&eacute;sultats de ce cours.";
+echo $chaine;
+?>     
+     
+</TABLE>
+<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+  <TR>
+    <TD ALIGN="CENTER" >
+     °<A href="entree_taches.html?noDept=<? echo $_REQUEST["noDept"]."&session=".$_REQUEST["session"]?>">Retour</A>¬</TD>
+  </TR>
+</TABLE>
+<?
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

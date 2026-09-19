@@ -1,0 +1,444 @@
+<?php
+/*Description: Formulaire d'entrée des commentaires*/
+
+ob_start();
+include("../config/config.php");
+include ($fonctions_dre);
+include($request_var); 	//récupération des variables de session
+
+$besoinSigare=1;
+$pageAImprimer=false;
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "";
+
+// Adresse pour actualiser la page
+$url_actualise = "drew009.html?" . $QUERY_STRING;
+
+if ($type != "module")
+{
+	// Fichier de verification de l'integrité de l'utilisateur et de la BD
+	include ($verif_cours);
+
+	$table_ses_ferm_notes = "dre_notes_intermediaires";
+	$table_ses_ferm_equipes = "dre_col_resu_equipe";
+	$table_ses_ferm_membres = "dre_membre_equipe";
+	
+	
+	// Vérifie si le prof est un superviseur
+	$sql = "select ind_ratio_s ".
+	 	   "from offre_crs_gr ".
+	       "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe'";
+	$sigare->executeSql($sql);     
+	$sigare->recordSuivant();
+	   
+	if ($sigare->Record["ind_ratio_s"] != "R")
+		$superviseR = false;
+	else
+	{
+	  	$sql = "select distinct count(no_emp) as nb_emp ".
+		       "from donne ". 
+	      	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' and etat_cours not in ('2','3','4','5')". 
+			   "union ".
+			   "select distinct count(no_emp) ".
+			   "from supervise ". 
+		       "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ". 
+			   "union ".
+			   "select distinct count(no_emp) ".
+			   "from entree_taches_prof ".
+			   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+			   "and flag_off = '0'";
+		$sigare->executeSql($sql);  
+		$sigare->recordSuivant();
+	
+		if ($sigare->Record["nb_emp"] == 1)
+	    	$superviseR = false;
+	   	else
+	       	$superviseR = true;    	
+	}
+	
+	// Vérifie s'il s'agit d'un commentaire personnel ou d'un commentaire d'équipe
+	if (isset($cdperm))
+		$type = "perso";
+	else if (isset($no_colonne))
+		$type = "equipe";
+	else
+	{
+		$type = "groupe";
+	}
+}
+else
+{
+	$etudiantR = true;
+}
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+// Titre de la page
+if ($type == "perso")	
+	$titrePage="Entrée d'un commentaire personnel";
+if ($type == "groupe")	
+	$titrePage="Entrée d'un commentaire de groupe";
+if ($type == "equipe")
+	$titrePage="Entrée d'un commentaire d'équipe";
+if ($type == "module")
+	$titrePage="Entrée d'un commentaire par le module";
+
+?>
+
+<HTML>
+	<HEAD>
+	<TITLE><? echo $titrePage ?></TITLE>
+	<LINK REL='StyleSheet' TYPE='text/css' HREF='<? echo $fic_css ?>'>
+	
+	
+	<?
+	//********************************************************************************
+	//* 								Javascript								     *
+	//********************************************************************************
+	?>
+	
+	<script language="Javascript">
+	
+	function Soumettre() 
+	{       
+		var longueur;
+		
+		if (document.entete.type.value == "perso")
+			longueur = 3000;
+		if (document.entete.type.value == "equipe")
+			longueur = 1850;
+		if (document.entete.type.value == "groupe")
+			longueur = 1700;
+		if (document.entete.type.value == "module")
+			longueur = 500;
+			
+			
+		if (document.entete.commentaire_personnel.value.length > longueur)
+		{
+	        alert('La longueur du commentaire ne doit pas dépassée ' + longueur + ' caractères');
+	        return false;   
+		};
+		document.entete.submit();
+		return true;    
+	};
+	// Fin du script
+	</SCRIPT>
+	
+	<?
+	//********************************************************************************
+	//* 								Entete HTML  							     *
+	//********************************************************************************
+	?>
+	
+	<BODY BGCOLOR="#FDFBDE" BACKGROUND="" TEXT="#000000" LINK="#762C37" VLINK="#0117A1" ALINK="#0117A1">
+
+<?
+
+if(!$etudiantR)
+	$erreur = 2;
+	
+    
+//********************************************************************************
+//* 				Paramètres initiaux pour commentaire personnel 			     *
+//********************************************************************************
+    
+if (!$erreur)
+{	
+	// Si il s'agit d'un commentaire personnel
+	if ($type == "perso")
+	{
+		// Selection du nom, prenom et du code permanent de l'étudiant
+		$sql = "select nom_etud, prenom_etud ".
+			   "from etudiant ".
+		       "where cdperm = '$cdperm'";
+	       
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+	
+		$nom = $sigare->Record["nom_etud"];
+		$prenom = $sigare->Record["prenom_etud"];
+	
+		// Selection du commentaire si il en a 1
+		$sql = "select commentaire_personnel ".
+	    	   "from dre_info_etud ".
+		       "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+	    	   "and cdperm = '$cdperm'";
+	
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+	
+		$commentaire = strip_tags(trim($sigare->Record["commentaire_personnel"]));
+	}
+	
+	//********************************************************************************
+	//* 				Paramètres initiaux pour commentaire d'équipe 			     *
+	//********************************************************************************
+	
+	// Si il s'agit d'un commentaire d'équipe
+	else if ($type == "equipe")
+	{	
+		// Selection du commentaire si il en a 1
+		$sql = "select commentaire_equipe ".
+	    	   "from ". $table_ses_ferm_equipes ." ".
+		       "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+	    	   "and no_colonne = '$no_colonne' and no_equipe = '$no_equipe'";
+	
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+	
+		$commentaire = strip_tags(trim($sigare->Record["commentaire_equipe"]));
+	}
+	
+	//********************************************************************************
+	//* 				Paramètres initiaux pour commentaire de groupe 			     *
+	//********************************************************************************
+	
+	// Si il s'agit d'un commentaire de groupe
+	else if ($type == "groupe")
+	{
+		// Selection du commentaire si il en a 1
+		$sql = "select commentaire_actv ".
+	    	   "from dre_param_actv ".
+		       "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ";
+	
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+	
+		$commentaire = strip_tags(trim($sigare->Record["commentaire_actv"]));
+	}
+	
+	//********************************************************************************
+	//* 				Paramètres initiaux pour commentaire de module 			     *
+	//********************************************************************************
+	
+	// Si il s'agit d'un commentaire de groupe
+	else if ($type == "module")
+	{
+		// Selection du nom, prenom et du code permanent de l'étudiant
+		$sql = "select nom_etud, prenom_etud ".
+			   "from etudiant ".
+		       "where cdperm = '$cdperm'";
+	       
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+	
+		$nom = $sigare->Record["nom_etud"];
+		$prenom = $sigare->Record["prenom_etud"];
+	
+		// Selection du commentaire si il en a 1
+		$sql = "select comment_module ".
+	    	       "from comment_modules ".
+	    	       "where cdperm = '$cdperm'";
+	
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+	
+		$commentaire = strip_tags(trim($sigare->Record["comment_module"]));
+	}
+	?>
+	
+	<!-- Affichage de la barre de titre -->
+	<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+	<? 
+		if ($type == "perso" || $type == "module") 
+	    { 
+	?>
+			<div align="center"><B><? echo $titrePage ?><br>pour <? echo $prenom ." ". $nom ." (". $cdperm .")" ?></B></div>
+	<?
+		}
+	    else if ($type == "equipe") 
+	    {
+	?>
+			<div align="center"><B>Commentaire à l'équipe #<? echo $no_equipe ?></B></div>
+	<?
+		}
+	    else if ($type == "groupe") 
+	    {
+	?>
+			<div align="center"><B>Commentaire adressé au groupe</B></div>
+	<?
+		}
+	?>
+	<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+	
+	<?if ($type != "module"){?>
+	
+	<!-- Menu d'option -->
+	<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+	<TR>
+	<?
+		// Si il y a un niveau supérieur
+	    if ($Niveau_Sup != "")
+	    {
+	?>
+		<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+			&nbsp;&nbsp;
+	    	<A HREF="<? echo $Niveau_Sup; ?>">
+	    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+		    </A>
+	    	&nbsp;&nbsp;
+		</TH>
+	<?
+		}
+	?>
+		<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+			&nbsp;&nbsp;
+	        <A HREF="<? 
+	        	    if ($type == "perso") 
+	                    	echo $page ."?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 ."&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&cdperm=". $cdperm;
+	                    else if ($type == "equipe")
+	                    	echo $page ."?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 ."&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&no_colonne=". $no_colonne ."&no_equipe=". $no_equipe;
+	                    else if ($type == "groupe")
+	                    	echo $page ."?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 ."&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de;
+					 ?>  
+	                 ">          
+	        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">    
+	        </A>&nbsp;&nbsp;
+	  	</TH>  
+		<td BGCOLOR="<? echo $Couleur_Menu ?>">
+	    	&nbsp;&nbsp;
+	        <A HREF="#" onclick="Soumettre()">
+	        	<img SRC="<?=$url_img;?>enregistrer.gif" border=0 height=18 width=18 ALIGN="ABSCENTER" alt="Enregistrer">
+	        </A>
+	        &nbsp;&nbsp;
+	  	</td>
+	</TR>
+	</TABLE>
+	
+	<br> 
+	
+	<!-- Information sur le cours, la session et l'enseignant -->
+	<table width="50%">
+	<tr>
+		<TD width=10%><B>Cours:</B>&nbsp;</TD>
+		<TD><? echo $sigle ."-". $groupe; ?></TD>
+	</TR>
+	<TR>
+		<TD width=10%><B>Trimestre:</B>&nbsp;</TD>
+	    <TD>
+	    <!-- Selection de la session du cours -->
+	    <?
+	   		if (substr($session1, 4, 1) == 1)
+	       		echo "Hiver ";
+	        elseif (substr($session1, 4, 1) == 2)
+	           	echo "Été ";
+	   	    else
+	       	  	echo "Automne ";
+	            
+	       	echo substr($session1, 0, 4) 
+	   	?>
+		</TD>
+	</TR>
+	</TABLE>
+	
+	<?}?>
+	
+	<br>
+	
+	<?
+	//********************************************************************************
+	//* 							Body de la page  							     *
+	//********************************************************************************
+	?>
+	
+	<!-- Affichage du tableau principal -->
+	<FORM NAME="entete" METHOD=POST ACTION="drew009m.html">
+	
+	<!-- Variables principales a envoyer dans le post -->
+	<input type="hidden" name="session" value="<? echo $session ?>">
+	<input type="hidden" name="genre" value="<? echo $genre ?>">
+	<input type="hidden" name="noDept" value="<? echo $noDept ?>">
+	<input type="hidden" name="session1" value="<? echo $session1 ?>">
+	<input type="hidden" name="sigle" value="<? echo $sigle ?>">
+	<input type="hidden" name="groupe" value="<? echo $groupe ?>">
+	<input type="hidden" name="order" value="<? echo $order ?>">
+	<input type="hidden" name="typeListe" value="<? echo $typeListe ?>">
+	<input type="hidden" name="de" value="<? echo $de ?>">
+	<input type="hidden" name="ligne" value="<? echo $ligne ?>">
+	<input type="hidden" name="nom" value="<? echo $nom ?>">
+	<input type="hidden" name="prenom" value="<? echo $prenom ?>">
+	<INPUT TYPE="hidden" NAME="type" VALUE='<? echo $type ?>'>
+	<?
+	if ($type == "module")
+	{
+	?>
+		<INPUT TYPE="hidden" NAME="codeProg" VALUE='<? echo $codeProg ?>'>
+		<INPUT TYPE="hidden" NAME="module" VALUE='<? echo $module ?>'>
+	<?	
+	}
+	if ($type == "perso" || $type == "module")
+	    {
+	?>
+			<INPUT TYPE="hidden" NAME="cdperm" VALUE='<? echo $cdperm ?>'>
+			
+	<?
+	    }
+		else if ($type == "equipe")
+	    {
+	?>
+			<input type="hidden" name="no_colonne" value="<? echo $no_colonne ?>">
+	        <input type="hidden" name="no_equipe" value="<? echo $no_equipe ?>">
+	<?
+		}
+	
+		if ($superviseR && $type == "groupe")
+		{
+	?>
+			<table width=95% align="center" cellpadding=5 cellspacing=4>
+			<tr>
+				<td valign="top"><b><font color="#ff0000">Attention: </font></b></td>
+				<td align="justify"><b> Le commentaire destiné au groupe, sera vu tant par les étudiants sous votre supervision, que par les étudiants sous la supervision d'un autre enseignant.</b></td>
+			</tr>
+			</table>
+			<br>
+	<?
+		}
+	?>
+	<CENTER>
+	<table border=0>
+	<tr>
+		<td>
+			<TEXTAREA name="commentaire_personnel" COLS=50 ROWs=7><? echo (stripslashes($commentaire)) ?></TEXTAREA>
+		</td>
+		<td valign=bottom>
+			<a href="#" onClick="document.entete.commentaire_personnel.value=''";><img src="<?=$url_img;?>clear.gif" width=21 height=21 border=0 alt="Effacer le commentaire"></A>
+		</td>
+	</tr>
+	</table>
+	
+	<div align="center"><INPUT TYPE='button' Value="Enregistrer le commentaire" onClick='Soumettre()'></div>
+	
+	</FORM>
+<?
+}
+else
+	include ($msg_erreur);
+?>
+</body>
+</html>
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//enlever le menu
+$chaine = ob_get_contents();
+$chaine = eregi_replace("°([^¬]*)¬","",$chaine);
+ob_end_clean();
+echo $chaine;
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

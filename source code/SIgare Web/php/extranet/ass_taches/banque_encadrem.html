@@ -1,0 +1,205 @@
+<?
+/************************************************************************************
+
+	Cette page permet d'afficher la banque d'encadrements( historique) d'un 
+	professeur sous forme de tableau.
+	
+	AUTEUR: S.L.
+	
+	modifié le: 
+	
+	23-07-03 N.P. standardisation
+	21-06-05 S.L. Ajout de sous-totaux par sources.
+	12-01-09 S.L. On prend la description du code d'enseignement dans la table enseignement.
+	
+************************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Banque d'encadrements d'un enseignant";
+
+
+// Inclure le header
+include($header3);
+
+//Page imprimable
+$pageAImprimer=false;
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+/*	On va chercher le nom du prof.	*/
+$sql = "select no_emp,nom_emp,prenom_emp from employe  
+	where no_emp = '". $_REQUEST["noEmp"]."'";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant() ) {
+	$noEmp = $sigare->Record["no_emp"];
+	$nomEmp = $sigare->Record["nom_emp"];
+	$prenomEmp = $sigare->Record["prenom_emp"];
+};
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+echo '
+	<table width="100%">
+	  <tr>
+	    <td><B>Banque d\'encadrements de '."$noEmp $prenomEmp $nomEmp".'</B> </td>
+	  </tr>
+	</table>
+	<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+	  <TR>
+	    <TH>TRIMESTRE</TH>
+	    <TH ALIGN="CENTER">CODE PERM.</TH>
+	    <TH ALIGN="CENTER">ÉTUDIANT</TH>
+	    <TH ALIGN="CENTER">PROG.</TH>
+	    <TH ALIGN="CENTER">ENCADREMENT</TH>
+	    <TH ALIGN="CENTER">%</TH>
+	    <TH ALIGN="CENTER">TYPE</TH>
+	    <TH ALIGN="CENTER">SOURCE</TH>
+	    <TH>TRIM. RÉCUP.</TH>
+	    <TH>% RÉCUP</TH>
+	    <TH>T&Acirc;CHE</TH>
+	    <TH>STATUT</TH>
+	  </TR>';
+
+/*	On construit un tableau contenant les codes d'encadrements */
+$sql = "select * from code_encadrement order by code_encadrement";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$tableEnc[$sigare->Record["code_encadrement"]]=$sigare->Record["desc_code_encadre"];
+}
+
+/*	On construit un tableau contenant les types d'encadrements */
+$sql = "select * from type_encadrement order by type_encadrement";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$tableType[$sigare->Record["type_encadrement"]]=$sigare->Record["desc_type_encadre"];
+}
+//$tableEns=array(1=>'normale',3=>'appoint','R'=>'Fonds recherche',' '=>'&nbsp;');
+$tableStat=array('0'=>'non officialisé','2'=>'officialisé',' '=>'&nbsp;');
+
+/*	On lit l'historique et ce qui a été récupéré */
+
+$sql = "select h.*,code_ens=' ',no_session_recup='     ',float4(0.0) as pourc_recup,
+	flag_off=' ',desc_ens='                                 '
+	from encadrement_histo h  where no_emp = '". $_REQUEST["noEmp"]."'
+	union all
+	select e.*,s.desc_ens from entree_encadrement e, enseignement s 
+	where no_emp = '". $_REQUEST["noEmp"]."' and e.code_ens = s.code_ens
+	 order by no_session,cdperm,nom_etud,prenom_etud,
+	 code_encadrement,type_encadrement,no_session_recup";
+$sigare->executeSql($sql);
+$totTache=0.0;
+$totRecup=0.0;
+$srcAvant="";
+$grdTotTache=0.0;
+$grdtotRecup=0.0;
+while ($sigare->recordSuivant()) {
+	$cdperm = trim($sigare->Record["cdperm"]);
+	$nomEtud = $sigare->Record["nom_etud"];
+	$prenomEtud = $sigare->Record["prenom_etud"];
+	$codeProg = $sigare->Record["code_prog"];
+	$codeEncadrement = $sigare->Record["code_encadrement"];
+	$pourcTache = number_format($sigare->Record["pourc_tache"],3);
+	$typeEncadrement = $sigare->Record["type_encadrement"];
+	$source = $sigare->Record["source"];
+	$noSession = $sigare->Record["no_session"];
+	$codeEns = $sigare->Record["code_ens"];
+	$descEns = $sigare->Record["desc_ens"];
+	$noSessionRecup = $sigare->Record["no_session_recup"];
+	$pourcRecup = number_format($sigare->Record["pourc_recup"],3);
+	$flagOff = $sigare->Record["flag_off"];
+	if ($srcAvant != $source){
+		if ($srcAvant != '') 
+			echo "	    
+				  <TR>
+				    <TD colspan=5 align=right><B>Total encadrement source $srcAvant</B></TD>
+				    <TD align=center>".number_format($totTache,3)."</TD>
+				    <TD colspan=3 align=right><B>Récupération source $srcAvant</B></TD>
+				    <TD align=center>".number_format($totRecup,3)."</TD>
+				    <TD colspan=2>&nbsp;</TD>
+				  </TR>";
+		$srcAvant = $source;
+		$grdTotRecup+=$totRecup;
+		$grdTotTache+=$totTache;
+		$totRecup=0.0;
+		$totTache=0.0;
+	};		
+	echo "
+	  <TR>
+	    <TD>".((trim($noSessionRecup) != '')?"&nbsp;":$noSession)."</TD>
+	    <TD>".((trim($noSessionRecup) != '')?"&nbsp;":(($cdperm != '')?$cdperm:"&nbsp;"))."</TD>
+	    <TD>".((trim($noSessionRecup) != '')?"&nbsp;":"$nomEtud,$prenomEtud")."</TD>
+	    <TD align=center>".((trim($noSessionRecup) != '')?"&nbsp;":$codeProg)."</TD>
+	    <TD>".((trim($noSessionRecup) != '')?"&nbsp;":$tableEnc[$codeEncadrement])."</TD>
+	    <TD align=center>".((trim($noSessionRecup) != '')?"&nbsp;":$pourcTache)."</TD>
+	    <TD>".((trim($noSessionRecup) != '')?"&nbsp;":$tableType[$typeEncadrement])."</TD>
+	    <TD align=center>".((trim($noSessionRecup) != '')?"&nbsp;":$source)."</TD>
+	    <TD align=center>".((trim($noSessionRecup)!='')?$noSessionRecup:"&nbsp;")."</TD>
+	    <TD align=center>".(($pourcRecup!= 0.0)?$pourcRecup:"&nbsp;")."</TD>
+	    <TD>".($codeEns!=' '?$descEns:' ')."</TD>
+	    <TD>".$tableStat[$flagOff]."</TD>
+	  </TR>";	     
+	$totRecup+=$pourcRecup;
+	if (trim($noSessionRecup)== '') $totTache+=$pourcTache;
+};
+$grdTotRecup+=$totRecup;
+$grdTotTache+=$totTache;
+echo "	    
+	  <TR>
+		<TD colspan=5 align=right><B>Total encadrement source $srcAvant</B></TD>
+		<TD align=center>".number_format($totTache,3)."</TD>
+		<TD colspan=3 align=right><B>Récupération source $srcAvant</B></TD>
+		<TD align=center>".number_format($totRecup,3)."</TD>
+		<TD colspan=2>&nbsp;</TD>
+	  </TR>";
+echo "	    
+	  <TR>
+	    <TD colspan=5 align=right><B>Grand total encadrement</B></TD>
+	    <TD align=center>".number_format($grdTotTache,3)."</TD>
+	    <TD colspan=3 align=right><B>Grand total récupération</B></TD>
+	    <TD align=center>".number_format($grdTotRecup,3)."</TD>
+	    <TD colspan=2>&nbsp;</TD>
+	  </TR>
+	  <TR>
+	    <TD colspan=5 align=right><B>Résiduel</B></TD>
+	    <TD align=center>".number_format($grdTotTache-$grdTotRecup,3)."</TD>
+	    <TD colspan=6>&nbsp;</TD>
+	  </TR>
+	</TABLE>";
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//enlever le menu
+$chaine = ob_get_contents();
+$chaine = eregi_replace("°([^¬]*)¬","",$chaine);
+ob_end_clean();
+echo $chaine;
+
+// Impression de l'output
+ob_end_flush();
+?>

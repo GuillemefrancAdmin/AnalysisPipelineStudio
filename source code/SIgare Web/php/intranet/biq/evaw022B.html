@@ -1,0 +1,469 @@
+<?
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+ob_start();
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+//include($request_var); 		//récupération des variables de session
+$en_session = "";
+
+$date_du_jour = date('Y-m-d');
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinSigareBiq=1;
+
+//titre et lien de la page
+$titrePage="Appréciation de la qualité de l'enseignement";
+
+// Inclure le header
+$fic_css_section = $fic_css_biq;
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+include($c_gestion_erreurs);
+require_once($fonctions_eva);
+require_once($fonctions_sigare);
+
+//Appel la fonction pour décoder l'url
+base64_param($_GET["param"]);
+$params = $_GET;
+
+$code_usager = strtolower($_SESSION["matricule"]);
+
+$rqt = "select count(code_usager) as compte from BIQ_AUTORISATION where code_usager = '$code_usager'";
+$sigare_biq->executeSql($rqt);
+if ($sigare_biq->recordSuivant())
+{
+   $usager_acces_total = $sigare_biq->Record["compte"];
+}
+
+if(!empty($params))
+{
+	$code_module 	= $params["cm"];
+	$code_programme = $params["cp"];
+	$no_version_prog= $params["nvp"];
+	$trimestre 		= $params["trm"];
+	$type_eval_actv	= $params["tea"];
+	$cycle			= $params["cyc"];
+
+
+  if ($usager_acces_total > 0)
+  {
+	   $pageRetourArriere = "evaw031B.html?param=".base64_encode("cm=$code_module&trm=$trimestre&tea=$type_eval_actv&cyc=$cycle");
+  }
+  else
+  {
+	   $pageRetourArriere = "evaw022A.html?param=".base64_encode("trimestre=". $trimestre . "&questionnaire=". $type_eval_actv .  "&module=". $code_module);
+
+  }
+
+  if (session_id())
+  {
+     $en_session = session_id();
+  }
+
+// On ramasse les paramêtres de l'URL pour les encoder préservant ainsi la
+// la sécurité et la confidentialité des données
+
+  $encode_param = "cm=" .$params["cm"] .
+                  "&cp=". $params["cp"] .
+                  "&nvp=". $params["nvp"] .
+                  "&trm=". $params["trm"] .
+                  "&tea=". $params["tea"] .
+                  "&cycle=". $params["cyc"] .
+                  "&en_session=" . $en_session;
+
+// Génération d'un nombre aléatoire compris entre 3 et 15. Ce nombre servira à
+// encoder x fois les paramêtres de l'URL
+   $key = mt_rand(2,7);
+
+   for ($i=0; $i <= $key; $i++)
+   {
+     $encode_param = base64_encode($encode_param); // encodage
+   }
+
+   $key = base64_encode($key); // encodage de la clé (nombre)
+
+   $encode_param .= "!~=_".$key; // Concaténation de la clé encodée aux paramêtres de l'URL
+
+   $encode_param = urlencode($encode_param); // encodage des caratères spéciaux
+   $pageRapportpdf = "rappdf_evaw022b.html?" . $encode_param; // formation de l'URL cible
+}
+
+//Fonctions nécessaires pour la page
+
+function getLignesCoursGroupes($code_module, $code_programme, $no_version_prog, $trimestre, $type_eval_actv)
+{
+	global $sigare;
+	global $sigare_biq;
+
+	$ret = array();
+
+ 	$no_questionnaire = getNoQuestionnaireTypeEval($trimestre, $type_eval_actv);
+	$coursGroupes = getCoursGroupesEvalCommandesProgrammeEVA($sigare_biq, $trimestre, $code_programme, $no_version_prog,$code_module,$no_questionnaire);
+
+	foreach($coursGroupes AS $courant)
+	{
+  	    $courant["cotes_emises"]= getCotesFinalesEmises($sigare, $trimestre, $courant["sigle_cours"], $courant["grp_cours"]);
+		$courant["detail_stat_enseignants"] = getEnseignantsCoursEVA($sigare_biq, $trimestre, $courant["sigle_cours"], $courant["grp_cours"],$courant["code_prog"],$code_module,$no_questionnaire);
+        $ret[] = $courant;
+        }
+
+        return $ret;
+}
+
+//récupérer l'informnation sur le programme
+$programme = getProgramme($sigare,$code_programme);
+
+?>
+
+<style>
+	#infos {
+		float: left;
+		width: 300px;
+	}
+
+	#listeProgrammes td {
+		background: #FFF;
+		text-align: left;
+	}
+
+	#comment:hover {background: #ffffff;text-decoration: none;}/*BG color is a must for IE6*/
+
+	#comment span {display: none;padding: 2px 3px;margin-left: 8px;width: 250px;}
+
+	#comment:hover span {display: inline;position: absolute;background: #ffffff;border: 1px solid #cccccc;color: #6c6c6c;}
+</style>
+
+<?
+ob_end_flush();
+?>
+<div id="partie_droite">
+
+	<h1>Appréciation de la qualité de l'enseignement
+		<br />Tableau comparatif des résultats par enseignant au programme
+		<?
+		if (trim($code_programme) != "%" && trim($code_programme) != "*")
+		{
+		echo " " . $code_programme . " - " . $programme["nom_long_pro"];
+		}
+		elseif (trim($code_programme) == "%")
+		{
+		echo "  - activité sans programme";
+		}
+		else
+		{
+		echo "  - activités partagées";
+		}
+		?></h1>
+
+	<div id="boite_outils">
+		<a href=<? echo $pageRetourArriere; ?>><img src="<?=$url_img;?>retour.gif" alt="Niveau supérieur" title="Niveau supérieur" align="center" /></a>
+		<img src="<?=$url_img;?>separateur.gif" align="center" />
+		<a target="new" href="<? echo $pageRapportpdf;?>">
+		<img src="<?=$url_img;?>adobereader.jpg" alt="Adobe reader" title="Adobe Reader" align="center" /></a>
+
+	</div>
+
+	<div id="infos">
+		Trimestre : <? echo nomTrimestre($trimestre); ?>
+		<br />
+		Questionnaire :
+		<? 	$no_questionnaire = getNoQuestionnaireTypeEval($trimestre, $type_eval_actv);
+		if(!empty($no_questionnaire))
+		echo getNomQuestionnaireDerniereVersion($no_questionnaire);
+		?>
+		<br />
+		Cycle du programme :
+		<?
+		switch ($cycle) {
+		case 1:
+		echo "1<sup>er</sup> cycle";
+		break;
+		case "2":
+		echo "2<sup>ième</sup> cycle";
+		break;
+		case "3":
+		echo "3<sup>ième</sup> cycle";
+		break;
+		}
+		?>
+	</div>
+
+	Moyenne du programme : <?
+
+	$stats = getMoyenneProgrammeEval($sigare_biq,$trimestre, $code_programme, $no_version_prog,$code_module,$no_questionnaire);
+	echo $stats["moyenne"]  . "&nbsp;&nbsp;Écart type : "  . $stats["ecart_type"]; ?>
+	<br />
+	Moyenne de l'institution : <? $statsInstitution = getMoyenneInstitutionSessionEVA($sigare_biq,$trimestre, $no_questionnaire);
+	echo $statsInstitution["moyenne"] . "&nbsp;&nbsp;&nbsp;&nbsp;Écart type : "  . $statsInstitution["ecart_type"];?>
+	<br />
+
+	<table id="listeProgrammes" cellpadding="0" cellspacing="0">
+		<tr>
+			<th>Activité
+			</th>
+			<th>Titre
+			</th>
+			<th>Cotes finales émises
+			</th>
+			<th>Cycle cours
+			</th>
+			<th>Lieu
+			</th>
+			<th>Enseignant
+			</th>
+			<th>Variables contextuelles de l’enseignant
+			</th>
+			<th>Variables contextuelles du directeur
+			</th>
+			<th>Appréciation par enseignement
+			</th>
+			<th>Moyenne
+			</th>
+			<th>Écart type
+			</th>
+		</tr>
+
+		<?
+		$coursGroupes = getLignesCoursGroupes($code_module, $code_programme, $no_version_prog,$trimestre, $type_eval_actv);
+
+
+		$sommaire = array("cotes_emises" => 0, "numerateur" => 0,
+		"denominateur" => 0, "moyenne" => 0, "nbMoyennes" => 0);
+
+		foreach($coursGroupes AS $coursGroupe)
+		{
+		$nbEtud = getNbEtudiantsCoursGroupe($coursGroupe["no_session"], $coursGroupe["sigle_cours"], $coursGroupe["grp_cours"]);
+		$nbProfs = count(getEnseignantsCours($sigare,$trimestre,$coursGroupe["sigle_cours"], $coursGroupe["grp_cours"]));
+		$denominateur = $nbEtud * $nbProfs;
+		$coursInfos = getCours($sigare,$coursGroupe["sigle_cours"]);
+		$cycle = $coursInfos['cycle_cours'];
+		$sommaire["cotes_emises"] 	+= $coursGroupe["cotes_emises"];
+		$sommaire["numerateur"] 	+= $coursGroupe["numerateur"];
+		$sommaire["denominateur"] += $denominateur;
+		//$sommaire["denominateur"] 	+= $coursGroupe["denominateur"];
+
+		    echo "<tr>";
+
+			echo "<td>" . $coursGroupe["sigle_cours"] . "-" . $coursGroupe["grp_cours"];
+
+			echo "</td>";
+
+			echo "<td>" . $coursGroupe["titre_cours"] ;
+			echo "</td>";
+
+			echo "<td>";
+
+				if($coursGroupe["cotes_emises"] == 1)
+				echo "<img src=\"" . $url_img . "checkbox.gif\" align=\"center\" />";
+				else
+				echo "<img src=\"" . $url_img . "uncheckbox.gif\" align=\"center\" />";
+
+			echo "</td>";
+
+			echo "<td>" . $cycle;
+			echo "</td>";
+
+			echo "<td>" . $coursGroupe["desc_lieu"] ;
+			echo "</td>";
+
+			echo "<td>";
+
+				$nbEnseignants = count($coursGroupe["detail_stat_enseignants"]);
+				for($i = 0; $i < $nbEnseignants; $i++)
+				{
+				$texteProf = "";
+
+				#############################################################
+				#
+				#  Suite aux nouvelles politiques du commité d'évaluation 6 août 2010
+				#
+				#  Ne transmettre aux directeurs de module que les rapports dont le nombre de participation
+				#  est supérieur ou égale à 50%
+				#
+				#  Guy tremblay
+				#
+				############################################################
+
+				# à enlever  || $coursGroupe["cotes_emises"] == "" Guy pour test
+
+				$statut_ens = getStatutEnseignantEva($sigare,$trimestre,$coursGroupe["detail_stat_enseignants"][$i]["no_emp"]);
+				$taux = 50.00;
+
+				if (trim($statut_ens["code_sta_ens"]) == '05' || trim($statut_ens["code_sta_ens"]) == "18")
+				{
+				$taux = 60.00;
+				}
+
+				if (strtolower($code_usager) == "g031z" || strtolower($code_usager) == "g031d14")
+				{
+				$taux = 00.00;
+				}
+
+				if(($coursGroupe["cotes_emises"] == 1 || strtolower($code_usager) == "g031z" || strtolower($code_usager) == "g031d14") && $coursGroupe["numerateur"] != "0"
+				&& (number_format((($coursGroupe["numerateur"] / $denominateur) * 100),2)) >= $taux)
+				{
+						$texteProf .= "<a href=\"evaw011a.html?param=".base64_encode("trm=" . $trimestre . 
+								"&sc=" . $coursGroupe["sigle_cours"] .
+						  "&gc=" . $coursGroupe["grp_cours"] .
+						  "&nu=" . $coursGroupe["numerateur"] .
+						  "&de=" . $denominateur .
+						  "&ne=" . $coursGroupe["detail_stat_enseignants"][$i]["no_emp"] .
+						  "&cm=" . $code_module .
+						  "&cp=" . $code_programme .
+						  "&nvp=" . $no_version_prog .
+						  "&tea=" . $type_eval_actv .
+						  "&cyc=" . $cycle) .
+								"\">";
+
+					$texteProf .= $coursGroupe["detail_stat_enseignants"][$i]["nom"];
+					$texteProf .= "
+				</a>";
+				}
+				else
+				$texteProf = $coursGroupe["detail_stat_enseignants"][$i]["nom"];
+
+				echo $texteProf;
+
+				if($i + 1 < $nbEnseignants)
+				echo "<br />";
+				}
+
+			echo "</td>";
+
+			echo "<td>";
+
+				$nbCommentaires = count($coursGroupe["detail_stat_enseignants"]);
+				for($i = 0; $i < $nbCommentaires; $i++)
+				{
+				if(!trim($coursGroupe["detail_stat_enseignants"][$i]["commentaire_ens"]))
+				echo "<img id=\"comment\" src=\"" . $url_img . "pas_commentaires.gif\" align=\"center\" />";
+				else
+				echo "<a id=\"comment\" href=\"#\"><img src=\"" . $url_img . "commentaires.gif\" align=\"center\"><span>" . trim($coursGroupe["detail_stat_enseignants"][$i]["commentaire_ens"]) . "</span></img></a>";
+
+				if($i + 1 < $nbCommentaires)
+				echo "<br />";
+				}
+
+			echo "</td>";
+
+			echo "<td>";
+
+				$nbCommentaires = count($coursGroupe["detail_stat_enseignants"]);
+				for($i = 0; $i < $nbCommentaires; $i++)
+				{
+				if(!trim($coursGroupe["detail_stat_enseignants"][$i]["commentaire_dir"]))
+				echo "<img id=\"comment\" src=\"" . $url_img . "pas_commentaires.gif\" align=\"center\" />";
+				else
+				echo "<a id=\"comment\" href=\"#\"><img src=\"" . $url_img . "commentaires.gif\" align=\"center\"><span>" . trim($coursGroupe["detail_stat_enseignants"][$i]["commentaire_dir"]) . "</span></img></a>";
+
+				if($i + 1 < $nbCommentaires)
+				echo "<br />";
+				}
+
+			echo "</td>";
+
+			echo "<td>
+				" . $coursGroupe["numerateur"] . " sur " . $denominateur . " (" .
+				($denominateur!="0"?number_format((($coursGroupe["numerateur"] / $denominateur) * 100),2):"0") . "%)";
+			echo "</td>";
+
+			echo "<td>";
+
+				$nbMoyennes = count($coursGroupe["detail_stat_enseignants"]);
+				for($i = 0; $i < $nbMoyennes; $i++)
+				{
+				echo $coursGroupe["detail_stat_enseignants"][$i]["moyenne"];
+
+				if($i + 1 < $nbMoyennes)
+				echo "<br />";
+				}
+
+			echo "</td>";
+			echo "<td>";
+				$nbEcartType = count($coursGroupe["detail_stat_enseignants"]);
+				for($i = 0; $i < $nbEcartType; $i++)
+				{
+				echo $coursGroupe["detail_stat_enseignants"][$i]["ecart_type"];
+
+				if($i + 1 < $nbEcartType)
+				echo "<br />";
+				}
+
+			echo "</td>";
+
+			echo "</tr>";
+		}
+
+		echo "<td>
+			<a target=\"_blank\" href=\"evaw031C.html?param =".base64_encode(" cm=" . $code_module .
+ 							" &cp=" . $code_programme .
+ 							" &nvp=" . $no_version_prog .
+							" &trm=" . $trimestre .
+							" &tea=" . $type_eval_actv .
+							" &cyc=" . $cycle) . " \"><u><font size=\"3\">Sommaire</font></u></a>";
+		echo "</td>";
+
+		echo "<td>&nbsp;";
+        echo "</td>";
+
+		echo "<td>" . $sommaire["cotes_emises"] . "/" . count($coursGroupes);
+		echo "</td>";
+
+		echo "<td>&nbsp;";
+		echo "</td>";
+
+		echo "<td>&nbsp;";
+		echo "</td>";
+
+		echo "<td>&nbsp;";
+		echo "</td>";
+
+		echo "<td>&nbsp;";
+		echo "</td>";
+
+		echo "<td>&nbsp;";
+		echo "</td>";
+
+		echo "<td>" . $sommaire["numerateur"] . " sur " . $sommaire["denominateur"] . " (" .
+			($sommaire["denominateur"]!=0?number_format((($sommaire["numerateur"] / $sommaire["denominateur"]) * 100),2):"0") . "%)";
+		echo "</td>";
+
+		echo "<td>" . $stats["moyenne"];
+		echo "</td>";
+        echo "<td>" . $stats["ecart_type"];
+        echo "</td>";
+		?>
+		</tr>
+	</table>
+
+</div>
+
+<?
+
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+ob_end_flush();
+?>

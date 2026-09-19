@@ -1,0 +1,904 @@
+<?
+/**********************************************************************************
+
+	Cette page permet d'afficher une analyse de clientèle (EEETP) pour un
+	secteur de regroupement de programmes. Par défaut tous les programmes du
+	secteur en paramètre sont présentés. Toutefois il est possible de regrouper
+	les programmes de premier cycle par module ou unité d'enseignement en cliquant
+	sur l'hyperlien "regroupement" au bas de la page.
+
+	Auteur: S.L.
+
+	modifié le:
+
+	24-07-03 N.P. standardisation
+	03-09-04 S.L. Utilisation de view pour prendre les archives (v_est_inscrit,
+					v_est_admis, v_bilan_ses_prog
+	15-10-04 S.L. Ne plus utiliser les view et améliorations pour tout générer
+					dans des variables sessions
+	25-02-05 S.L. Bug avec les archives qui double le nombre d'inscrits.
+	13-07-06 S.L. Définir $sessionEte dans request.inc à partir de $_REQUEST["sessionEte"]
+	13-04-07 S.L. Changement pour tenir compte des modifications apportées aux clarders et
+					secteurs de financement.
+	14-06-07 S.L. Changer EETP par EEETP.
+	5 Mars 2025 - C2-154339 - Guillaume Bérubé - Modification du code module 9.8 
+				  (devient 7.5) et du secteur E (devient 7)
+
+**********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//lien version imprimable
+$page = "analyses/detail_clientele_prog.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+	include($header);
+	?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+//fonction javascript**************************************************
+     echo '
+<SCRIPT>
+	function popUp(url) {
+		sealWin = window.open(url, "win", "toolbar=0,location=0,directories=0,status=1,menubar=1,scrollbars=1,resizable=1,width=500,height=450");
+		sealWin.focus();
+		self.name = "mainWin";
+	}
+
+	function soumetForme(url) {
+		document.Form1.action = url;
+		document.Form1.method = "POST";
+		document.Form1.submit();
+		fenetreAttente();
+	}
+	function alerte(mess) {
+		re = /¯/gi;
+		mess = mess.replace(re, "\'");
+		alert(mess);
+	}
+</SCRIPT>';
+
+
+	echo  '
+<form name="Form1">
+	<TABLE BORDER="0" WIDTH="100%" COLS="1">
+		<TR VALIGN="MIDDLE">
+			<TD ALIGN="CENTER" VALIGN="MIDDLE" WIDTH="100%">
+				<FONT size=3>
+					Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l\'enseignement
+				</FONT>
+			</TD>
+		</TR>
+	</TABLE>';
+	$exercice=substr($sessionEte,0,4);
+	echo  '
+	<P align=center>
+		EEETP pour le secteur '.$_REQUEST["secteur"].'<BR>
+		Exercice <B>'.$exercice.'-'.($exercice+1).'</B>
+	</P>';
+
+	/*	On crée une table de travail	*/
+
+	$sql = "declare global temporary table session.analyse_1 (
+	no_dept char(1) not null with default,
+	no_session char(5) not null with default,
+	sigle_cours varchar(9) not null with default,
+	grp_cours char(3) not null with default,
+	nb_credits decimal(4,2) not null with default,
+	fact_ratio_s float4 not null with default,
+	code_clarder char(4) not null with default,
+	code_secteur_f char(2) not null with default,
+	cycle_cours char(1) not null with default,
+	cdperm char(12) not null with default,
+	code_prog char(4) not null with default,
+	type char(1) not null with default,
+	code_instit char(6) not null with default,
+	code_instit_attach char(6) not null with default)
+	on commit preserve rows
+	with norecovery";
+
+	$sigare->executeSql($sql);
+
+	/*	On insère les cours inscrits pour les trimestres paramètres et le secteur
+	de regroupement passé en paramètre */
+
+	$tableIns = " est_inscrit ";
+	$sql = "insert into session.analyse_1
+	select o.no_dept,i.no_session,i.sigle_cours,i.grp_cours,nb_credits=0.0,
+	o.fact_ratio_s,code_clarder='    ',code_secteur_f='  ',cycle_cours=' ',
+	cdperm,code_prog,type=' ',code_instit='978003',code_instit_attach='      '
+	from $tableIns i,offre_crs_gr o
+	where i.no_session in
+	('".$_REQUEST["trimEte"]."','".$_REQUEST["trimAutomne"]."','".$_REQUEST["trimHiver"]."')
+	and o.no_session = i.no_session and i.sigle_cours = o.sigle_cours and
+	o.grp_cours = i.grp_cours and sta_ins in ('A','N') and";
+
+	if ($_REQUEST["secteur"]=='7')
+	$sql .= "
+	exists (select code_prog from programme p
+	where p.code_module_p = '7.5' and i.code_prog = p.code_prog)  ";
+	elseif ($_REQUEST["secteur"]=='F')
+	$sql .= "
+	exists (select code_prog from programme p
+	where p.code_module_p = '9.1' and i.code_prog = p.code_prog)";
+	elseif (!isset($_REQUEST["secteur"]))
+	$sql .= "
+	exists (select code_prog from programme p
+	where (p.code_module_p = ' ' or code_prog in ('3969','9999'))
+	and i.code_prog = p.code_prog)";
+	else
+	$sql .= "
+	exists (select code_prog from programme p, modules m
+	where p.code_module_p = m.code_module and
+	m.code_secteur_mod = '".$_REQUEST["secteur"]."' and
+	i.code_prog = p.code_prog) ";
+
+	$sigare->executeSql($sql);
+
+	$sql="update session.analyse_1 tt
+	from est_admis e
+	set
+	code_instit_attach = e.code_instit_attach
+	where
+	e.no_session = (SELECT MAX(no_session)
+	FROM est_admis
+	WHERE
+	code_prog = tt.code_prog AND
+	cdperm = tt.cdperm and
+	no_session <= tt.no_session) AND
+	tt.cdperm = e.cdperm and
+	tt.code_prog = e.code_prog and
+	TRIM(tt.code_instit_attach) != TRIM(e.code_instit_attach)";
+	$sigare->executeSql($sql);
+
+	/* À partir de l'été 2004, on ne calcule plus les étudiants d'ailleurs(hors Québec) qui viennent ici, mais plutôt les
+	étudiants d'ici qui vont ailleurs.	*/
+
+	$sql="delete from session.analyse_1
+	where no_session >= '20042' and code_prog in ('9985','9988','9989')
+	and code_instit_attach not like '\[0-9\]\[0-9\]\[0-9\]\[0-9\]\[0-9\]\[0-9\]'
+	escape '\'";
+	$sigare->executeSql($sql);
+
+	/*	À partir de l'été 2004 on calcule les étudiants d'ici allant ailleurs	*/
+	$sql = "insert into session.analyse_1
+	select no_dept='X',no_session,sigle_cours,grp_cours=' ',nb_credits=0.0,
+	fact_ratio_s=0.0,code_clarder='    ',code_secteur_f='  ',cycle_cours=' ',
+	cdperm,code_prog,type=' ',code_instit,code_instit_attach='      '
+	from bordereaux_transf i
+	where no_session in
+	('".$_REQUEST["trimEte"]."','".$_REQUEST["trimAutomne"]."','".$_REQUEST["trimHiver"]."')
+	and no_session >= '20042'
+	and sta_ins in ('A','N') and ";
+
+	if ($_REQUEST["secteur"]=='7')
+	$sql .= "
+	exists (select code_prog from programme p
+	where p.code_module_p = '7.5' and i.code_prog = p.code_prog)  ";
+	elseif ($_REQUEST["secteur"]=='F')
+	$sql .= "
+	exists (select code_prog from programme p
+	where p.code_module_p = '9.1' and i.code_prog = p.code_prog)";
+	elseif (!isset($_REQUEST["secteur"]))
+	$sql .= "
+	exists (select code_prog from programme p
+	where (p.code_module_p = ' ' or code_prog in ('3969','9999'))
+	and i.code_prog = p.code_prog)";
+	else
+	$sql .= "
+	exists (select code_prog from programme p, modules m
+	where p.code_module_p = m.code_module and
+	m.code_secteur_mod = '".$_REQUEST["secteur"]."' and
+	i.code_prog = p.code_prog) ";
+
+	$sigare->executeSql($sql);
+
+	$sigare->executeSql($sql);
+
+	/*	On va créer une table qui contiendra les trimestres paramètres et leur équivalent réel */
+
+	$sql="declare global temporary table session.sessions
+	as select distinct no_session,vrai_no_session='     '
+	from session.analyse_1
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	$sql="update session.sessions
+	set vrai_no_session='".substr($_REQUEST["sessionEte"],0,4).'3'."'
+	where right(no_session,1) = '3' ";
+	$sigare->executeSql($sql);
+
+	$sql="update session.sessions
+	set vrai_no_session='".(1+substr($_REQUEST["sessionEte"],0,4)).'1'."'
+	where right(no_session,1) = '1' ";
+	$sigare->executeSql($sql);
+
+	$sql="update session.sessions
+	set vrai_no_session='".$_REQUEST["sessionEte"]."'
+	where right(no_session,1) = '2' ";
+	$sigare->executeSql($sql);
+
+	/*	On met le nombre de crédits du cours */
+
+	$sql = "update session.analyse_1 a1 from cours_universel c
+	set nb_credits=c.nb_credits,
+	cycle_cours = c.cycle_cours
+	where a1.sigle_cours=c.sigle_cours
+	and c.code_instit = a1.code_instit";
+	$sigare->executeSql($sql);
+
+	/*	On met le code_clarder du cours */
+
+	$sql = "update session.analyse_1 a1 from cours_clarder c, session.sessions s
+	set code_clarder=c.code_clarder
+	where a1.sigle_cours=c.sigle_cours
+	and c.code_instit =a1.code_instit
+	and a1.no_session = s.no_session and
+	s.vrai_no_session between trim_deb_clarder and trim_fin_clarder";
+	$sigare->executeSql($sql);
+
+
+	/*	On met le code de secteur de financement du cours à partir de son clarder */
+
+	$sql="update session.analyse_1 a1 from clarder_financement c, session.sessions s
+	set code_secteur_f = c.code_secteur_f
+	where a1.code_clarder = c.code_clarder
+	and a1.no_session = s.no_session and s.vrai_no_session
+	between trim_deb_sect and trim_fin_sect";
+	$sigare->executeSql($sql);
+
+
+	/*  On crée une table qui contient la dernière version des programmes */
+
+	$sql="declare global temporary table session.max_prog as
+	select code_prog,no_version_prog=max(no_version_prog)
+	from programme where code_sta_pro = 'A'
+	group by code_prog
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	$sql="declare global temporary table session.programme as
+	select p.*
+	from programme p, session.max_prog s
+	where p.code_prog = s.code_prog and
+	p.no_version_prog = s.no_version_prog
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+
+	/*	On met le type de maîtrise correspondant au programme de l'étudiant
+	s'il y a lieu */
+
+	$sql="update session.analyse_1 a from session.programme p
+	set type=p.type_mait
+	where a.code_prog = p.code_prog";
+	$sigare->executeSql($sql);
+
+	/*	On met le cycle du programme pour les type B */
+
+	$sql="update session.analyse_1 a from session.programme p
+	set cycle_cours = cycle_prog
+	where a.code_prog = p.code_prog
+	and a.type = 'B'";
+	$sigare->executeSql($sql);
+
+
+
+	/**** 	Début du traitement des étudiants admis dans des programmes (maîtrise	****
+	ou doctorat) de type B.							****
+	Les étudiants inscrits dans un programme de maîtrise de type B depuis
+	plus de 4 trimestres ne sont plus calculés dans la clientèle en terme
+	de financement. Il en va de même pour les étudiants au doctorat de type
+	B inscrits depuis plus de 8 trimestres.					****/
+
+
+	/*	On crée la table analyse_1_1 contenant le plus ancien trimestre auquel était
+	inscrit l'étudiant dans son programme pour les programmes de type B à partir
+	de la première table de travail */
+
+	$sql="declare global temporary table session.analyse_1_1 as
+	select cdperm,code_prog,no_session=min(no_session)
+	from session.analyse_1
+	where type = 'B'
+	group by cdperm,code_prog
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	/*	On crée la table analyse_1_2 contenant la dernière admission au
+	programme trouvé dans analyse_1_1	*/
+
+	$sql="declare global temporary table session.analyse_1_2 as
+	select a.cdperm,a.code_prog,max_ses_adm=max(a.no_session)
+	from est_admis a, session.analyse_1_1 a11
+	where
+	a.cdperm = a11.cdperm and
+	a.code_prog = a11.code_prog and
+	a.no_session <= a11.no_session
+	group by a.cdperm,a.code_prog
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	/*	On crée la table analyse_2 contenant l'information des bilans trimestriels
+	des étudiants de la table analyse_1, et ce pour les trimestres inférieurs
+	ou égaux aux trimestres paramètres et qui ont un nombre de cours inscrits
+	> 0 et pour les maîtrise de type B 	*/
+
+	$sql="declare global temporary table session.analyse_2 as
+	select distinct b.* from bilan_sess_prog b, session.analyse_1 a
+	where a.cdperm = b.cdperm and a.code_prog = b.code_prog and
+	b.no_session <= a.no_session and b.nb_crs_act_prg > 0
+	and a.type = 'B'
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	/*	On enlève de analyse_2 les bilans qui sont antérieurs au dernier trimestre
+	d'admission de l'étudiant au programme 	*/
+
+	$sql="delete from session.analyse_2 a2
+	where exists (
+	select * from session.analyse_1_2 a12
+	where a2.cdperm = a12.cdperm and
+	a2.code_prog = a12.code_prog and
+	a2.no_session < a12.max_ses_adm)";
+	$sigare->executeSql($sql);
+
+
+	/*	On crée la table analyse_1_3 contenant les occurences de analyse_1
+	qui concernent des type B	*/
+
+	$sql="declare global temporary table session.analyse_1_3 as
+	select distinct cdperm,code_prog,no_session
+	from session.analyse_1
+	where type = 'B'
+	group by cdperm,code_prog,no_session
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+
+	/*	On crée analyse_3 qui contiendra le nombre de trimestres auquel l'étudiant
+	était inscrit après son admission	*/
+
+	$sql="declare global temporary table session.analyse_3 as
+	select a2.cdperm,a2.code_prog,a13.no_session,nb_sess=count(a2.no_session)
+	from session.analyse_2 a2, session.analyse_1_3 a13
+	where a13.cdperm = a2.cdperm and
+	a13.code_prog = a2.code_prog and
+	a2.no_session <= a13.no_session
+	group by a2.cdperm,a2.code_prog,a13.no_session
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	/*	ON enlève de analyse_1 les occurences concernant les étudiants inscrits
+	dans une maîtrise de type B qui ont plus de 4 trimestres inscrits	*/
+
+	$sql="delete from session.analyse_1 a1
+	where exists
+	(select * from session.analyse_3 a3 where
+	a3.cdperm = a1.cdperm and
+	a3.code_prog = a1.code_prog and
+	a3.nb_sess > 4 and a3.no_session = a1.no_session) and
+	a1.type = 'B' and a1.cycle_cours = '2'";
+	$sigare->executeSql($sql);
+
+	/*	ON enlève de analyse_1 les occurences concernant les étudiants inscrits
+	dans un doctorat de type B qui ont plus de 8 trimestres inscrits	*/
+
+	$sql="delete from session.analyse_1 a1
+	where exists
+	(select * from session.analyse_3 a3 where
+	a3.cdperm = a1.cdperm and
+	a3.code_prog = a1.code_prog and
+	a3.nb_sess > 8 and a3.no_session = a1.no_session) and
+	a1.type = 'B' and a1.cycle_cours = '3'";
+	$sigare->executeSql($sql);
+
+	/*	Si on veut un regroupement on remplace le code de programme par le code de
+	module responsable de ce programme	*/
+
+
+	if ($_REQUEST["regrp"] == "OUI"){
+	$sql="update session.analyse_1 a1
+	from programme p
+	set code_prog = p.code_module_p
+	where p.code_prog != p.code_module_p
+	and a1.code_prog = p.code_prog  and
+	p.no_version_prog = (select max(no_version_prog)
+	from programme
+	where code_prog = a1.code_prog)";
+	$sigare->executeSql($sql);
+	};
+
+
+	/****	Fin du traitement des type B		***************/
+
+
+	/**** 	Début du calcul des EEETP pour les programmes de type != B ****/
+
+	/*	On crée la table analyse_4 qui contiendra le nombre d'étudiants inscrits
+	par cours pour les étudiants qui ne sont pas dans un programme de type B */
+
+	$sql="declare global temporary table session.analyse_4 as
+	select code_prog,no_session,sigle_cours,grp_cours,nb_credits,fact_ratio_s,
+	code_clarder,code_secteur_f,cycle_cours,type,
+	nb_ins=count(cdperm)
+	from session.analyse_1
+	where type != 'B'
+	group by code_prog,no_session,sigle_cours,grp_cours,nb_credits,fact_ratio_s,
+	code_clarder,code_secteur_f,cycle_cours,type
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	/*	On applique les augmentations ou diminutions de clientèles pour chaque
+	trimestre */
+
+	if ($_REQUEST["augEte"] != "") {
+	$sql="update session.analyse_4
+	set nb_ins=nb_ins*(1+(float4(".$_REQUEST["augEte"].")/100))
+	where no_session = '".$_REQUEST[trimEte]."'";
+	$sigare->executeSql($sql);
+	}
+	if ($_REQUEST["augAutomne"] != "") {
+	$sql="update session.analyse_4
+	set nb_ins=nb_ins*(1+(float4(".$_REQUEST["augAutomne"].")/100))
+	where no_session = '".$_REQUEST[trimAutomne]."'";
+	$sigare->executeSql($sql);
+	}
+	if ($_REQUEST["augHiver"] != "") {
+	$sql="update session.analyse_4
+	set nb_ins=nb_ins*(1+(float4(".$_REQUEST["augHiver"].")/100))
+	where no_session = '".$_REQUEST[trimHiver]."'";
+	$sigare->executeSql($sql);
+	}
+
+	/*	On crée la table analyse_5 qui contiendra analyse_4 plus le nombre de crédits
+	étudiants, le nombre de eeetp, et le nombre d'activité que représente le cours	*/
+
+	$sql="declare global temporary table session.analyse_5 as
+	select a4.*,cred_etud=nb_credits*nb_ins,eetp=(money(nb_credits)*nb_ins)/30,
+	char('  ') as code_secteur,
+	money(0.0) as poids from session.analyse_4 a4
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	/* 	On crée la table analyse_6 qui sera la somme des eeetp par programmes,
+	cycle et trimestre	*/
+
+	$sql="declare global temporary table session.analyse_6 as
+	select code_prog,cycle_cours,no_session,som_eetp=sum(eetp)
+	from session.analyse_5 group by code_prog,cycle_cours,no_session
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+
+	/****	Fin du calcul des EEETP pour type != B		****/
+
+
+	/****	Début du calcul des EEETP pour type = B		****/
+
+	/*	On crée une table contenant les occurences de analyse_1 pour les programmes
+	de type = B	*/
+
+	$sql="declare global temporary table session.analyse_7 as
+	select distinct a1.cdperm,a1.code_prog,a1.no_session,
+	a1.cycle_cours
+	from session.analyse_1 a1
+	where a1.type = 'B'
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+
+	/*	On crée analyse_8 qui contiendra le nombre d'étudiants par programmes,
+	trimestres et cycle	*/
+
+	$sql="declare global temporary table session.analyse_8 as
+	select code_prog,no_session,cycle_cours,som_cdperm=count(cdperm)
+	from session.analyse_7
+	group by code_prog,no_session,cycle_cours
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+
+
+	/*	On augmente la clientèle selon les paramètres fournis	*/
+
+	if ($_REQUEST["augEte"] != "") {
+	$sql="update session.analyse_8
+	set som_cdperm=som_cdperm*(1+(float4(".$_REQUEST["augEte"].")/100))
+	where no_session = '".$_REQUEST[trimEte]."'";
+	$sigare->executeSql($sql);
+	}
+	if ($_REQUEST["augAutomne"] != "") {
+	$sql="update session.analyse_8
+	set som_cdperm=som_cdperm*(1+(float4(".$_REQUEST["augAutomne"].")/100))
+	where no_session = '".$_REQUEST[trimAutomne]."'";
+	$sigare->executeSql($sql);
+	}
+	if ($_REQUEST["augHiver"] != "") {
+	$sql="update session.analyse_8
+	set som_cdperm=som_cdperm*(1+(float4(".$_REQUEST["augHiver"].")/100))
+	where no_session = '".$_REQUEST[trimHiver]."'";
+	$sigare->executeSql($sql);
+	}
+
+
+
+	/*	On calcule les EEETP pour les type B dans analyse_9	*/
+
+	$sql="declare global temporary table session.analyse_9 as
+	select code_prog,no_session,cycle_cours,som_cdperm,
+	som_eetp=(som_cdperm*11.25)/30,
+	char('  ') as code_secteur,money(0.0) as poids
+	from session.analyse_8
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+	/*	On totalise les EEETP par programme, cycle et trimestre dans
+	analyse_10		*/
+
+	$sql="declare global temporary table session.analyse_10 as
+	select code_prog,cycle_cours,no_session,som_eetp=sum(som_eetp)
+	from session.analyse_9
+	group by code_prog,cycle_cours,no_session
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+
+	/*	On totalise les EEETP par programmes, cycle et trimestre dans
+	analyse_10_1		*/
+
+	$sql="declare global temporary table session.analyse_11 as
+	select a6.* from session.analyse_6 a6
+	union
+	select a10.* from session.analyse_10 a10
+	on commit preserve rows
+	with norecovery";
+	$sigare->executeSql($sql);
+
+
+	$sql="select nb_prog_mod=count(distinct code_prog)
+	from session.analyse_11";
+	$sigare->executeSql($sql);
+	while($sigare->recordSuivant()){
+	$nbProgMod=$sigare->Record["nb_prog_mod"];
+	}
+	/*	On calcule le nombre de programmes-modules pour savoir combien on aura besoin
+	de colonnes dans le tableau d'affichage */
+
+	echo  '
+	<TABLE BORDER=2 width="100%">
+		<TR>
+			<TH>&nbsp;</TH>
+			';
+
+			/*	On met dans un tableau les codes et noms des programmes ou modules et
+			on fait les entêtes de colonnes du tableau d'affichage avec le code
+			sur lequel on met un hyperlien pour voir le nom de programme ou module */
+
+			$sql="select distinct a11.code_prog,nom_long_pro
+			from session.analyse_11 a11, programme p
+			where a11.code_prog not like '%.%' and
+			a11.code_prog = p.code_prog
+			union
+			select distinct a11.code_prog,nom_long_pro=nom_long_module
+			from session.analyse_11 a11, modules m
+			where a11.code_prog like '%.%'
+			and a11.code_prog = m.code_module";
+			$sigare->executeSql($sql);
+			$ind_prog=1;
+			while($sigare->recordSuivant()){
+			$codeProg=$sigare->Record["code_prog"];
+			$nomProg=$sigare->Record["nom_long_pro"];
+			$tableProg[$ind_prog]=$codeProg;
+			echo  "
+			<TH>
+				<a href=\"javascript:void(0);\" onmouseover=\"return overlib('".
+				   addcslashes($nomProg,"'")."');\" onmouseout=\"return nd();\"\">".$codeProg.'</a>
+			</TH>';
+
+			$ind_prog++;
+			}
+			echo  '
+			<TH>TOTAL</TH>
+		</TR>';
+
+
+		echo  '
+		<TR>
+			<TD align=left colspan='.($nbProgMod+2).'><B>EEETP</B></TD>
+		</TR>';
+
+
+
+
+		$tableSes[1]=$_REQUEST["trimEte"];
+		$tableSes[2]=$_REQUEST["trimAutomne"];
+		$tableSes[3]=$_REQUEST["trimHiver"];
+
+
+		/* On affiche les EEETP   */
+
+		for ($noCycle=1; $noCycle < 4 ; $noCycle++) { /* par cycle */
+		$indCycle=true;
+		for ($compte=1; $compte	<4; $compte++) { /* pour chacun des trimestres * /
+			$sql="select code_prog,tot_eetp=sum(som_eetp)
+				from session.analyse_11 a11
+				where  cycle_cours = '" .$noCycle."' and
+				no_session = '".$tableSes[$compte]."' and
+				som_eetp !=0.0
+				group by code_prog";
+			$sigare->executeSql($sql);
+
+			$gTotEetp = 0;
+			$compteur=1;
+			$ind_prog=1;
+			$indSes=false;
+			while ($sigare->recordSuivant()) {
+			$codeProg=$sigare->Record["code_prog"];
+			$tot_eetp=$sigare->Record["tot_eetp"];
+			$indSes=true;
+			if ($gTotEetp == 0) {
+			if ($indCycle) {
+			echo '
+			<TR>
+				<TD align=left colspan='.($nbProgMod+2).'><B>Cycle '.$noCycle.'</B></TD>
+			</TR>';
+			$indCycle=false;
+			};
+			echo  "
+			<TR>
+				<TD nowrap align=right>Trimestre ".$tableSes[$compte]."</TD>";
+				};
+				while ($tableProg[$ind_prog]!= $codeProg and $ind_prog < $nbProgMod+1) {
+
+				echo  "
+				<TD>&nbsp;</TD>";
+				$ind_prog++;
+				};
+				if ($tableProg[$ind_prog]==$codeProg) {
+				echo "
+				<TD align=right nowrap>".(number_format($tot_eetp,2,"."," "))."</TD>";
+				$gTotEetp += $tot_eetp;
+				};
+				$ind_prog++;
+				};
+				if ($indSes) {
+				while ($ind_prog < $nbProgMod+1) {
+				echo  "
+				<TD>&nbsp;</TD>";
+				$ind_prog++;
+				};
+				echo  "
+				<TD align=right nowrap>".(number_format($gTotEetp,2,"."," "))."</TD>
+			</TR>";
+			};
+			};
+			/*	Le total pour un cycle donné */
+			$sql="select code_prog,tot_eetp=sum(som_eetp)
+			from session.analyse_11 a11
+			where  cycle_cours = '".$noCycle."' and
+			som_eetp != 0.0
+			group by code_prog";
+			$sigare->executeSql($sql);
+
+			$gTotEetp = 0;
+			$compteur=1;
+			$ind_prog=1;
+			$indCycle=false;
+			while ($sigare->recordSuivant()) {
+			$codeProg=$sigare->Record["code_prog"];
+			$tot_eetp=$sigare->Record["tot_eetp"];
+			$indCycle=true;
+			if ($gTotEetp == 0) {
+			echo  "
+			<TR>
+				<TD nowrap align=right>Ss-total cycle ".$noCycle."</TD>";
+				};
+				while ($tableProg[$ind_prog]!= $codeProg and $ind_prog < $nbProgMod+1) {
+
+				echo  "
+				<TD>&nbsp;</TD>";
+				$ind_prog++;
+				};
+				if ($tableProg[$ind_prog]==$codeProg) {
+				echo "
+				<TD align=right nowrap>".(number_format($tot_eetp,2,"."," "))."</TD>";
+				$gTotEetp += $tot_eetp;
+				};
+				$ind_prog++;
+				};
+				if ($indCycle) {
+				while ($ind_prog < $nbProgMod+1) {
+
+				echo  "
+				<TD>&nbsp;</TD>";
+				$ind_prog++;
+				};
+				echo  "
+				<TD align=right nowrap>".(number_format($gTotEetp,2,"."," "))."</TD>
+			</TR>";
+			};
+			};
+
+
+
+			/* Les EEETP pour tous les cycles  */
+
+			echo  '
+			<TR>
+				<TD colspan='.($nbProgMod+2).'><B>Tous cycles</B></TD>
+			</TR>';
+
+			for ($compte=1; $compte <4; $compte++) {
+							   $sql="select code_prog,tot_eetp=sum(som_eetp)
+			from session.analyse_11 a11
+			where no_session = '" .$tableSes[$compte]."' and
+							   som_eetp != 0.0
+							   group by code_prog";
+							   $sigare->executeSql($sql);
+
+				echo  "
+				<TR>
+					";
+					$gTotEetp = 0;
+					$ind_prog=1;
+					while ($sigare->recordSuivant()) {
+					$codeProg=$sigare->Record["code_prog"];
+					$tot_eetp=$sigare->Record["tot_eetp"];
+					if ($gTotEetp == 0) {
+					echo  "
+					<TD nowrap align=right>Trimestre ".$tableSes[$compte]."</TD>";
+					};
+					while ($tableProg[$ind_prog]!= $codeProg and $ind_prog < $nbProgMod+1) {
+
+					echo  "
+					<TD>&nbsp;</TD>";
+					$ind_prog++;
+					};
+					if ($tableProg[$ind_prog]==$codeProg) {
+					echo "
+					<TD align=right nowrap>".(number_format($tot_eetp,2,"."," "))."</TD>";
+					$gTotEetp += $tot_eetp;
+					};
+					$ind_prog++;
+					};
+					while ($ind_prog < $nbProgMod+1) {
+
+					echo  "
+					<TD>&nbsp;</TD>";
+					$ind_prog++;
+					};
+					echo  "
+					<TD align=right nowrap>".(number_format($gTotEetp,2,"."," "))."</TD>
+				</TR>";
+				};
+
+
+
+
+				$sql="select code_prog,tot_eetp=sum(som_eetp)
+				from session.analyse_11 a11 where
+				som_eetp != 0.0
+				group by code_prog";
+				$sigare->executeSql($sql);
+
+				echo  "
+				<TR>
+					";
+					$gTotEetp = 0;
+					$ind_prog=1;
+					while ($sigare->recordSuivant()) {
+					$codeProg=$sigare->Record["code_prog"];
+					$tot_eetp=$sigare->Record["tot_eetp"];
+					if ($gTotEetp == 0) {
+					echo  "
+					<TD nowrap><B>Grand total EEETP</B></TD>";
+					};
+					while ($tableProg[$ind_prog]!= $codeProg and $ind_prog < $nbProgMod+1) {
+
+					echo  "
+					<TD>&nbsp;</TD>";
+					$ind_prog++;
+					};
+					if ($tableProg[$ind_prog]==$codeProg) {
+					echo "
+					<TD align=right nowrap>".(number_format($tot_eetp,2,"."," "))."</TD>";
+					$gTotEetp += $tot_eetp;
+					};
+					$ind_prog++;
+					};
+					while ($ind_prog < $nbProgMod+1) {
+
+					echo  "
+					<TD>&nbsp;</TD>";
+					$ind_prog++;
+					};
+					echo  "
+					<TD align=right nowrap>".(number_format($gTotEetp,2,"."," "))."</TD>
+				</TR>";
+
+				echo  "
+	</TABLE>";
+	echo  '
+	°<table border=0 width="100%">
+		<tr>
+			<td align=center><a href="javascript:soumetForme(\'detail_clientele_prog.html?secteur='.$secteur.(($regrp=='OUI')?'':'&regrp=OUI').'\');">'.(($regrp=='OUI')?'Plus de d&eacute;tails':'Regroupement').'</a></td>
+		</tr>
+		<tr>
+			<td align=center><a href="javascript:soumetForme(\'clientele.html?type=prog\');">Tableau par secteur</a></td>
+		</tr>
+	</table>¬
+	<input type="hidden" name="sessionEte" value="'.$sessionEte.'">
+	<input type="hidden" name="trimEte" value="'.$_REQUEST[" trimEte"].'">
+	<input type="hidden" name="trimAutomne" value="'.$_REQUEST[" trimAutomne"].'">
+	<input type="hidden" name="trimHiver" value="'.$_REQUEST[" trimHiver"].'">
+	<input type="hidden" name="augEte" value="'.$_REQUEST[" augEte"].'">
+	<input type="hidden" name="augAutomne" value="'.$_REQUEST[" augAutomne"].'">
+	<input type="hidden" name="augHiver" value="'.$_REQUEST[" augHiver"].'">
+</form>';
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*777
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

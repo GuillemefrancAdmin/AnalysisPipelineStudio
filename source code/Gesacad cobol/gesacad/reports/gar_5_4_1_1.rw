@@ -1,0 +1,465 @@
+/***************************************************************************** 
+* Modifications:
+*
+* 2005-10-14 (FT) Problème de totaux (sum) .Ajouter le sigle et le groupe 
+*       04-07-29        A.D.    - Ajustement de la longueur du rapport de
+*                                 61 à 49 pour permettre l'impression en
+*                                 format PDF.
+      =================================================================
+      GAR_5_4_1_1 - ACTIVITÉS D'ENSEIGNEMENT SELON LE NOMBRE DE CRÉDITS
+	
+      =================================================================
+*/
+
+.name 	GAR_5_4_1_1
+.output gar_5_4_1_1.lis
+
+.setup
+   create table $tt_2  as
+	select d.no_session,d.no_dept,d.no_emp, d.code_ens,
+		d.sigle_cours,d.grp_cours,
+		pourc_tache=d.pourc_tache, c.cycle_cours, c.nb_credits
+	  from donne d, cours c
+	  where d.no_session >= '$session2'   and
+		d.no_session <= '$session1'  and
+		d.sigle_cours not in (select sigle_act_cc from activites_cc) and
+		d.sigle_cours = c.sigle_cours   and
+		d.pourc_tache  > 0.0  and
+		(d.etat_cours = ''  or  d.etat_cours = '1')
+	union
+
+	select d.no_session,d.no_dept,d.no_emp, d.code_ens,
+		d.sigle_cours,d.grp_cours,
+		pourc_tache=d.pourc_charg, c.cycle_cours, c.nb_credits
+	  from donne d, cours c
+	  where d.no_session >= '$session2'   and
+		d.no_session <= '$session1'  and
+		d.sigle_cours not in (select sigle_act_cc from activites_cc) and
+		d.sigle_cours = c.sigle_cours   and
+		d.pourc_charg  > 0.0  and
+		(d.etat_cours = ''  or  d.etat_cours = '1')
+	union
+
+	select d.no_session,d.no_dept,d.no_emp, d.code_ens,
+		d.sigle_cours,d.grp_cours,
+		pourc_tache=d.pourc_superv, c.cycle_cours, nb_credits= 99.00
+	  from supervise d, cours c
+	  where d.no_session >= '$session2'   and
+		d.no_session <= '$session1'  and
+		d.sigle_cours not in (select sigle_act_ss from activites_ss) and
+		d.sigle_cours = c.sigle_cours ;
+
+   create table $tt_4  as
+	select distinct no_dept, no_session, cycle_cours, nb_credits,
+	      nb_reg=0.00, nb_ant=0.00, nb_appoint=0.00, nb_charg=0.00, 
+	      nb_ss = 0.00, nb_autre=0.00, nb_rep=0.00, 
+	      nb_recher=0.00, nb_total=0.00
+	  from $tt_2 ;
+
+   create table $tt_3 as
+	select no_dept, no_session, cycle_cours, nb_credits,
+		nb_reg= sum(pourc_tache)
+	  from $tt_2 t2
+   	  where  (t2.code_ens = '1' or t2.code_ens = '2')   
+          group by no_dept, no_session, cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4 t4
+	from $tt_3 t3
+	set nb_reg= t3.nb_reg
+	where  
+	       t4.no_dept = t3.no_dept  and
+		t4.no_session = t3.no_session  and
+		t4.cycle_cours = t3.cycle_cours  and
+		t4.nb_credits = t3.nb_credits;
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select no_dept, no_session, cycle_cours, nb_credits,
+	 	nb_ant = sum(pourc_tache)
+	  from $tt_2 t2
+   	  where  t2.code_ens = 'B' 
+          group by no_dept, no_session, cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4 t4
+	from $tt_3 t3
+	set nb_ant = t3.nb_ant
+	where  
+	       t4.no_dept = t3.no_dept  and
+		t4.no_session = t3.no_session  and
+		t4.cycle_cours = t3.cycle_cours  and
+		t4.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select no_dept, no_session, cycle_cours, nb_credits,
+	 	nb_appoint = sum(pourc_tache)
+	  from $tt_2 t2
+   	  where  t2.code_ens = '3'
+          group by no_dept, no_session, cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4 t4
+	from $tt_3 t3
+	set nb_appoint =  t3.nb_appoint 
+	where  
+	       t4.no_dept = t3.no_dept  and
+		t4.no_session = t3.no_session  and
+		t4.cycle_cours = t3.cycle_cours  and
+		t4.nb_credits = t3.nb_credits;
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select no_dept, t2.no_session, cycle_cours, nb_credits,
+	 	nb_charg = sum(pourc_tache)
+	  from $tt_2 t2
+   	  where  t2.code_ens = '4'  
+          group by no_dept, t2.no_session, cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4 t4
+	from $tt_3 t3
+	set nb_charg =  t3.nb_charg
+	where  
+	       t4.no_dept = t3.no_dept  and
+		t4.no_session = t3.no_session  and
+		t4.cycle_cours = t3.cycle_cours  and
+		t4.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select no_dept, no_session, cycle_cours, nb_credits,
+	 	nb_ss = sum(pourc_tache) 
+	  from $tt_2 t2
+   	  where  t2.code_ens = '9'
+          group by no_dept, no_session, cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4 t4
+	from $tt_3 t3
+	set nb_ss =  t3.nb_ss
+	where  
+	       t4.no_dept = t3.no_dept  and
+		t4.no_session = t3.no_session  and
+		t4.cycle_cours = t3.cycle_cours  and
+		t4.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select no_dept, no_session, cycle_cours, nb_credits,
+	 	nb_autre = sum(pourc_tache)
+	  from $tt_2 t2
+   	  where  t2.code_ens not in ('1','2','3','9','B','C')  
+          group by no_dept, no_session, cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4 t4
+	from $tt_3 t3
+	set nb_autre =  t3.nb_autre 
+	where  
+	       t4.no_dept = t3.no_dept  and
+		t4.no_session = t3.no_session  and
+		t4.cycle_cours = t3.cycle_cours  and
+		t4.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select no_dept, no_session, cycle_cours, nb_credits,
+	 	nb_rep = sum(pourc_tache)
+	  from $tt_2 t2
+   	  where  t2.code_ens = 'C'
+          group by no_dept, no_session, cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4 t4
+	from $tt_3 t3
+	set nb_rep =  t3.nb_rep
+	where  
+	       t4.no_dept = t3.no_dept  and
+		t4.no_session = t3.no_session  and
+		t4.cycle_cours = t3.cycle_cours  and
+		t4.nb_credits = t3.nb_credits;
+
+
+   drop table $tt_3;
+   create table $tt_3 as
+	select no_dept, no_session, cycle_cours, nb_credits,
+	 	nb_total = sum(pourc_tache)
+	  from $tt_2 t2
+          where  t2.code_ens != 'C'
+          group by no_dept, no_session, cycle_cours, nb_credits
+          with location=(ii_database);
+
+   update $tt_4 t4
+	from $tt_3 t3
+	set nb_total =  t3.nb_total
+	where  
+	       t4.no_dept = t3.no_dept  and
+		t4.no_session = t3.no_session  and
+		t4.cycle_cours = t3.cycle_cours  and
+		t4.nb_credits = t3.nb_credits;
+
+
+
+.cleanup
+   drop table $tt_2, $tt_3 ;
+
+
+
+.query
+       select t.*, d.desc_dept 
+	from $tt_4  t, departement d
+	where  t.no_dept = d.no_dept 
+
+
+.sort	no_dept, no_session, cycle_cours, nb_credits
+.format nb_total(f10.2),nb_reg(f10.2),nb_ant(f10.2),nb_appoint(f10.2),
+	nb_charg(f10.2),nb_ss(f10.2),nb_autre(f10.2), nb_rep(f10.2)
+
+.formfeeds
+
+.header	REPORT
+	.pl 60
+	.leftmargin 1
+	.rightmargin 132
+
+.head	PAGE
+	.nl 
+	.pr 	"UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+	.rt
+	.pr 	"PAGE:" ,page_number(f3)
+	.nl 
+	.ce
+	.pr 	"ACTIVITÉS D'ENSEIGNEMENT SELON LE NOMBRE DE CRÉDITS"
+	.nl
+	.pr 	"(GAR_5_4_1)"
+	.ce
+	.pr 	left($session2, 4)(c4) "-"  left($session1, 4)(c4)
+
+        .rt .pr current_date(d'03/02/1901')
+	.nl 2
+
+
+
+.head	no_session
+	.newpage
+
+	.u  .pr	"DÉPARTEMENT: " desc_dept
+	.nl 2
+	.pr	"TRIMESTRE: " 
+		.if right(no_session,1) = '1'   
+		.then
+			.pr " HIVER " 
+		.elseif right(no_session,1) = '2'  
+		.then
+			.pr " ÉTÉ " 
+		     .else  .pr " AUTOMNE "
+		.endif
+		.pr left(no_session,4)(c4)
+	.nl
+	.nou
+
+
+.head	cycle_cours
+	.nl
+	.if break (no_session) 
+	.then
+		.t 40 .pr	
+	   "PMUN     PMUN      PMUN       PMUN      CHARGES   SUP. DE    AUTRES"
+		.t 115 .pr	
+  		"TOTAL    TÂCHES"
+		.nl
+		.t 40  .pr	
+	 "RÉG.    ANTICIP.  APPOINT  FD DE RECH.  DE COURS   STAGES   PERSONNES"
+		.t 115 .pr	
+		"        REPORTÉES"
+		.nl
+	.endif
+
+	.u  .pr	"CYCLE: " cycle_cours  .nou
+
+	.nl
+
+
+
+.detail
+	.if nb_credits = 99.00
+	.then
+		.nl
+		.pr	"SUPERVISION (EN ÉQUI-"
+	.else
+	   .if nb_total > 0  
+	   .then
+		.nl
+		.pr	"COURS DE " nb_credits ("zn.n")
+		.if nb_credits > 1.0
+		.then
+			.pr	" CRÉDITS"
+		.else
+			.pr	" CRÉDIT"
+	    	.endif
+	   .endif
+	.endif
+
+	.if nb_total > 0  
+	.then
+	    .t 37  
+		.pr nb_reg ("zzzz.zz") "   " 
+		.pr nb_ant ("zzzz.zz") "   " 
+		.pr nb_appoint ("zzzz.zz") "   "
+
+		.if nb_recher  > 0.00 
+		.then
+			.pr nb_recher  ("zzzz.zz") "      "
+		.else
+			.pr "             "
+	    	.endif
+
+		.pr nb_charg ("zzzz.zz") "   "
+		.pr nb_SS ("zzzz.zz") "   "
+
+		.if (nb_autre - nb_charg) > 0.00    
+		.then
+			.pr (nb_autre - nb_charg)  ("zzzz.zz") 
+	    	.endif
+
+		.t 112 .pr nb_total ("zzzzzn.nn") 
+		.t 123 .pr nb_rep ("zzzz.zz")
+	.endif
+
+
+	.if nb_credits = 99.00
+	.then
+		.nl
+		.pr	"VALENT DE 3 CRÉDITS)"
+	.else
+	   .if nb_total > 0  
+	   .then
+		.nl
+	   .endif
+	.endif
+
+
+
+.footer	cycle_cours
+	.t 35	.pr	
+    "--------------------------------------------------------------------------"
+	.t 109  .pr  "------------  ---------"
+
+	.nl  .t 37  
+		.pr sum(nb_reg) ("zzzz.zz") "   "
+		.pr sum(nb_ant) ("zzzz.zz") "   "
+		.pr sum(nb_appoint) ("zzzz.zz") "   "
+
+		.if sum(nb_recher)  > 0.00 
+		.then
+			.pr sum(nb_recher)  ("zzzz.zz") "      "
+		.else
+			.pr "             "
+	    	.endif
+
+		.pr sum(nb_charg) ("zzzz.zz") "   "
+		.pr sum(nb_SS) ("zzzz.zz") "   "
+
+		.if (sum(nb_autre) - sum(nb_charg)) > 0.00    
+		.then
+		  .pr (sum(nb_autre) - sum(nb_charg)) ("zzzz.zz") 
+		.endif
+
+		.t 112 .pr sum(nb_total) ("zzzzzn.nn") 
+		.t 123 .pr sum(nb_rep) ("zzzz.zz")
+
+	.nl 2 .t 37
+
+	.if sum(nb_total) > 0.00
+	.then
+		.pr 100 * sum(nb_reg) / sum(nb_total) ("zzzz.zz") 
+		.if (100 * sum(nb_reg) / sum(nb_total))  > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+
+		.pr	100 * sum(nb_ant) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_ant) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+
+		.pr	100 * sum(nb_appoint) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_appoint) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+
+		.pr	100 * sum(nb_recher) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_recher) / sum(nb_total)) > 0  
+		.then
+			.pr "%     "
+		.else
+			.pr "      "
+		.endif
+
+		.pr	100 * sum(nb_charg) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_charg) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+
+		.pr	100 * sum(nb_ss) / sum(nb_total) ("zzzz.zz") 
+		.if	(100 * sum(nb_ss) / sum(nb_total)) > 0  
+		.then
+			.pr "%  "
+		.else
+			.pr "   "
+		.endif
+
+
+		.if (sum(nb_autre) - sum(nb_charg)) > 0.00    
+		.then
+			.pr	
+	      100 * (sum(nb_autre) - sum(nb_charg)) / sum(nb_total) ("zzzz.zz") 
+		  .if (100 * (sum(nb_autre) - sum(nb_charg)) / sum(nb_total)) 
+			> 0 
+		  .then
+			.pr "%  "
+		  .else
+			.pr "   "
+		  .endif
+		.endif
+	.endif
+
+
+	.nl
+
+
+
+.footer	page
+	.need 8
+	.nl 3
+	.u  .pr	"NOTES:"  .nou
+	.t 8 .pr	"LES TÂCHES DES PMUN RÉGULIERS COMPRENNENT LES TÂCHES NORMALES "
+	    .pr "ET LES TÂCHES NORMALES PARTIELLES"
+	.NL
+	.t 8 .PR	"LES TÂCHES DES AUTRES PERSONNES COMPRENNENT TOUS LES AUTRES "
+	    .pr "TYPES DE TÂCHES TELS QUE LES CHARGES DE COURS"
+	.nl 2
+	.t 8 .pr	"PMUN = PROFESSEUR MEMBRE DE L'UNITÉ DE NÉGOCIATION"
+	.NL 
+	.t 8 .PR	"1.00 = 3 CRÉDITS"
+
+.footer	report
+	.noformfeeds
+

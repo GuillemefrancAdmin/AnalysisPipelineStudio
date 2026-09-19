@@ -1,0 +1,219 @@
+<?
+/***********************************************************************************
+
+	Cette page permet de spécifier le prof responsable d'un cours pour l'entrée
+	des résultats lorsqu'il y a plus d'un prof assigné au cours
+	
+	Auteur: S.L.
+	
+	modifié le: 23 juillet 2003 N.P. standardisation
+***********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Liste pour spécifier les responsables de cours";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+
+//fonctions javascript**************************************************
+?>
+<script language="JavaScript">
+function verifOk(nombreCours) {
+    verif = false;
+    for (i=0; i< nombreCours; i++) {
+       if (document.Form1.elements[i].value != "") verif = true;
+    };
+    if (verif) {
+      if (confirm("Voulez-vous réellement enregistrer officiellement ces reponsabilités?"))
+      {
+		document.Form1.action="officialise_resp.html"
+		document.Form1.submit();
+      }
+    } else {
+      alert("Aucune responsabilité n'a été spécifiée");
+    }
+}
+</script>
+
+<?
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+
+if (ereg('MSIE',$HTTP_USER_AGENT)) {
+     echo "<p align=center><FONT SIZE = 5>".$saisons[substr($_REQUEST["session"],4,5)-1]. " " . substr($_REQUEST["session"],0,4) . "</font></p><BR><BR>\n";
+} else {
+     echo "<p class=titre align=center>".$saisons[substr($_REQUEST["session"],4,5)-1]. " " . substr($_REQUEST["session"],0,4) . "</p><BR><BR>\n";
+};
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+$t1 = "tt_t_1" . $maintenant;
+$t2 = "tt_t_2" . $maintenant;
+
+/*	On crée une table contenant les assignations non officialisées pour les 
+	cours qui ne sont pas à ratio 	*/
+$sql = "declare global temporary table session.$t1 as 
+	select distinct t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,t.no_emp
+	 from entree_taches_prof t, offre_crs_gr o
+	 where t.no_dept = '".$_REQUEST["noDept"]."' 
+	 and t.no_session = '".$_REQUEST["session"]."' and 
+	 flag_off in ('0') and t.no_session = o.no_session and 
+	 t.sigle_cours = o.sigle_cours and t.grp_cours=o.grp_cours
+	 and o.ind_ratio_s = 'N' 
+    	 on commit preserve rows
+    	 with norecovery";
+$sigare->executeSql($sql);
+
+/*	On y ajoute les cours réguliers (DONNE) assignés officiellement .	*/
+$sql = "insert into session.$t1  
+	select distinct t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,t.no_emp
+	 from donne t 
+	 where t.no_dept = '".$_REQUEST["noDept"]."' 
+	 and t.no_session = '".$_REQUEST["session"]."' 
+	 and not exists (select * from activites_cc a
+	 where t.sigle_cours = a.sigle_act_cc)";
+$sigare->executeSql($sql);
+
+/*	On crée une 2ième table contenant le nombre de prof pour chacun des cours
+	de la première table */
+$sql = "declare global temporary table session.$t2 as 
+	select no_dept,no_session,sigle_cours,grp_cours,emp_resp='      ',
+	nb_prof=count(no_emp)
+	 from session.$t1 t
+	 group by  no_dept,no_session,sigle_cours,grp_cours
+    	 on commit preserve rows
+    	 with norecovery";
+$sigare->executeSql($sql);
+
+/*	On enlève de cette table les occurences où le nombre de profs est < 2 */
+$sql = "delete from session.$t2 where nb_prof < 2";
+$sigare->executeSql($sql);
+
+/*	On met dans la 2ième table, le nom du prof. responsable s'il existe */ 
+$sql = "update session.$t2 t2 from enseignant_responsable e
+	set emp_resp=no_emp
+	where t2.no_session = e.no_session and
+	t2.sigle_cours = e.sigle_cours and
+	t2.grp_cours = e.grp_cours";
+$sigare->executeSql($sql);
+
+/*	On met la table résultante dans un tableau */
+$sql = "select * from session.$t2 order by sigle_cours,grp_cours";
+$sigare->executeSql($sql);
+$nbCours=0;
+while ($sigare->recordSuivant()) {
+	$tableCours[$nbCours][1]=$sigare->Record["sigle_cours"];
+	$tableCours[$nbCours][2]=$sigare->Record["grp_cours"];
+	$tableCours[$nbCours][3]=$sigare->Record["emp_resp"];
+	$nbCours++;
+};
+
+/*	On va afficher les cours à responsabiliser */
+if (isset($tableCours)) {
+    for ($compte=0; $compte < $nbCours ; $compte++) {
+	if ($compte == 0) {
+		echo '
+     <form name=Form1 action="officialise_resp.html" method=post>
+	<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+	  <TR>
+	    <TH ALIGN="CENTER" WIDTH="45" >CODE</TH>
+	    <TH ALIGN="CENTER">GRP </TH>
+	    <TH ALIGN="CENTER">RESPONSABLE</TH>
+	  </TR>';
+	};	
+	echo '
+	  <TR>
+	    <TD ALIGN="LEFT" VALIGN="MIDDLE">'.$tableCours[$compte][1].'</TD>
+	    <TD ALIGN="LEFT" VALIGN="MIDDLE">'.$tableCours[$compte][2].'</TD>
+	    <TD ALIGN="LEFT">';
+/*	Un selectList contenant les profs assignés à ce cours */
+	echo '
+	      <SELECT NAME="hor[resp-'.$compte.']">
+		      <OPTION value="'.$tableCours[$compte][1].':'.$tableCours[$compte][2].':zz" '.((trim($tableCours[$compte][3]) == "") ? "selected" : "").' >Sp&eacute;cifiez l\'enseignant
+		';
+	$sql = "select t.no_emp,e.nom_emp,e.prenom_emp from session.$t1 t, employe e
+		where t.sigle_cours = '".$tableCours[$compte][1]."' and
+		t.grp_cours = '".$tableCours[$compte][2]."' 
+		and e.no_emp = t.no_emp order by 
+		nom_emp,prenom_emp";
+	$sigare->executeSql($sql);
+
+	while ($sigare->recordSuivant()) {
+		$noEmp=$sigare->Record["no_emp"];
+		$nom=trim($sigare->Record["nom_emp"]).",".trim($sigare->Record["prenom_emp"]);			
+		echo '	      <OPTION value="'.$tableCours[$compte][1].':'.$tableCours[$compte][2].':'.$noEmp.'"'. (($noEmp == $tableCours[$compte][3])? "selected" : ""). '>'.trim($nom).'-'.trim($noEmp)."\n";
+	};
+	echo '	     
+	      </select>
+	    </TD>
+	  </TR>';
+    };
+    
+    echo '
+	</TABLE>
+     <INPUT TYPE="hidden" NAME="session1" VALUE="'.$session.'" >
+     <INPUT TYPE="hidden" NAME="noDept1" VALUE="'.$noDept.'" >
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="center" WIDTH="100%">
+	     <INPUT TYPE="BUTTON" NAME="Submit1" VALUE="Enregistrer" ONCLICK="verifOk('.$nbCours.');">
+	    </TD>
+	  </TR>
+	</TABLE></form>';
+
+} else {
+	echo "<P align=\"center\"><H2>Il n'y a aucune responsabilit&eacute; &agrave; enregistrer pour ce d&eacute;partement.</h2></p>";
+};
+echo '
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="CENTER" >
+	        <A href="entree_taches.html?noDept='.$noDept.'&session='.$session.'">Retour</A></TD>
+	  </TR>
+	</TABLE>';
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

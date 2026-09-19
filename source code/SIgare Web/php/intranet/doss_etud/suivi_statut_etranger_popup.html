@@ -1,0 +1,73 @@
+<?
+ob_start();
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=2;
+
+//inclure les fichiers importants avant le header
+include($request_var); //récupération des variables de session
+
+
+// Inclure le header
+include($header);
+
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+?>
+<html>
+
+<head></head>
+<script type="text/javascript">
+	function SetterLeFocus()
+		{
+			window.focus();
+		}
+</script>
+
+
+<body onload=SetterLeFocus()>
+	
+<link href="../css/suivi_statut_etranger.css" rel="stylesheet" type="text/css" media="screen" />
+
+<p class="messageerreur"> Avertissement <BR>
+	Les changements suivants ont été fait dans le bilan de l'étudiant </p>
+<?
+$item = explode("|",$_REQUEST["message"]);
+print "<TABLE class='tab_popup_page'  border=0 cellspacing=0 cellpadding=0>
+				<TR>
+					<TH colspan=4>"
+						. $_SESSION["code_perm"] .
+					"</TH>
+				</TR>
+				<TR>
+					<TD>Trimestre</TD>
+					<TD>Champs</TD>
+					<TD>AVANT</TD>
+					<TD>APRES</TD>
+				</TR>";
+
+for ($index=1; $index < count($item); $index += 1)
+	{
+		$sousitem = explode (";",$item[$index]);
+		if ($sousitem[0]=="AVANT")
+				print "<TR><TD>" . $sousitem[1] . "</TD><TD>" . $sousitem[2] . "</TD><TD>". $sousitem[3] . "</TD>";
+		else
+				print "<TD>" . $sousitem[3] . "</TD></TR>"; 
+	}
+
+print "</TABLE>";
+?>
+<div id="btn_close_container">
+<input type='button' name='btn_fermer' value='Fermer' onclick='self.close();'>
+</div>
+</body>
+
+
+
+
+
+

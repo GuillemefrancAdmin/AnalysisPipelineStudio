@@ -1,0 +1,96 @@
+<?
+/*******************************************************************************************
+
+	Cette page génère le code javascript qui permettra, pour la page appelante, d'afficher dans
+	un deuxième selectlist les programmes selon le regroupement de programmes spécifié
+	dans un premier selectlist et recu en paramètre.
+
+	Auteur: S.L.
+
+	Modifications:
+
+	27-01-12	M.L.	Modification pour permettre de voir les programme 3#02 et 3*02 dans Tous les
+						Programmes 3.
+	16-06-05	N.P.	Modification du remote scripting
+	05-07-05	S.L.	Mettre TOUS au début du selectlist
+	25-08-05	S.L.	Ajout du code de programme dans le selectlist
+	20-12-05	S.L.	Donner la possibilité de voir tous les programmes de tous les secteurs 
+
+*******************************************************************************************/
+// Header à ajouter en début de page
+// Inclure le fichier de configuration
+ob_start();
+//session_start();
+include("config/config.php");
+$besoinSigare=1;
+
+include($ouvre_base);
+$typeMod=strlen($_REQUEST["module"]);
+echo "#" . $_REQUEST["module"];
+switch ($typeMod) {
+	case 1:
+		if ($_REQUEST["module"]=='0')
+			$whereMod = "";
+	/*	module du type 1.  => on veut tous les programmes du secteur   */
+	case 2:
+		if (substr($_REQUEST["module"],1,1) == ".")
+			$whereMod = " and code_module_p like '".substr($_REQUEST["module"],0,1)."%' ";
+		break;
+	case 3:
+/*	module du type 1.0  => on veut tous les programmes de cycle 1 du secteur   */
+		if (substr($_REQUEST["module"],1,2) == ".0")
+			$whereMod = " and code_module_p like '".substr($_REQUEST["module"],0,2)."%' and cycle_prog = '1' ";
+		else 
+			$whereMod = " and code_module_p = '".$_REQUEST["module"]."' ";
+		break;
+	case 4:
+/*	module du type 1.00  => on veut tous les programmes de cycles supérieurs du secteur   */
+		if (substr($_REQUEST["module"],1,3) == ".00")
+			$whereMod = " and code_module_p like '".substr($_REQUEST["module"],0,2)."%' and cycle_prog > '1' ";
+		else 
+			$whereMod = " and code_module_p = '".$_REQUEST["module"]."' ";
+		break;
+
+	default:
+		break;
+}
+$tableProg[0][0]="TOUS";
+$tableProg[0][1]="Tous les programmes";
+$n=1;
+$sql="select distinct code_prog,nom_prog from programme where code_sta_pro = 'A'
+		$whereMod   
+		order by code_prog";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()){
+	$tableProg[$n][0]=$sigare->Record["code_prog"];
+	$tableProg[$n][1]=$sigare->Record["code_prog"].":".$sigare->Record["nom_prog"];
+	$n++;
+}
+
+$nbProg=$n;	
+
+$script="";
+$script = "<script language='javascript'>\n";
+$script.="tableprog=new Array(".$nbProg.");\n";
+
+for ($i = 0 ; $i < $nbProg; $i++)
+{
+	$script .= "tableprog[".$i."]=new Array(\"".$tableProg[$i][0]."\",\"".$tableProg[$i][1]."\");\n";
+}
+
+$script .= "window.parent." . $_REQUEST["retour"]."(tableprog);\n";
+$script .= "</script>\n";
+
+print $script;
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+
+// Fermeture des bases de données
+include($ferme_base);
+
+// Impression de l'output
+ob_end_flush();
+?>

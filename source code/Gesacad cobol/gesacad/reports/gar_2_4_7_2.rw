@@ -1,0 +1,273 @@
+/*******************************************************************************
+  Modifier:
+
+  2008-08-22 (NP) Suite au passage de Ingres 2.6 à Ingres 2006 les CONCATs
+                  ne retourne pas les mêmes valeurs qu'auparavant.
+                  Donc tous les CONCAT ont été changer pour EXISTS
+  2007-04-03 (FT) Enlever le croisement avec MODULES (dans le QUERY)
+        et faire la sélection des modules dans l'offre de cours
+  2005-08-02 (FT) Modifier le mot MODULE par REGROUPEMENT DE PROG.
+       et le mot SESSION pour TRIMESTRE
+  25-06-2003 (FT) Ajouter et imprimer le nbre de c.c. distincts
+********************************************************************************
+
+      GAR_2_4_7_2 - LISTE DES CHARGÉS DE COURS AYANT DONNÉ DES COURS
+                    POUR UN DES PROGRAMMES D'UN REGROUPEMENT SPÉCIFIQUE
+                    (possibilité d'une ou plusieurs sessions)
+      ===============================================================
+   */
+
+.name   GAR_2_4_7_2
+.output gar_2_4_7_2.lis
+.pl 60
+.rm 132
+
+.setup
+
+ set lockmode session where readlock=nolock;
+
+ create table $t_1 as
+   select no_session=max(no_session),   no_emp
+        from a_un_sta_ens
+        where no_session != ' '
+        group by no_emp
+        with location = (ii_database);
+
+ create table $t_2 as
+   select       a.no_emp,       a.no_session,   a.code_sta_ens
+        from a_un_sta_ens a, $t_1 b
+        where   a.no_emp = b.no_emp and
+                a.no_session = b.no_session and
+                (a.code_sta_ens = '05' OR
+                a.code_sta_ens = '06')  and
+                a.code_sta_ens in (select code_sta_ens from $tab_stat) and
+                (a.no_session<='$s1' or
+                 a.no_emp in  (select no_emp from a_un_pnt)  or
+                 a.no_emp in  (select no_emp from a_un_pnt_sup))
+        with location = (ii_database);
+
+/**************
+ create table $t_4 as
+   select distinct      cb.sigle_cours, p.code_module_p
+        from cours_bloc cb, programme p
+        where p.code_prog = cb.code_prog and
+              p.code_module_p in (select code_module from $tab_modu)
+        with location = (ii_database);
+********************/
+
+ create table $T_4 as
+    select      f.sigle_cours,  code_module_p=f.code_module,  f.grp_cours,
+                f.no_session
+        from offre_crs_gr f
+        where   f.code_module in  (select code_module from $tab_modu) and
+                f.no_session>='$s2' and
+                f.no_session<='$s3'
+ with location = (ii_database);
+
+ create table $t_3 as
+   select       d.no_emp,       d.no_session,
+                d.code_ens,     d.grp_cours,    d.sigle_cours,
+                d.no_dept,      d.code_attrib,  d.etat_cours,
+                d.pourc_tache,  d.pourc_charg,  d.ses_ant_rep
+        from donne d
+        where   d.no_session>='$s2' and
+                d.no_session<='$s3' and
+/* 2008-08-22 NP Changer CONCAT pour exists */          
+                exists
+                (select no_session, sigle_cours, grp_cours from $t_4 t4
+                where t4.no_session = d.no_session and
+                t4.sigle_cours = d.sigle_cours and
+                t4.grp_cours = d.grp_cours) and
+                d.no_emp in(select no_emp from $t_2)
+/*              
+                concat(concat(no_session,sigle_cours),grp_cours)
+                 in (select concat(concat(no_session,sigle_cours),grp_cours)
+                        from $t_4) and
+                d.no_emp in(select no_emp from $t_2)
+*/              
+        with location = (ii_database);
+
+ create table $t_5 as
+   select d.no_emp,     a.code_sta_ens, d.no_session,
+          d.code_ens,   t.sigle_cours,  d.grp_cours,
+          d.no_dept,    d.code_attrib,  d.etat_cours,
+          d.pourc_tache,d.pourc_charg,  d.ses_ant_rep,
+          nb_superv=0.0, pourc_superv=0.0,      t.code_module_p, cpt_emp = 0,
+          nom_module='                             '
+        from employe e, $t_3 d, $t_2 a, $t_4 t
+        where   a.no_emp=d.no_emp and
+                t.no_session = d.no_session  and
+                t.sigle_cours = d.sigle_cours and
+                t.grp_cours = d.grp_cours and
+                e.dat_depart= ' ' and
+                e.no_emp = d.no_emp
+        with location = (ii_database);
+
+ create table $t_6 as
+         select s.no_emp,       s.no_session,
+                s.code_ens,     s.grp_cours,
+                s.no_dept,      s.sigle_cours,
+                s.nb_superv,    s.pourc_superv
+        from supervise s
+        where   s.no_session>='$s2' and
+                s.no_session<='$s3' and
+/* 2008-08-22 NP Changer CONCAT pour exists */                  
+                exists
+                (select no_session, sigle_cours, grp_cours from $t_4 t4
+                where t4.no_session = s.no_session and
+                t4.sigle_cours = s.sigle_cours and
+                t4.grp_cours = s.grp_cours) and
+/*              
+                concat(concat(no_session,sigle_cours),grp_cours)
+                 in (select concat(concat(no_session,sigle_cours),grp_cours)
+                        from $t_4) 
+*/                      
+                s.no_emp in(select no_emp from $t_2) AND
+                S.code_ens != '9'
+        with location = (ii_database);
+
+ insert into $t_5 (no_emp,      code_sta_ens,   no_session,
+                code_ens,       sigle_cours,    grp_cours,
+                no_dept,        code_attrib,    etat_cours,
+                pourc_tache,    pourc_charg,    ses_ant_rep,
+                nb_superv,      pourc_superv,   code_module_p, cpt_emp,
+                nom_module)
+        select  s.no_emp,       a.code_sta_ens,         s.no_session,
+                s.code_ens,     t.sigle_cours,          s.grp_cours,
+                s.no_dept,      code_attrib=' ',        etat_cours=' ',
+                pourc_tache=0.0,        pourc_charg=0.0,        ses_ant_rep=' ',
+                s.nb_superv,    s.pourc_superv, t.code_module_p , cpt_emp = 0,
+                nom_module=' '
+        from employe e, $t_6 s, $t_2 a, $t_4 t
+        where   a.no_emp=s.no_emp and
+                t.no_session = s.no_session  and
+                t.sigle_cours = s.sigle_cours and
+                t.grp_cours = s.grp_cours and
+                e.dat_depart= ' ' and
+                e.no_emp = a.no_emp;
+
+ drop table $t_1;
+ create table $t_1 as
+   select cpt_emp = count(distinct no_emp)
+        from $t_5  group by no_emp ;
+
+ drop table $t_2;
+ create table $t_2 as
+   select cpt_emp = sum(t1.cpt_emp)
+        from $t_1  t1 ;
+
+  update $t_5 t5
+    from modules m
+    set nom_module = m.nom_module
+    where  m.code_module = t5.code_module_p;
+
+
+.CLEANUP
+ drop table $t_1;
+ drop table $T_2;
+ drop table $T_3;
+ drop table $t_4;
+ drop table $t_6;
+ drop table $t_5;
+
+.query
+        retrieve (no_emp=EMPLOYE.no_emp,
+                  nom_emp=EMPLOYE.nom_emp,
+                  prenom_emp=EMPLOYE.prenom_emp,
+                  no_session=$t_5.no_session,
+                  code_sta_ens=$t_5.code_sta_ens,
+                  no_dept=$t_5.no_dept,
+                  code_ens=$t_5.code_ens,
+                  sigle_cours=$t_5.sigle_cours,
+                  grp_cours=$t_5.grp_cours,
+                  etat_cours=$t_5.etat_cours,
+                  pourc_tache=$t_5.pourc_tache,
+                  pourc_charg=$t_5.pourc_charg,
+                  ses_ant_rep=$t_5.ses_ant_rep,
+                  nb_superv=$t_5.nb_superv,
+                  pourc_superv=$t_5.pourc_superv,
+                  code_module = $t_5.code_module_p,
+                  cpt_emp = $t_5.cpt_emp ,
+                  nom_module = $t_5.nom_module)
+                where
+                        EMPLOYE.no_emp = $t_5.no_emp
+
+.sort code_module, nom_emp, prenom_emp, no_emp, no_session
+.format nb_superv,pourc_charg,pourc_superv("zn.nn")
+.formfeeds
+
+.header PAGE
+        .nl     .pr "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+                .rt .pr "PAGE:" ,page_number(f3)
+        .nl     .pr "(GAR_2_4_7_2)"
+                .t 48 .pr  "LISTE DES CHARGÉS DE COURS AYANT DONNÉ DES COURS"
+                .rt .pr  current_date(d'03/02/1901')
+        .NL     .T 46 .PR "DANS UN DES PROGRAMMES DU REGROUPEMENT :"
+                .pr " " .pr nom_module
+        .NL     .t 50 .PR "DU TRIMESTRE " $s2 " AU TRIMESTRE " $s3
+        .nl     .t 0 .pr "REGROUPEMENT DE PROG.: " .pr code_module
+                .pr " " .pr nom_module
+        .nl 2    .t 1 .pr "MATR." .t 10 .pr "NOM" .t 31 .pr "PRÉNOM"
+                .t 53 .pr "STATUT" .t 61 .pr "TRIMEST." .t 70 .pr "DÉPT."
+                .t 76 .pr "ENS." .t 82 .pr "COURS" .t 91 .pr "GRP" .t 96 .pr "ÉT."
+                .t 101 .pr "%CHARGE  SES.ANT.  NBSUP.  %SUP"
+        .nl     .t 1 .pr "=====" .t 10 .pr "===" .t 31 .pr "======"
+                .t 53 .pr "======" .t 61 .pr "=======" .t 70 .pr "====="
+                .t 76 .pr "====" .t 82 .pr "=====" .t 91 .pr "===" .t 96 .pr "==="
+                .t 101 .pr "=======  ========  ======  ===="
+        .nl 2
+
+.header code_module
+        .newpage 1
+
+.header NO_EMP
+        .t 1 .pr no_emp .t 10 .pr nom_emp .t 31 .pr prenom_emp
+        .t 55 .pr code_sta_ens
+
+.head NO_SESSION
+        .if ((line_number < 11) and page_number != 1) .then
+                .t 1 .pr no_emp .t 10 .pr nom_emp .t 31 .pr prenom_emp
+                .t 55 .pr code_sta_ens
+        .endif
+        .t 63 .pr no_session
+
+
+.detail
+        .if ((line_number < 10) and  page_number != 1) .then
+                .t 1 .pr no_emp .t 10 .pr nom_emp .t 31 .pr prenom_emp
+                .t 55 .pr code_sta_ens
+                .t 63 .pr no_session
+        .endif
+        .t 71 .pr no_dept .t 77 .pr code_ens .t 81 .pr sigle_cours
+        .t 92 .pr grp_cours .t 97 .pr etat_cours
+        .if pourc_charg != 0  .then
+                .t 102 .pr pourc_charg
+        .endif
+
+        .t 112 .pr ses_ant_rep
+        .if nb_superv != 0  .then
+                .t 121 .pr nb_superv .t 127 .pr pourc_superv
+        .endif
+        .nl
+
+.foot code_module
+   .nl 3 .pr
+        "NOMBRE DE CHARGES DE COURS SÉLECTIONNÉS: " countu(no_emp)("zzzzn")
+   .nl  .pr
+        "NOMBRE DE COURS/GROUPE/TRIMESTRE       : " count(sigle_cours)("zzzzn")
+
+.foot NO_EMP
+        .nl
+
+.foot NO_SESSION
+        .nl
+
+.footer REPORT
+   .nl 5 .pr
+        "GRAND TOTAL :"
+   .nl 2 .pr
+    "    NOMBRE DE CHARGES DE COURS SÉLECTIONNÉS: " countu(no_emp)("zzzzzn")
+   .nl  .pr
+    "    NOMBRE DE COURS/GROUPE/TRIMESTRE       : " count(sigle_cours)("zzzzzn")
+   .nl 3 .pr
+    "    NOMBRE DE CHARGES DE COURS DISTINCTS...: " cpt_emp("zzzzzn")

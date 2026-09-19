@@ -1,0 +1,185 @@
+<?
+/***********************************************************************************
+
+	Cette page permet de spécifier dans un département, les enseignants
+	pour lesquels on veut l'impression d'un bordereau de résultat papier. La 
+	page reçoit en patamètre la variable $type avecc la valeur "en" ou "cc"
+	selon qu'on veuille la liste pour les professeurs ou les chargés de cours et 
+	les superviseurs de stages. 
+	
+	La case est cochée pour ceux qui désirent un bordereau papier.
+	
+	L'enregistrement des données se fait par la même page avec le paramètre maj=1.
+	
+	la variable hor[] contient les valeurs courantes et la variable horavant[] 
+	contient les valeurs lors du chargement initial de la page.
+	
+	Auteur: S.L.
+	
+	modifié le: 
+	
+	23-07-03 N.P. standardisation
+	12-05-04 S.L. Tenir compte de la date de départ dans la sélection des prof.
+***********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Impression des bordereaux";
+
+//lien version imprimable
+$page = "entree_result_web.html?version=imp&vide=" . $maintenant;
+
+/* Par défaut la liste est par professeurs */
+if (!isset($type)) $type="en";
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+/*	si maj=1 on veut la mise à jour */
+if ($maj=="1" ) include ('valide_entree_result_web.html');
+$chaine='
+
+<!-- fonctions javascript*******************************************-->
+<SCRIPT>
+function popUp(url) {
+	sealWin=window.open(url,"win","toolbar=0,location=0,directories=0,status=1,menubar=1,scrollbars=1,resizable=1,width=500,height=450");
+	sealWin.focus();
+	self.name = "mainWin"; 
+}
+function verifOk(ens) {
+	if (ens == "en") {
+		if (confirm("Voulez-vous réellement enregistrer ces modifications?"))
+		{
+			document.Form1.action="entree_result_web.html?maj=1&noDept='.$noDept.'&type='.$type.'";
+			document.Form1.submit();	
+		}
+	} else {
+		if (ens == "cc") {
+			document.Form1.action="entree_result_web.html?noDept='.$noDept.'&type=cc";
+			document.Form1.submit();	
+		} else {
+			document.Form1.action="entree_result_web.html?noDept='.$noDept.'&type=en";
+			document.Form1.submit();		
+		}
+	}		
+}
+</SCRIPT>';	
+
+$chaine .= '
+<P>LISTE DES <b>'.(($type=="en")?"PROFESSEURS":"CHARG&Eacute;S DE COURS").'</b> POUR LA SP&Eacute;CIFICATION DE L\'IMPRESSION DES BORDEREAUX PAPIER </P>
+°
+<p align=center>Pour voir les <a href="javascript:verifOk(\''.(($type=="en")?"cc":"en1").'\')">'.
+      (($type=="en")?"Charg&eacute;s de cours":"Professeurs").'</a>
+¬
+<form name="Form1" method="post" action="entree_result_web.html">
+<TABLE BORDER=2 width="100%">
+  <TR>
+    <TH>MATRICULE</TH>
+    <TH>NOM PR&Eacute;NOM</TH>
+    <TH>IMPRESSION</TH>
+  </TR>';
+   
+if ($type=="en") { /* pour les professeurs */
+        $sql = "select no_emp, nom=concat(squeeze(nom_emp),concat(' ',squeeze(prenom_emp))),imp_border
+     		from employe e, departement d where e.no_uni_adm = d.no_uni_adm and
+     		d.no_dept = '$noDept' and code_sta_ens in ('01','02','13','14','15','16','17') 
+     		and (e.dat_depart = ' ' or e.dat_depart > 'TODAY') order by nom";     
+
+} else { /* pour les chargés de cours et superviseurs qui sont sur la liste de pointage */
+        $sql = "select distinct no_emp, nom=concat(squeeze(nom_emp),concat(' ',squeeze(prenom_emp))),imp_border
+     		from employe e, departement d  where e.no_uni_adm = d.no_uni_adm and
+     		d.no_dept = '$noDept' and no_emp in (
+     		select no_emp from a_un_pnt)
+     		union
+     		select distinct no_emp, nom=concat(squeeze(nom_emp),concat(' ',squeeze(prenom_emp))),imp_border
+     		from employe e, departement d  where e.no_uni_adm = d.no_uni_adm and
+     		d.no_dept = '$noDept' and no_emp in (select no_emp from a_un_pnt_sup)
+     		order by nom";     
+}    	
+$nb_occ = 0;
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$noEmp = $sigare->Record["no_emp"];	     	
+     	$nom = $sigare->Record["nom"];
+     	$impBorder = $sigare->Record["imp_border"];
+
+	$chaine.='
+	  <TR>
+	    <TD ALIGN="LEFT">'.$noEmp.'</TD>
+	    <TD ALIGN="LEFT">'.$nom.'</TD>
+	';
+
+	$chaine .= '<td align = center><input type="checkbox" name= "hor['."$noEmp".']" '.(($impBorder == 'O')?'CHECKED':'').'>
+		<input type="hidden" name= "horavant['."$noEmp".']" value="'.$impBorder.'"> </TD>';
+	
+	$chaine .= '
+	  </TR>';
+	$nb_occ++;
+		
+}; /* while */
+     
+if ($nb_occ == 0) {
+	echo("<p align=center> Aucune occurence trouvée"); 
+} else {
+		$chaine.='
+	</table>
+      <center>°<input type="button" name="soumet" value="Enregistrer" onclick="return verifOk(\'en\');">¬</center>
+      </form></basefont>';
+}
+echo $chaine;
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

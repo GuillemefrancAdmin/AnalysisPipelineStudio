@@ -1,0 +1,106 @@
+<?
+/********************************************************************************
+
+	Fichier :	remote_province.html
+	Description :	Cette page liste les provinces
+	Date :		04 avril 2005
+	Auteurs:	Nicolas Proulx
+
+	Modifications :
+	
+	19-07-07 S.L. Enlever la connection au axpchc2	
+
+********************************************************************************/
+
+
+/******************************************************************
+		Initialisation des paramètres de la page
+******************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fonctions
+include ($fonctions_dip);
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+// ******************************************************
+// *		Affichage de la page			*
+// ******************************************************
+
+$pays = $_REQUEST["pays"];
+
+//construction de la requete de récupération des provinces
+$sql =  "select desc_prov, code_prov from province ";
+
+if($pays == "001") //Canada
+	$sql .=	"where (code_prov > '001' and code_prov < '050') ";
+
+if($pays == "050") //USA
+	$sql .=	"where (code_prov > '050' and code_prov < '160') ";
+	
+if($pays != "001" && $pays != "050") //Autre
+	$sql .=	"where code_prov = '".$pays."' ";
+
+$sql .=	"order by desc_prov";
+
+$i=0;	
+$sigare->executeSql($sql);
+
+while($sigare->recordSuivant())
+{
+	$code_prov = $sigare->Record["code_prov"];
+					  	
+	$desc_prov = trim($sigare->Record["desc_prov"]);
+	$desc_prov = ucfirst(strtolower($desc_prov));
+	
+	$tableprov[$i][0] = $code_prov;
+	$tableprov[$i][1] = $desc_prov;
+	$i++;
+}
+
+$nbProv = $i;	
+$script = "";
+$script = "<script language='javascript'>\n";
+$script .= "tableprov=new Array(".$nbProv.");\n";
+
+for ($i = 0; $i < $nbProv; $i++) 
+{
+	$script.="tableprov[".($i)."]=new Array(\"".$tableprov[$i][0]."\",\"".$tableprov[$i][1]."\");\n";
+}
+
+$script .= "window.parent." . $_REQUEST["retour"]."(tableprov);\n";
+$script .= "</script>\n";
+
+print $script;
+
+// ******************************************************
+// *			Fin de l'affichage de la page	*
+// ******************************************************
+
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

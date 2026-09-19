@@ -1,0 +1,260 @@
+<?
+/***********************************************************************************
+
+	Cette page permet de valider et enregistrer les données entrées par la page
+	liste_cours_taches_mult.html
+
+	Auteur: S.L.
+
+	modifié le:
+
+	22-07-03 N.P. standardisation
+	24-01-05 S.L. Fait le ménage de enseignant_responsable après la mise à jour
+	13-05-05 S.L. Tenir compte du fait que les jumelages peuvent être modifiés
+					même s'il y a des résultats quand c'est un compte privilégié
+					(g031z, g031g..)
+	17-05-05 S.L. Ajustements pour les récupération de tâches anticipées et
+						 tâches en récupération de dette (code_ens=C)
+	03-10-05 S.L. Contrôle de la réserve de crédits.
+	21-01-10 S.L. Faire le ménage dans PCO_REPERTOIRE_ACTV lorsqu'il y a déassignation
+	13-04-10 S.L. On n'envoie plus de mail si dépassement de la limite de réserve de crédits.
+
+***********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//Page imprimable
+$pageAImprimer=false;
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+$onPermetSuperv=$_SESSION["onPermetSuperv"];
+if (substr(strtoupper($_SESSION["xyc"]),0,5) == 'G031G' or
+	substr(strtoupper($_SESSION["xyc"]),0,5) == 'G031Z')
+		$grosMonsieur = true ; else $grosMonsieur = false;
+
+$wclause = '';
+if (!$grosMonsieur)
+	$wclause = 	"and exists
+	 (select cdperm from est_inscrit i where i.no_session = j.no_session and
+	 i.sigle_cours = j.sigle_cours and i.grp_cours = j.grp_cours and
+	 i.cdperm = j.cdperm and
+	 trim(i.resultat_crs) = '')";
+
+$sigare->autoCommit(false);
+
+/* On prend une copie des assignations temporaires pour ce cours dans ENTREE_TACHES_PROF */
+
+$sql = "declare global temporary table session.t1 as
+	select * from entree_taches_prof
+where ((no_session = '". $_REQUEST["session1"]. "'
+and (ses_ant_rep = ' ' or (ses_ant_rep != ' ' and code_ens = 'C'))) or
+ (no_session != '". $_REQUEST["session1"]. "' and ses_ant_rep = '". $_REQUEST["session1"]. "' and code_ens != 'C'))
+  and no_dept = '".$_REQUEST["noDept1"]."' and flag_off = '0' and
+	sigle_cours = '".$_REQUEST["codeCours1"]."' and grp_cours = '".$_REQUEST["grpCours1"]."'
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On enlève les assignations temporaires pour ce cours de la table ENTREE_TACHES_PROF
+*/
+if ($onPermetSuperv) {
+	$sql = "delete from entree_taches_prof
+	where ((no_session = '". $_REQUEST["session1"]. "'
+	and (ses_ant_rep = ' ' or (ses_ant_rep != ' ' and code_ens = 'C'))))
+	  and no_dept = '".$_REQUEST["noDept1"]."' and flag_off = '0' and
+		sigle_cours = '".$_REQUEST["codeCours1"]."' and grp_cours = '".$_REQUEST["grpCours1"]."'";
+	$sigare->executeSql($sql);
+}
+/*	On enlève les jumelages pour les étudiants de ce cours qui ne sont pas
+	jumelés avec des enseignants ayant un contrat et aussi pour les étudiants qui n'ont
+	pas de résultats d'entrés */
+$sql = "delete from jumel_etud_ens j where no_session = '".$_REQUEST["session1"]. "'
+	 and sigle_cours = '".$_REQUEST["codeCours1"]."' and grp_cours = '".$_REQUEST["grpCours1"]."'
+	 and  exists (select no_emp from employe e, departement d
+	 where e.no_uni_adm = d.no_uni_adm and d.no_dept = '".$_REQUEST["noDept1"]."'
+	 and e.code_sta_ens in ('01','02','13','14','15','16','17')
+	 and j.no_emp = e.no_emp) and type_ens != 'C' $wclause";
+$sigare->executeSql($sql);
+
+/* Dans la table JUMEL_ETUD_ENS le champ type_ens permet de différencier les jumelages effectués
+	par contrat ou autrements et prend la valeur
+	'C'=par contrat ou 'A'= autrement
+*/
+
+$i = 0;
+while(list($cle,$valeur)=each($_REQUEST["hor"])) {
+	if ($valeur[1] != '') {
+
+	    if( substr($cle,0,3)!= "jum") {
+/*	On insère dans ENTREE_TACHES_PROF les assignations */
+			$sql = "insert into entree_taches_prof (no_dept,no_session,sigle_cours,grp_cours,no_emp,nb_tache,ses_ant_rep,code_ens,nb_superv,flag_off,code_usager,date_maj) ";
+			if ($vers1 == 'reg') {
+/* cours régulier */
+				$sql .= " values ('".$_REQUEST["noDept1"]."','".$_REQUEST["session1"]."','".$_REQUEST["codeCours1"]."','".$_REQUEST["grpCours1"]."','".$valeur[1]."',".(float)$valeur[2].",'".$valeur[3]."','".$valeur[4]."',0,'0','".$_SESSION["matricule"]."','now')";
+				if ($valeur[4]=='B') $tableProf[$valeur[1]]+=$valeur[2];
+			} else {
+/* supervision */
+				$sql .= " values ('".$_REQUEST["noDept1"]."','".$_REQUEST["session1"]."','".$_REQUEST["codeCours1"]."','".$_REQUEST["grpCours1"]."','".$valeur[1]."',0,'".$valeur[3]."','".$valeur[4]."',".(float)$valeur[2].",'0','".$_SESSION["matricule"]."','now')";
+				if ($valeur[4]=='B') $tableProf[$valeur[1]]+=$valeur[5];
+			};
+			$sigare->executeSql($sql);
+	    } else {
+/*	On insère les jumelages */
+	    	$sql = "insert into jumel_etud_ens (no_session,sigle_cours,grp_cours,cdperm,no_emp,nb_superv,type_ens) ";
+			$sql .= " values ('".$_REQUEST["session1"]."','".$_REQUEST["codeCours1"]."','".$_REQUEST["grpCours1"]."','".$valeur[1]."','".$valeur[2]."','".(float)$valeur[3]."','A')";
+			$sigare->executeSql($sql);
+	    };
+
+		$i++;
+	}
+};
+
+/* On fait le ménage dans PCO_REPERTOIRE_ACTV */
+
+$sql = "select e.* from session.t1 e where not exists (
+	select t.* from entree_taches_prof t where
+	e.no_emp = t.no_emp and
+	e.no_session = t.no_session and
+	e.sigle_cours = t.sigle_cours and
+	e.grp_cours = t.grp_cours and
+	e.code_ens = t.code_ens and flag_off = '0')";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$tableDelete[]=$sigare->Record;
+};
+
+if (isset($tableDelete)){
+	foreach($tableDelete as $cleDel => $valDel) {
+		$sql="delete from pco_repertoire_actv
+			where no_session = '". $valDel["no_session"]."' and
+			sigle_cours = '". $valDel["sigle_cours"]."' and
+			grp_cours = '".$valDel["grp_cours"]."' and
+			no_emp = '".$valDel["no_emp"]."'";
+		$sigare->executeSql($sql);
+	}
+}
+
+
+/* on fait le ménage dans enseignant_responsable	*/
+srand((double)microtime()*1000000);
+$maintenant=substr(uniqid(rand()),-16);
+$t1 = "tt_t_1" . $maintenant;
+
+$sql = "declare global temporary table session.$t1 as
+		select no_emp,no_session,sigle_cours,grp_cours
+		from entree_taches_prof e
+		where no_session = '".$_REQUEST["session1"]."' and
+			sigle_cours = '". $_REQUEST["codeCours1"]."' and
+			grp_cours = '".$_REQUEST["grpCours1"]."'
+		union
+		select no_emp,no_session,sigle_cours,grp_cours
+		from contrat c
+		where no_session = '".$_REQUEST["session1"]."' and
+			sigle_cours = '". $_REQUEST["codeCours1"]."' and
+			grp_cours = '".$_REQUEST["grpCours1"]."'
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+$sql = "delete from enseignant_responsable e
+		where not exists (
+		select no_emp,no_session,sigle_cours,grp_cours
+		from session.$t1 t
+		where t.no_session = e.no_session and
+			t.no_emp = e.no_emp and
+			t.sigle_cours = e.sigle_cours and
+			t.grp_cours = e.grp_cours)
+		and no_session = '".$_REQUEST["session1"]."' and
+			sigle_cours = '". $_REQUEST["codeCours1"]."' and
+			grp_cours = '".$_REQUEST["grpCours1"]."'";
+$sigare->executeSql($sql);
+
+$sigare->commit();
+
+/* On se prépare à vérifier la réserve de crédits	*/
+if (count($tableProf) >0){
+	$inClause=" no_emp in (";
+	while (list($emp,$tache)=each($tableProf)) {
+		$inClause.="'$emp',";
+	}
+	$inClause=substr($inClause,0,-1).")";
+	$sql = "declare global temporary table session.cumul_tache as
+		select no_emp,nb_tache=sum(pourc_tache) from donne
+		where $inClause
+			and code_ens = 'B'
+		group by no_emp
+		union
+		select no_emp,nb_tache=sum(pourc_superv) from supervise
+		where $inClause
+			and code_ens = 'B'
+		group by no_emp
+		union
+		select no_emp,nb_tache=sum(nb_tache + (nb_superv*fact_ratio_s)) from
+		entree_taches_prof e, offre_crs_gr o
+		where $inClause and
+			e.no_session = o.no_session and e.sigle_cours = o.sigle_cours and
+			e.grp_cours = o.grp_cours and
+			flag_off = '0' and code_ens = 'B' and
+			concat(e.no_session,concat(e.sigle_cours,e.grp_cours)) != '". $_REQUEST["session1"]. $_REQUEST["codeCours1"].$_REQUEST["grpCours1"]."'
+			group by no_emp
+		union
+		select no_emp,nb_tache=sum(pourc_tache)
+		from encadrement_restant
+			where $inClause
+		group by no_emp
+		on commit preserve rows
+		with norecovery";
+	$sigare->executeSql($sql);
+
+/* Enlevé à la demande de Nathalie T.      S.L.  */
+//	$sql = "select s.no_emp,nom_emp,prenom_emp,desc_dept,nb_ant=sum(nb_tache)
+//			from session.cumul_tache s, employe e, departement d
+//			where s.no_emp = e.no_emp and
+//				e.no_uni_adm = d.no_uni_adm
+//			group by s.no_emp,nom_emp,prenom_emp,desc_dept";
+//	$sigare->executeSql($sql);
+//	while($sigare->recordSuivant()){
+//		if (($tableProf[$sigare->Record["no_emp"]]+$sigare->Record["nb_ant"]) > 3.0 and $sigare->Record["nb_ant"] < 3.0){
+//			$texte="Bonjour,\n*AVERTISSEMENT*\n\n".trim($sigare->Record["prenom_emp"])." ".trim($sigare->Record["nom_emp"]).
+//				"(".$sigare->Record["no_emp"].") du département ".trim($sigare->Record["desc_dept"]). " a dépassé la limite permise de réserve de crédits: ".($tableProf[$sigare->Record["no_emp"]]+$sigare->Record["nb_ant"])." tâche(s)";
+//			mail("slambert@uqac.ca","Dépassement du maximum de la réserve de crédits","$texte");
+//			mail("pauline_riverin@uqac.ca","Dépassement du maximum de la réserve de crédits","$texte");
+//			mail("nathalie_tremblay@uqac.ca","Dépassement du maximum de la réserve de crédits","$texte");
+//		}
+//	};
+}
+$adresse = "entree_taches.html?noDept=".$_REQUEST["noDept1"]."&session=".$_REQUEST["session1"];
+//fermer les bases de données
+include ($ferme_base);
+header("Location: $adresse");
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+// Impression de l'output
+ob_end_flush();
+?>

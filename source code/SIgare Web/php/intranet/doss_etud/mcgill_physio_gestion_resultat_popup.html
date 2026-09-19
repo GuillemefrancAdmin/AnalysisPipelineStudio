@@ -1,0 +1,47 @@
+<?
+ob_start();
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+
+//inclure les fichiers importants avant le header
+include($request_var); //récupération des variables de session
+
+
+// Inclure le header
+include($header);
+
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+?>
+<html>
+
+<head></head>
+<script type="text/javascript">
+	function SetterLeFocus()
+		{
+			window.focus();
+		}
+</script>
+
+
+<body onload=SetterLeFocus()>
+	
+
+<p class="messageerreur"> Log d'importation <BR></p>
+<?
+
+$log_message= file_get_contents ("../Fichiers/log_mcgill.log");
+print $log_message;
+?>
+<div id="btn_close_container">
+<input type='button' name='btn_fermer' value='Fermer' onclick='self.close();'>
+</div>
+</body>
+
+
+
+
+
+

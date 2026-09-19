@@ -1,0 +1,276 @@
+<?
+/***********************************************************************************************************************
+
+  Système : Sigare
+
+
+  @Date: 2008/07/19 17:01:26
+  @author Martin Desmeules
+  @copyright Service de l'informatique UQAC 2008
+
+
+
+  Description: Permet de détruire un champ dans une page
+  Modifications:
+
+
+
+************************************************************************************************************************/
+
+/******************************************************************
+		Initialisation des paramètres initiaux de la page
+******************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+// Inclure le fichier de gestion des erreurs
+include("../include/gestion_erreur.inc");
+
+
+//titre
+$titrePage = "Gérer les paramètres de sécurité d'une page PHP";
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+// si c'est l'affichage initial
+if(isset($_POST["affichageinitial"])==False)
+	{
+	$adresse_page=$_GET['adresse_page'];
+	$co_idn_usager=$_GET['co_idn_usager'];
+	$url_id_champ=$_GET['id_champ'];
+	//Ensuite on va lire les informations de la banque si on n'est pas en mode création
+
+	}
+
+
+//lien version imprimable
+$page = "";
+
+
+/******************************************************
+	Initilialisation de la page pour la première fois
+*******************************************************/
+//
+
+//récupération des valeurs du formulaire de critères de recherche
+
+if (isset($_POST['adresse_page'])) $adresse_page=$_POST['adresse_page'];
+if (isset($_POST['co_idn_usager'])) $co_idn_usager=$_POST['co_idn_usager'];
+if (isset($_POST['id_champ'])) $id_champ=$_POST['id_champ'];
+
+
+//Si les champs sont vide on prend ceux du URL
+if (empty($id_champ)==true)
+ 	$id_champ = $url_id_champ;
+
+
+if (ValiderPage() == true)
+	{
+   //header("gererparamsession_editer.html?".$sNoTrimestre")
+
+   SupprimerChampPage($adresse_page, $co_idn_usager, $id_champ);
+
+
+   echo "<meta http-equiv=\"refresh\" content=\"0;url=securise_editer.html?adresse_page=".$adresse_page.
+   		"&co_idn_usager=".$co_idn_usager."\"\" />";
+
+
+	}
+
+
+/************************************************************************
+
+/***********************************************************************
+* ValiderPage
+*
+* Desc : Effectue l'ensemble des validation de la page
+************************************************************************/
+
+function ValiderPage()
+{
+
+	//bPageValide provien du include GestionErreur
+	global $bPageValide;
+
+	if(isset($_POST["affichageinitial"]))
+		{
+   		return $bPageValide;
+   		}
+	else
+		return false;
+
+}
+
+
+function SupprimerChampPage($adresse_page, $co_idn_usager, $id_champ)
+	{
+	global $sigare;
+
+
+
+	// Vérifie si l'entité existe
+
+	$sql = "delete from secur_champs
+			where adresse_page = '$adresse_page' and
+			co_idn_usager = '$co_idn_usager' and
+			id_champ = '$id_champ'";
+
+	$sigare->executeSql($sql);
+
+	}
+
+
+/***********************************************************************
+* AjouterParam
+*
+* Desc : Permet d'ajouter un paramètre dans le QueryString
+*
+************************************************************************/
+
+function AjouterParam($sChaine)
+{
+
+
+global $sParametre;
+if (empty($sParametre)==True)
+	{
+		$sParametre = "?" . $sChaine;
+	}
+	else
+	{
+		$sParametre = $sParametre . "&" . $sChaine;
+	}
+
+}
+
+
+
+/************************************************************************
+*************************************************************************
+
+AFFICHAGE DE LA PAGE
+
+************************************************************************
+************************************************************************/
+
+?>
+
+ <link rel="StyleSheet" type="text/css" href="<?=$url_app . "css/commun.css";?>">
+
+<center>
+<h2>Supprimer la s&eacute;curit&eacute; d'un champ <? echo $table_session[substr($sNoTrimestre, 4,1)-1] ." " . substr($sNoTrimestre, 0,4) ;?> </h2>
+</br>
+</br>
+
+<?
+// Ce Bloc sert à afficher les erreurs dans le haut de la page
+AfficherErreur();
+?>
+
+<form name="form1" action="securise_sup_champ.html<?= $sParametre?>"  method="post" >
+
+<table cellpadding="3" cellspacing="0"  border="0" width="75%">
+
+
+		<tr>
+			<td  class="moyengras" width="55%">
+				<input type="hidden" name="adresse_page" value=<?= $adresse_page?>>
+				<input type="hidden" name="co_idn_usager" value=<?= "$co_idn_usager"?>>
+				<input type="hidden" name="id_champ" value=<?= "$id_champ"?>>
+				<input type="hidden" name="affichageinitial" value="1">
+				&Ecirc;tes-vous certain de vouloir d&eacute;truire ce champ ?
+			</td>
+			<td>
+
+			</td>
+		</tr>
+		<tr>
+		<td><br></td>
+		</tr>
+		<tr>
+			<td class="moyen">
+				Adresse de la page :
+			</td>
+			<td >
+				<? echo $adresse_page; ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="moyen">
+				Code identification de l'usager :
+			</td>
+			<td >
+				<? echo $co_idn_usager; ?>
+			</td>
+		</tr>
+
+
+		<tr>
+			<td  class="moyen">
+				Id du Champ HTML
+			</td>
+			<td >
+				<? echo $id_champ; ?>
+			</td>
+		</tr>
+		<tr>
+			<td  class="moyen">
+				<br> <br>
+			</td>
+
+		</tr>
+
+		<tr>
+			<td>
+
+				<input type="button" name="cmdRetour" align="right" value="Annuler"
+				    onclick="self.location.href='<? echo "securise_editer.html?adresse_page=".$adresse_page."&co_idn_usager=".$co_idn_usager; ?>'">
+
+
+			</td>
+			<td>
+				<input type="submit" name="cmdSupprimer" align="right" value="Supprimer">
+			</td>
+
+
+		<tr>
+
+		</tr>
+
+
+
+
+
+</table>
+
+
+</form>
+
+<?
+//Ce bloc sert à afficher les erreurs
+AfficheChampsErreur();
+?>

@@ -1,0 +1,860 @@
+<?php
+/***********************************************************************************************************************
+	
+  Sigare
+  Service de l'informatique UQAC 2005
+ 
+  Fichier:     sydre/drew002m.html                                                                                                                                
+  Description: enregistrement des données du formulaire éléments d'évaluation (drew002.html)
+
+  Modification:
+	
+  23 janvier 2004  N.P. j'ai enlevé le message faisant référence aux titres semblables
+  04 décembre 2003 N.P. ajout du include pour le calcul des étudiants en difficultés
+  03 décembre 2003 N.P. enregistrement des cases à cocher des évaluations des autres enseignants
+  02 décembre 2003 N.P. enregistrer la valeur de la casse à cocher non significatif 
+                	et du champ seuil d'avertissement.
+  24 juillet 2003  N.P. standardisation   
+
+************************************************************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fonctions
+include ($fonctions_dre);
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Éléments d'appréciation";
+
+// Page courante
+$page = 'drew002m.html';
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "drew004.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+			  "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de;
+              
+// Adresse pour actualiser la page
+$url_actualise = "drew002.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+			  	 "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de;
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+
+// Redirection si $acces = 1	                      *
+
+if ($acces == 1){
+	include ($ferme_base);
+	Header("Location: " . $url_actualise);
+	exit;
+}
+
+// Variable boolean définissant si il y a eu une modification a la BD ou non
+global $Modification;
+$Modification = false;
+
+
+
+// ********************************************************************************
+// * 							Fonctions PHP utiles	 			              *
+// ********************************************************************************
+
+// Fonction de pour l'affichage uniforme des nombres
+function enregistre_nombre($nombre)
+{
+	if ($nombre != "")
+    {
+		for ($i = 0; $i < strlen($nombre); $i++)
+		{
+			if ((substr($nombre, $i ,1) < '0' || substr($nombre, $i, 1) > '9') && 
+        	      substr($nombre, $i, 1) != '.' &&  substr($nombre, $i, 1) != ',' && substr($nombre, $i, 1) != '-' && substr($nombre, $i, 1) != ''
+		  &&  substr($nombre, $i, 1) != 'e' &&  substr($nombre, $i, 1) != '+')
+
+	           return $nombre;
+  		}
+    
+	   	$nombre = str_replace(",", ".", $nombre);
+   		$nombre = round($nombre,2);
+	    $nombre = str_replace(",", ".", $nombre);
+            
+    	return $nombre;
+  	}
+    else
+    	return $nombre;   
+}
+
+
+// ********************************************************************************
+// * 						Enregistrement des données   					      *
+// ********************************************************************************
+
+unset($t_ponderation);
+$owa_mode = $_REQUEST["owa_mode"];
+
+if ($owa_mode == '4')
+{
+
+	$owa_a_partir_de = $_REQUEST["owa_a_partir_de"];
+	$a_partir_de_session = strtok($owa_a_partir_de,"-");
+	$a_partir_de_sigle   = strtok("-");
+	$a_partir_de_groupe  = strtok("-");
+
+	// lire les évaluations qui n'ont pas de résultats
+	$sql = "select no_colonne, en_equipe ".
+		   "from dre_entete_col_notes ".
+		   "where no_session = '$session1' ".
+		   "and sigle_cours = '$sigle' ".
+		   "and grp_cours = '$groupe' ".
+		   "and no_emp = '". $_SESSION["matricule"] ."' ".
+		   "and concat (no_session, concat(sigle_cours, concat(grp_cours,varchar(no_colonne)))) ".
+		   "not in ( select concat (no_session, concat(sigle_cours, concat(grp_cours,varchar(no_colonne)))) ".
+		   "from ". $table_ses_ferm_notes .") ".
+		   "and concat (no_session, concat(sigle_cours, concat(grp_cours,varchar(no_colonne)))) ".
+		   "not in (select concat (no_session, concat(sigle_cours, concat(grp_cours,varchar(no_colonne)))) ".
+		   "from ". $table_ses_ferm_membres .")";
+  
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant())
+		$t_en_equipe [$sigare->Record["no_colonne"]] = $sigare->Record["en_equipe"];	
+	
+	if (isset($t_en_equipe))
+	{
+	
+		// détruire les évaluations qui n'ont pas de résultats
+		foreach ($t_en_equipe as $cle=>$valeur)
+		{
+			$sql = "delete from dre_entete_col_notes ".
+				   "where no_session = '$session1' ".
+				   "and no_emp = '". $_SESSION["matricule"] ."' ".
+				   "and sigle_cours = '$sigle' ".
+				   "and grp_cours = '$groupe' ".
+				   "and no_colonne = '$cle'";
+
+			$sigare->executeSql($sql);
+			$Modification = true;
+			if ($t_en_equipe[$cle] == 'O')
+			{
+				// détruire les équipes qui vont avec les évaluations détruites
+				$sql = "delete from ". $table_ses_ferm_equipes ." ".
+					   "where no_session = '$session1' ".
+					   "and sigle_cours = '$sigle' ".
+					   "and grp_cours = '$groupe' ".
+					   "and no_colonne = '$cle'";
+
+				$sigare->executeSql($sql);
+				$Modification = true;
+                	
+                $sql = "delete from ". $table_ses_ferm_membres ." ".
+				       "where no_session = '$session1' ".
+                       "and sigle_cours = '$sigle' ".
+                       "and grp_cours = '$groupe' ".
+                       "and no_colonne = ". $cle;
+                 if($superviseR){
+					$jumel_ens = " and cdperm in (select cdperm ".
+			     							"from jumel_etud_ens j ".
+				 							"where no_session = '$session1' and sigle_cours = '$sigle' ".
+				 							"and grp_cours = '$groupe' and no_emp = '". $_SESSION["matricule"] ."')";
+				}
+				else
+					$jumel_ens = "";
+				$sql .= $jumel_ens;	
+               $sigare->executeSql($sql);
+                $Modification = true;              
+			}
+		}
+	}
+	
+	unset($t_en_equipe);
+	
+	// lire les évaluations qui restent
+	
+	$rang = 0;
+	$max_no_colonne = 0;
+	
+	$sql = "select no_colonne, rang_affichage, titre_colonne, ".
+		   "cd_note_cote, total_note, ponderation, en_equipe, no_emp ".
+		   "from dre_entete_col_notes ".
+		   "where no_session = '$session1' ".
+		   "and no_emp = '". $_SESSION["matricule"] ."' ".
+		   "and sigle_cours = '$sigle' ".
+		   "and grp_cours = '$groupe' ".
+		   "order by rang_affichage";
+	
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) 
+	{
+		if ($sigare->Record["no_colonne"] > $max_no_colonne) 
+			$max_no_colonne = $sigare->Record["no_colonne"];
+
+		if(!$superviseR || $_SESSION["matricule"] == $sigare->Record["no_emp"])
+		{
+			$rang++;
+			//echo $rang ." - ". $sigare->Record["titre_colonne"] ." - ". $sigare->Record["no_colonne"] ."<br>";
+			
+			if ($sigare->Record["rang_affichage"] != $rang )
+				$t_no_colonne [$rang] = $sigare->Record["no_colonne"];
+		}
+	}
+
+	// mise à jour des évaluations dont le rang change
+
+	if (isset($t_no_colonne))
+	{
+		foreach($t_no_colonne as $cle=>$valeur) 
+		{
+			$sql = "update dre_entete_col_notes ".
+				   "set rang_affichage = " . $cle . " ".
+				   "where no_session = '$session1' ".
+				   "and no_emp = '". $_SESSION["matricule"] ."'".
+				   "and sigle_cours = '$sigle' ".
+				   "and grp_cours = '$groupe' ".
+				   "and no_colonne = '". $t_no_colonne[$cle] ."'";
+			
+			$sigare->executeSql($sql);
+		
+				$Modification = true;
+		}
+		unset($t_no_colonne);
+	}
+	
+	// lire les évaluations à ajouter
+	
+	$sql = "select rang_affichage, titre_colonne, cd_note_cote, ".
+		   "total_note, ponderation, en_equipe, significatif ".
+		   "from dre_entete_col_notes ".
+		   "where no_session = '$a_partir_de_session' ".
+		   "and sigle_cours = '$a_partir_de_sigle' ".
+		   "and grp_cours = '$a_partir_de_groupe' ".
+		   "and no_emp = '". $_SESSION["matricule"] ."' ".
+		   "order by rang_affichage";
+
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) 
+	{
+		$rang++;
+		$t_titre_colonne [$rang] = $sigare->Record["titre_colonne"];
+		$t_cd_note_cote [$rang] = $sigare->Record["cd_note_cote"];
+		$t_total_note [$rang] = enregistre_nombre($sigare->Record["total_note"]);
+		$t_ponderation [$rang] = enregistre_nombre($sigare->Record["ponderation"]);
+		$t_en_equipe [$rang] = $sigare->Record["en_equipe"];
+		$t_significatif [$rang] = $sigare->Record["significatif"];
+	}
+
+	// insérer les nouvelles évaluations
+
+	if (isset($t_titre_colonne))
+	{
+		foreach($t_titre_colonne as $cle=>$valeur) 
+		{
+			$max_no_colonne++;
+			$tmp_titre = ereg_replace("'","''",stripslashes($t_titre_colonne[$cle]));
+			$tmp_significatif = (!$superviseR && $responsableR ? (($t_significatif[$cle]== ' ')?"O":$t_significatif[$cle]) : "");
+			
+			// S.G. C2 19856
+			// Vérifier si la row existe avant l'insert.
+			$sql = "select count(*) as row_count from dre_entete_col_notes ".
+				   " where no_session = '".$session1."'".
+				   " and no_emp = '". $matricule ."'".
+				   " and sigle_cours = '".$sigle."'".
+				   " and grp_cours = '".$groupe."'".
+				   " and no_colonne = ".$max_no_colonne;
+			$sigare->executeSql($sql);
+			$sigare->recordSuivant();
+			$row_count = $sigare->Record["row_count"];
+			if ($row_count == 0)
+			{
+				$sql = "insert into dre_entete_col_notes ".
+				   "(no_session, sigle_cours, grp_cours, no_colonne, no_emp, rang_affichage, titre_colonne, ".
+				   "cd_note_cote, total_note,	ponderation, en_equipe,	diffusion, significatif) ".
+				   "values ('". $session1 ."', '". $sigle ."', '". $groupe ."', ". $max_no_colonne .", '". $matricule ."', ".
+				   $cle .", '". $tmp_titre ."', '". $t_cd_note_cote[$cle] ."', ". enregistre_nombre($t_total_note[$cle]) .", ".
+				   enregistre_nombre($t_ponderation[$cle]) .", '". $t_en_equipe[$cle] ."', 'N', '". $tmp_significatif ."')";
+			}
+			else
+			{
+				$sql = "update dre_entete_col_notes set ".
+					   " titre_colonne='".$tmp_titre."'".
+					   ",en_equipe='".$t_en_equipe[$cle]."'".
+					   ",diffusion='N'".
+					   ",cd_note_cote='".$t_cd_note_cote[$cle]."'".
+					   ",rang_affichage=".$cle.
+					   ",ponderation=".enregistre_nombre($t_ponderation[$cle]).
+					   ",total_note=".enregistre_nombre($t_total_note[$cle]).
+					   ",significatif='".$tmp_significatif."'".
+					   " where no_session = '".$session1."'".
+					   " and no_emp = '". $matricule ."'".
+					   " and sigle_cours = '".$sigle."'".
+				       " and grp_cours = '".$groupe."'".
+					   " and no_colonne = ".$max_no_colonne;
+			}
+
+			$sigare->executeSql($sql);
+			
+			$Modification = true;
+		
+	// 		si en equipe, créer 4 equipes
+	
+			if ($t_en_equipe[$cle] == 'O')
+			{
+				// S.G. C2 19856
+				$sql_cnt = " select count(*) as row_count from ". $table_ses_ferm_equipes .
+				   " where no_session='".$session1."'".
+				   " and sigle_cours='".$sigle."'".
+				   " and grp_cours='".$groupe."'".
+				   " and no_colonne=".$max_no_colonne.
+				   " and no_equipe=";
+				   
+				$sql_deb = "insert into ". $table_ses_ferm_equipes ." ".
+						   "(no_session, sigle_cours, grp_cours, ".
+						   "no_colonne, resultat_equipe, commentaire_equipe, ".
+						   "no_equipe) ".
+						   "values ('$session1', '$sigle', '$groupe', ".
+						   $max_no_colonne .", ' ',' ',";
+
+				for ($no_equipe = 1; $no_equipe <= 4; $no_equipe++)
+				{
+					//echo $sql_cnt.$no_equipe."\n";
+					$row_count=0;
+					$sigare->executeSql($sql_cnt.$no_equipe);
+					$sigare->recordSuivant();
+					$row_count = $sigare->Record["row_count"];
+					if ($row_count == 0) 
+					{
+						$sql = $sql_deb . $no_equipe . ")";
+						$sigare->executeSql($sql);
+						$Modification = true;
+					}									
+				}	// end for
+			}	// en equipe = O
+       	}
+	}
+	
+    $sql = "select max_perte_points ".
+    	   "from dre_param_actv ".
+           "where no_session = '$a_partir_de_session' ".
+		   "and sigle_cours = '$a_partir_de_sigle' ".
+		   "and grp_cours = '$a_partir_de_groupe'";
+		   
+   	$sigare->executeSql($sql);
+    
+    while($sigare->recordSuivant())
+    	$a_partir_de_max_perte_points = $sigare->Record["max_perte_points"];
+		
+    
+    if ($_REQUEST["owa_anc_max_perte_points"] != $a_partir_de_max_perte_points)
+    {
+		$sql = "update dre_param_actv d ". 
+			   "from dre_param_actv a_partir ".
+			   "set max_perte_points = a_partir.max_perte_points ".
+			   "where d.no_session = '$session1' ".
+			   "and d.sigle_cours = '$sigle' ".
+			   "and d.grp_cours = '$groupe' ".
+			   "and a_partir.no_session = '$a_partir_de_session' ".
+			   "and a_partir.sigle_cours = '$a_partir_de_sigle' ".
+			   "and a_partir.grp_cours = '$a_partir_de_groupe'";
+		 
+		$sigare->executeSql($sql);
+	 
+			$Modification = true;
+  	}
+}
+else
+{
+
+	while (list($cle,$valeur) = each($_REQUEST)) 
+	{
+		//echo "$cle : $valeur <br>";
+		if (eregi('owa_no_colonne',$cle))
+			$no_colonne = $valeur;
+		elseif (eregi('owa_anc_rang_affichage',$cle))
+			$t_anc_rang_affichage[$no_colonne] = $valeur;
+		elseif (eregi('owa_anc_titre_colonne',$cle))
+			$t_anc_titre_colonne[$no_colonne] = $valeur;
+		elseif (eregi('owa_anc_cd_note_cote',$cle))
+			$t_anc_cd_note_cote[$no_colonne] = $valeur;
+		elseif (eregi('owa_anc_total_note',$cle))
+			$t_anc_total_note[$no_colonne] = enregistre_nombre($valeur);
+		elseif (eregi('owa_anc_ponderation',$cle))
+			$t_anc_ponderation[$no_colonne] = enregistre_nombre($valeur);
+		elseif (eregi('owa_anc_en_equipe',$cle))
+			$t_anc_en_equipe[$no_colonne] = $valeur;
+		elseif (eregi('owa_anc_significatif',$cle))
+			$t_anc_significatif[$no_colonne] = $valeur;
+		elseif (eregi('owa_rang_affichage',$cle))
+			$t_rang_affichage[$no_colonne] = $valeur;
+		elseif (eregi('owa_titre_colonne',$cle))
+			$t_titre_colonne[$no_colonne] = $valeur;
+		elseif (eregi('owa_cd_note_cote',$cle))
+			$t_cd_note_cote[$no_colonne] = $valeur;
+		elseif (eregi('owa_total_note',$cle))
+			$t_total_note[$no_colonne] = enregistre_nombre($valeur);
+		elseif (eregi('owa_ponderation',$cle))
+			$t_ponderation[$no_colonne] = enregistre_nombre($valeur);
+		elseif (eregi('owa_en_equipe',$cle))
+			$t_en_equipe[$no_colonne] = $valeur;
+		elseif (eregi('owa_significatif',$cle))
+			$t_significatif[$no_colonne] = $valeur;
+		elseif (eregi('owa_supprime',$cle))
+			$t_supprime[$no_colonne] = $valeur;
+		elseif (eregi('owa_donnees',$cle))
+			$t_donnees[$no_colonne] = $valeur;
+		elseif (eregi('owa_update',$cle))
+			$t_update[$no_colonne] = $valeur;
+	}
+
+
+	//$owa_max_perte_points = enregistre_nombre($_REQUEST["owa_max_perte_points"]);
+	//$owa_anc_max_perte_points = enregistre_nombre($_REQUEST["owa_anc_max_perte_points"]);
+	$owa_seuil = enregistre_nombre($_REQUEST["owa_seuil"]);
+	$owa_anc_seuil = enregistre_nombre($_REQUEST["owa_anc_seuil"]);
+	
+	asort($t_rang_affichage);
+	$rang=0;
+	for (reset($t_rang_affichage); $cle = key($t_rang_affichage); next($t_rang_affichage))
+	{
+
+		// $cle est le no de colonne	
+		if ($t_supprime[$cle] == 'O' && $t_update[$cle] == 'O') 
+		{
+			$sql = "delete from dre_entete_col_notes ".
+				   "where no_session = '$session1' ".
+				   "and no_emp = '". $matricule ."' ".
+				   "and sigle_cours = '$sigle' ".
+				   "and grp_cours = '$groupe' ".
+				   "and no_colonne = " . $cle;
+
+			$sigare->executeSql($sql);
+			
+				$Modification = true;
+
+			if ($t_donnees[$cle] !='') 
+			{
+				// la vérification si notes entrées est faites dans drew002
+				$sql = "delete from ". $table_ses_ferm_notes ." ".
+					   "where no_session = '$session1' ".
+					   "and sigle_cours = '$sigle' ".
+					   "and grp_cours = '$groupe' ".
+					   "and no_colonne = " . $cle;
+					   
+				if($superviseR){
+					$jumel_ens = " and cdperm in (select cdperm ".
+			     							"from jumel_etud_ens j ".
+				 							"where no_session = '$session1' and sigle_cours = '$sigle' ".
+				 							"and grp_cours = '$groupe' and no_emp = '". $_SESSION["matricule"] ."')";
+				}
+				else
+					$jumel_ens = "";
+				$sql .= $jumel_ens;
+
+				$sigare->executeSql($sql);
+				
+					$Modification = true;
+                
+                $sql = "delete from ". $table_ses_ferm_membres ." ".
+                   	   "where no_session = '$session1' ".
+                       "and sigle_cours = '$sigle' ".
+                       "and grp_cours = '$groupe' ".
+                       "and no_colonne = ". $cle;
+				if($superviseR){
+					$jumel_ens = " and cdperm in (select cdperm ".
+			     							"from jumel_etud_ens j ".
+				 							"where no_session = '$session1' and sigle_cours = '$sigle' ".
+				 							"and grp_cours = '$groupe' and no_emp = '". $_SESSION["matricule"] ."')";
+				}
+				else
+					$jumel_ens = "";
+				$sql .= $jumel_ens;
+               	$sigare->executeSql($sql);
+                 
+					$Modification = true;	
+			}
+			
+			if ($t_en_equipe[$cle] == 'O')
+			{
+				$sql = "delete from ". $table_ses_ferm_equipes ." ".
+					   "where no_session = '$session1' ".
+					   "and sigle_cours = '$sigle' ".
+					   "and grp_cours = '$groupe' ".
+					   "and no_colonne = " . $cle;
+
+				$sigare->executeSql($sql);
+			 
+					$Modification = true;	
+			}
+		} 
+		else 
+		{
+			if ($t_titre_colonne[$cle] != '')
+			{
+				$rang++;
+		
+				if ($t_en_equipe[$cle] == '') 
+					$t_en_equipe[$cle] = 'N';
+				if ($t_significatif[$cle] == '') 
+					$t_significatif[$cle] = 'O';
+				if (!isset($t_ponderation[$cle])||empty($t_ponderation[$cle])) 
+					$t_ponderation[$cle] = 0;
+				if (!isset($t_total_note[$cle])||empty($t_total_note[$cle])) 
+					$t_total_note[$cle] = 0;
+				if (!isset($t_anc_ponderation[$cle])||empty($t_anc_ponderation[$cle])) 
+					$t_anc_ponderation[$cle] = 0;
+				if (!isset($t_anc_total_note[$cle])||empty($t_anc_total_note[$cle])) 
+					$t_anc_total_note[$cle] = 0;
+			
+				if ($t_update[$cle] == 'O') 
+				{
+						
+				    if (($t_anc_rang_affichage[$cle] != $rang) ||
+				        ($t_anc_titre_colonne[$cle] != $t_titre_colonne[$cle]) ||
+				        ($t_anc_cd_note_cote[$cle] != $t_cd_note_cote[$cle]) ||
+				        (enregistre_nombre($t_anc_total_note[$cle]) != enregistre_nombre($t_total_note[$cle])) ||
+				        (enregistre_nombre($t_anc_ponderation[$cle]) != enregistre_nombre($t_ponderation[$cle])) ||
+				        ($t_anc_en_equipe[$cle] != $t_en_equipe[$cle]) || ($t_anc_significatif[$cle] != $t_significatif[$cle] && !$superviseR && $responsableR))
+				    {
+						$tmp_titre = ereg_replace("'","''",stripslashes($t_titre_colonne[$cle]));
+						$tmp_significatif = (!$superviseR && $responsableR ? (($t_significatif[$cle]== ' ')?"O":$t_significatif[$cle]) : "");
+						
+						$sql = "update dre_entete_col_notes ".
+							   "set rang_affichage = " . $rang . ", ".
+							   "titre_colonne = '". $tmp_titre ."', ".
+							   "cd_note_cote = '". $t_cd_note_cote[$cle] ."', ".
+							   "total_note = ". enregistre_nombre($t_total_note[$cle]) .", ".
+							   "ponderation = ". enregistre_nombre($t_ponderation[$cle]) .", ".
+							   "en_equipe = '". $t_en_equipe[$cle]."', ".
+							   "significatif = '". $tmp_significatif ."' ".
+						           "where no_session = '$session1' ".
+						        "and no_emp = '". $matricule ."'".
+							   "and sigle_cours = '$sigle' ".
+							   "and grp_cours = '$groupe' ".
+							   "and no_colonne = " . $cle;
+						
+						$sigare->executeSql($sql);
+						
+							$Modification = true;
+						
+						//mettre le flag a true si significatif a été modifié (pour le calcul)	
+						//if ($t_anc_significatif[$cle] != $t_significatif[$cle])
+						//	$modif_sign = true;
+					}
+			     
+					// si pas en equipe, détruire les équipes dans dre_col_resu_equipe et dans dre_membre_equipe
+					// la vérification si notes entrées est faites dans drew002
+					if ($t_en_equipe[$cle] == 'O')
+					{
+						$sql = "select rcount = count(*) ".
+							   "from ". $table_ses_ferm_equipes ." ".
+							   "where no_session = '$session1' ".
+							   "and sigle_cours = '$sigle' ".
+							   "and grp_cours = '$groupe' ".
+							   "and no_colonne = " . $cle;
+						
+						$sigare->executeSql($sql);
+						$rcount = 0;
+						while ($sigare->recordSuivant())
+							$rcount = $sigare->Record["rcount"];
+			
+						if ($rcount == 0)
+						{
+							$sql_deb = "insert into ". $table_ses_ferm_equipes ." ".
+									   "(no_session, sigle_cours, grp_cours, ". 
+									   "no_colonne, resultat_equipe, commentaire_equipe, ".
+									   "no_equipe) ".
+									   "values ('$session1', '$sigle', '$groupe', ".
+									   $cle .", ' ',' ',";
+							   
+							for ($no_equipe = 1; $no_equipe <= 4; $no_equipe++)
+							{
+								$sql = $sql_deb . $no_equipe . ")";
+								
+								$sigare->executeSql($sql);
+								
+									$Modification = true;
+							}
+						}
+					}
+					elseif($t_en_equipe[$cle] == 'N' && $t_en_equipe[$cle] != $t_anc_en_equipe[$cle])
+					{
+						$sql = "delete from ". $table_ses_ferm_equipes ." ".
+							   "where no_session = '$session1' ".
+							   "and sigle_cours = '$sigle' ".
+							   "and grp_cours = '$groupe' ".
+							   "and no_colonne = " . $cle;
+
+						$sigare->executeSql($sql);
+						
+							$Modification = true;
+                        
+                        
+                        $sql = "delete from ". $table_ses_ferm_membres ." ".
+                        	   "where no_session = '$session1' ".
+                               "and sigle_cours = '$sigle' ".
+                               "and grp_cours = '$groupe' ".
+                               "and no_colonne = ". $cle;
+					
+					if($superviseR){
+						$jumel_ens = " and cdperm in (select cdperm ".
+			     							"from jumel_etud_ens j ".
+				 							"where no_session = '$session1' and sigle_cours = '$sigle' ".
+				 							"and grp_cours = '$groupe' and no_emp = '". $_SESSION["matricule"] ."')";
+					}
+					else
+						$jumel_ens = "";
+					$sql .= $jumel_ens;
+                      	$sigare->executeSql($sql);
+                       
+							$Modification = true;
+					}		
+				} 
+				else 
+				{
+					$tmp_titre = ereg_replace("'","''",stripslashes($t_titre_colonne[$cle]));
+					$tmp_significatif = (!$superviseR && $responsableR ? $t_significatif[$cle] : "");
+					
+					// S.G. C2 19856
+					// Vérifier si la row existe avant l'insert.
+					$sql = "select count(*) as row_count from dre_entete_col_notes ".
+						   " where no_session = '".$session1."'".
+						   " and no_emp = '". $matricule ."'".
+						   " and sigle_cours = '".$sigle."'".
+						   " and grp_cours = '".$groupe."'".
+						   " and no_colonne = ". $cle; 
+					$sigare->executeSql($sql);
+					$sigare->recordSuivant();
+					$row_count = $sigare->Record["row_count"];
+					if ($row_count == 0)
+					{			
+						$sql = "insert into dre_entete_col_notes ".
+						   "(no_session, sigle_cours, grp_cours, no_colonne, no_emp, rang_affichage, titre_colonne, ".
+						   "cd_note_cote, total_note,	ponderation, en_equipe,	diffusion, significatif) ".
+						   "values ('". $session1 ."', '". $sigle ."', '". $groupe ."', ". $cle .", '". $matricule ."', ".
+						   $cle .", '". $tmp_titre ."', '". $t_cd_note_cote[$cle] ."', ". enregistre_nombre($t_total_note[$cle]) .", ".
+						   enregistre_nombre($t_ponderation[$cle]) .", '". $t_en_equipe[$cle] ."', 'N', '". $tmp_significatif ."')";						   
+						   
+					}
+					else
+					{
+									
+						$sql = "update dre_entete_col_notes set ".
+							   "titre_colonne='".$tmp_titre."'".
+							   ",en_equipe='".$t_en_equipe[$cle]."'".
+							   ",diffusion='N'".
+							   ",cd_note_cote='".$t_cd_note_cote[$cle]."'".
+							   ",rang_affichage=".$cle.
+							   ",ponderation=".enregistre_nombre($t_ponderation[$cle]).
+							   ",total_note=".enregistre_nombre($t_total_note[$cle]).
+							   ",significatif='".$tmp_significatif."'".
+							   " where no_session = '".$session1."'".
+							   " and no_emp = '". $matricule ."'".
+							   " and sigle_cours = '".$sigle."'".
+							   " and grp_cours = '".$groupe."'".
+							   " and no_colonne = ".$rang;
+
+					}
+					/*
+					$sql = "insert into dre_entete_col_notes ".
+						   "(no_session, sigle_cours, grp_cours, no_colonne, ".
+						   "no_emp, rang_affichage,	titre_colonne, cd_note_cote, ".
+						   "total_note, ponderation, en_equipe,	diffusion, significatif) ".
+						   "values ('". $session1 ."', '". $sigle ."', '". $groupe ."', ". $cle .", ".
+						   "'". $matricule ."', ". $rang .", '". $tmp_titre ."', ".
+						   "'". $t_cd_note_cote[$cle] ."', ". enregistre_nombre($t_total_note[$cle]) .", ".
+						   enregistre_nombre($t_ponderation[$cle]) .", '". $t_en_equipe[$cle] ."', 'N', '". $tmp_significatif ."')";
+				   */
+					$sigare->executeSql($sql);
+					
+						$Modification = true;
+				
+					// si en equipe, créer 4 equipes
+					if ($t_en_equipe[$cle] == 'O')
+					{
+						// S.G. C2 19856
+						$sql_cnt = " select count(*) as row_count from ". $table_ses_ferm_equipes .
+								   " where no_session='".$session1."'".
+								   " and sigle_cours='".$sigle."'".
+								   " and grp_cours='".$groupe."'".
+								   " and no_colonne=".$cle.
+								   " and no_equipe=";
+								   
+						$sql_deb = "insert into ". $table_ses_ferm_equipes ." ".
+								   "(no_session, sigle_cours, grp_cours, ".
+								   "no_colonne, resultat_equipe, commentaire_equipe, ".
+								   "no_equipe) ".
+								   "values ('$session1', '$sigle', '$groupe', ".
+								   $cle . ", ' ',' ',";
+								
+						for ($no_equipe = 1; $no_equipe <= 4; $no_equipe++)
+						{
+							//echo $sql_cnt.$no_equipe."\n";
+							$row_count=0;
+							$sigare->executeSql($sql_cnt.$no_equipe);
+							$sigare->recordSuivant();
+							$row_count = $sigare->Record["row_count"];
+							if ($row_count == 0) 
+							{
+								$sql = $sql_deb . $no_equipe . ")";
+								$sigare->executeSql($sql);
+								$Modification = true;
+							}
+							/*
+							$sql = $sql_deb . $no_equipe . ")";
+							$sigare->executeSql($sql);							 
+							$Modification = true;
+							*/
+						}
+					}		
+				}
+			}
+		}
+	}
+	// fin du for (reset($rang_affichage); $cle = ....
+
+
+	/*if (enregistre_nombre($owa_max_perte_points) != enregistre_nombre($owa_anc_max_perte_points))
+	{
+		$sql = "update dre_param_actv
+				set max_perte_points = '". enregistre_nombre($owa_max_perte_points) ."'
+			where no_session = '$session1'
+			and sigle_cours = '$sigle'
+			and grp_cours = '$groupe'" ;
+			
+		$sigare->executeSql($sql);
+		
+			$Modification = true;
+	}*/
+	
+	if (enregistre_nombre($owa_seuil) != enregistre_nombre($owa_anc_seuil) && !$superviseR && $responsableR)
+	{	
+		$sql = "update dre_param_actv
+				set seuil = '". enregistre_nombre($owa_seuil) ."'
+			where no_session = '$session1'
+			and sigle_cours = '$sigle'
+			and grp_cours = '$groupe'" ;
+			
+		$sigare->executeSql($sql);
+		
+			$Modification = true;
+	}
+	
+	//si la condition est bonne faire le calcul pour les étudiants en difficultés
+	if ($Modification && !$superviseR && $responsableR)
+	{
+		include ($calcul_diff);
+	}
+}
+
+
+// Patch pour affecter le numero de ligne au rang d'affichage.
+// Bug avec plusieurs enseignant
+$sql = "select top 1 no_session,sigle_cours,grp_cours,rang_affichage,count(*) as nb from dre_entete_col_notes  ".
+	   " where no_session = '".$session1."'".
+	   " and sigle_cours = '".$sigle."'".
+	   " and grp_cours = '".$groupe."'".
+	   " group by no_session,sigle_cours,grp_cours,rang_affichage".
+	   " order by nb desc";
+$sigare->executeSql($sql);
+$sigare->recordSuivant();
+$row_count = $sigare->Record["nb"];
+if ($row_count > 1)
+{
+	var_dump("update");
+	$sql = "update dre_entete_col_notes
+		set rang_affichage = no_colonne
+	where no_session = '$session1'
+	and sigle_cours = '$sigle'
+	and grp_cours = '$groupe'" ;
+		
+	$sigare->executeSql($sql);
+}
+
+
+// ********************************************************************************
+// *						Affichage du titre et du menu  	          		      *
+// ********************************************************************************
+?>
+<!-- Affichage de la barre de titre -->
+
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+<div align="center"><FONT SIZE=+2><B><? echo $titrePage ?></B></font></div>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+
+<!-- Menu d'option -->
+<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+<TR>
+<?
+	// Si il y a un niveau supérieur
+    if ($Niveau_Sup != "")
+    {
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+    	<A HREF="<? echo $Niveau_Sup; ?>">
+    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+	    </A>
+    	&nbsp;&nbsp;
+	</TH>
+<?
+	}
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+        <A HREF="<? echo $url_actualise ?>">
+        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;
+  	</TH>
+</TR>
+</TABLE>
+
+<BR>
+
+<?
+if ($Modification)
+{	
+	// Remettre la variable de session $travauxR a false;
+	$_SESSION["travauxR"] = false;
+	$erreur = 4;
+}
+else
+	$erreur = 5;
+	
+include ($msg_erreur);
+
+$_SESSION["acces"] = 1;
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

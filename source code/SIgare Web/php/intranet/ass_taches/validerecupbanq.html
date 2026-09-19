@@ -1,0 +1,84 @@
+<?
+/**********************************************************************************
+
+	Cette page permet d'enregistrer les récupérations des banques d'anticipations
+	par la page recup_encadre_fdr.html
+	
+	Auteur: M.A.G
+
+**********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//Page imprimable
+$pageAImprimer=false;
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+$sigare->autoCommit(false);
+
+/*	On détruit les récupérations d'encadrement non officalisées */
+
+/*	On insère les récupérations d'encadrement */
+if (isset($_REQUEST["enc"])) {
+	var_dump($_REQUEST["enc"]);
+    while(list($cle,$valeur)=each($_REQUEST["enc"])) {
+		if ($valeur[5] == "R")
+		{
+			$sql = "update donne set code_ens='R', ses_ant_rep = '".$_REQUEST["session1"].  
+			"' where no_emp = '".$_REQUEST["noEmp"]."' and grp_cours = '". $valeur[3] . 
+			"' and sigle_cours = '" . $valeur[2].
+			"' and code_ens = 'B' and no_session = '" . $valeur[1] . "'" ;
+			$sigare->executeSql($sql);
+
+			$sql = "update supervise set code_ens='R', ses_ant_rep = '".$_REQUEST["session1"].  
+			"' where no_emp = '".$_REQUEST["noEmp"]."' and grp_cours = '". $valeur[3] . 
+			"' and sigle_cours = '" . $valeur[2].
+			"' and code_ens = 'B' and no_session = '" . $valeur[1] . "'" ;
+			$sigare->executeSql($sql);
+
+			$sql = "update entree_taches_prof set code_ens='R', ses_ant_rep = '".$_REQUEST["session1"].  
+			"' where no_emp = '".$_REQUEST["noEmp"]."' and grp_cours = '". $valeur[3] . 
+			"' and sigle_cours = '" . $valeur[2].
+			"' and code_ens = 'B' and no_session = '" . $valeur[1] . "'" ;
+			$sigare->executeSql($sql);
+		}
+    }
+};
+
+$sigare->commit();
+
+$adresse = "entree_taches.html?noDept=$noDept1&session=$session1";
+include ($ferme_base);
+header("Location: $adresse");
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+// Impression de l'output
+ob_end_flush();
+?>

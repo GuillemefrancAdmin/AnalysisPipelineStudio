@@ -1,0 +1,26 @@
+ 
+body{margin:0;padding:0;background-color:white; font-family:Arial, Helvetica, sans-serif;}
+
+a{text-decoration: none;color:black;font-size: 11px}
+a:link { text-decoration: none;color:black;font-size: 11px}
+a:active { text-decoration: none;color:black;font-size: 11px }
+a:hover { text-decoration: none;color:black;font-size: 11px }
+a:visited { text-decoration: none;color:black;font-size: 11px}
+
+h1 {font-size:16px; text-align:center;}
+
+table {width:100%; border-left:1px gray solid; border-top:1px gray solid;}
+td {border-right:1px gray solid; border-bottom:1px gray solid;}
+th {border-right:1px gray solid; border-bottom:1px gray solid; }
+
+td {font-size:12px;padding:5px;  }
+th {padding:5px;font-size:12px; font-weight:bold; text-align:center; }
+
+select{border:0;background-color:#FFF;}
+input{border:0;background-color:#FFF;}
+
+#boite_outils img {display:none;}
+#entete{display:none;}
+#pied{display:none;}
+#partie_gauche {display:none;}
+

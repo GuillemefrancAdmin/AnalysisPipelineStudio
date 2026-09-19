@@ -1,0 +1,81 @@
+<?
+/***********************************************************************************************************************
+	
+  Sigare
+  Service de l'informatique UQAC 2005
+ 
+  Auteur:      Serge Lambert
+ 
+  Fichier:     sydre/deja_entres.html                                                                                                                                
+  Description: Cette page spécifie à l'usager que les résultats ont déjà été entrés pour le cours.
+
+  Modification:
+	
+  22 juillet 2003 N.P. standardisation
+
+************************************************************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fonctions
+include ($fonctions_dre);
+
+//inclure les fichiers importants avant le header
+include($request); 		//récupération des variables de session
+
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Résultats déjà entrés";
+
+//lien version imprimable
+$page = "liste_cours.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+?>
+<br><br><br><br><H3 ALIGN="CENTER">Les r&eacute;sultats pour ce cours ont d&eacute;j&agrave; &eacute;t&eacute; enregistr&eacute;s officiellement.</H3><P>&nbsp;</P>
+<H3 ALIGN="CENTER">Veuillez proc&eacute;der par modifications aupr&egrave;s du Bureau du Registraire</H3><P>&nbsp;</P>
+<?
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

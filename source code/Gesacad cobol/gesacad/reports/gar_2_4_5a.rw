@@ -1,0 +1,137 @@
+/******************************************************************************
+*  Modifier:
+*
+*  2005-08-12 (FT) Modifier le mot SESSION par TRIMESTRE
+*  01-04-2004 	A.D.    - Ajustement de la longueur du rapport (61
+*               	  changé pour 49) afin de permettre le format
+*                         PDF. 
+*
+*  08-06-2000(F.T) Ajuster l'impression de la session
+*
+*  99-06-23	A.D.	- Ajout de 2 caractères à l'année lors 
+*				  de l'impression
+************************************************************************/
+   /* 
+    GAR_2_4_5A - LISTE DES SUPERVISEURS DE STAGES QUI ENSEIGNENT À UN TRIMESTRE
+		 SPéCIFIQUE
+
+      Paramètre: SESSION -----> 	session
+      ===========================================================================
+   */
+
+.name 	GAR_2_4_5A
+.output gar_2_4_5a.lis
+.pl 49
+.rm 132
+
+.setup
+   set lockmode session where readlock=nolock;
+
+   create table $tt_1  as
+	select no_emp, no_dept, SIGLE_COURS,  GRP_COURS
+	  from supervise 
+	  where  no_session = '$SESSIONS'   and
+		code_ens = '9' ;
+	
+.cleanup
+   drop table $tt_1 ;
+
+.query
+       select t.no_emp,e.nom_emp,e.prenom_emp,t.no_dept,d.desc_dept,
+	    	SIGLE_COURS, GRP_COURS,
+		E.nas_emp, E.dat_nais_emp, E.adr_emp_1, E.adr_emp_2,
+		E.code_pos_emp, E.sexe_emp, E.tel_res_emp, E.tel_bur_emp
+          from $tt_1 t, employe e, departement d
+          where  t.no_emp = e.no_emp   and
+		 t.no_dept = d.no_dept
+
+.sort nom_emp, prenom_emp, NO_EMP, SIGLE_COURS, GRP_COURS
+.formfeeds
+
+.header	REPORT
+	.newpage 
+
+.header	PAGE
+	.nl   	.pr "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+		.rt .pr "PAGE:" ,page_number(f3)
+	.nl 	.pr 
+		.CE .PR "SYNDICAT DES SUPERVISEURS DE STAGES "
+	.NL	.PR "(GAR_2_4_5A)"
+		.ce 
+	.pr  "LISTE DES SUPERVISEURS DE STAGES QUI ENSEIGNENT AU TRIMESTRE" 
+		.IF RIGHT($SESSIONS,size($SESSIONS) - 4) = "1" .THEN 
+			.PR " HIVER " LEFT($SESSIONS,4)(c4)
+		.ENDIF
+		.IF RIGHT($SESSIONS,size($SESSIONS) - 4) = "2" .THEN 
+			.PR " ETE " LEFT($SESSIONS,4)(c4)
+		.ENDIF
+		.IF RIGHT($SESSIONS,size($SESSIONS) - 4) = "3" .THEN 
+			.PR " AUTOMNE " LEFT($SESSIONS,4)(c4)
+		.ENDIF
+
+		.rt .pr  "DATE: "  current_date(d'03/02/1901')
+	.nl 2 .U .t 1 .pr "NOM/ADRESSE" 
+		.t 33 .pr "SEXE/TÉL. RÉS./BUR." 
+		.t 53 .pr "DATE NAIS./N.A.S."
+		.t 80 .pr "CODE DE COURS "
+		.t 100 .pr "DÉPARTEMENT"
+	.NOU
+
+
+.head	no_emp
+	.if (line_number = 8) .then
+		.nl
+	.endif
+
+	.need 4
+	.nl
+
+	.block
+		.t 1 .pr nom_emp (C0) " " prenom_emp (C0)
+		.t 33 .pr sexe_emp
+		.t 53 .pr dat_nais_emp(d'03/02/1901')
+
+	.nl
+		.t 1 .PR ADR_EMP_1 (C33)
+		.IF TEL_RES_EMP != "" .THEN
+			.t 35 .pr tel_res_emp
+			.t 33 .pr "(" LEFT (tel_res_emp,3)(c3) ")" 
+			.t 41 .pr "-" right(tel_res_emp,4)
+		.ENDIF
+		.IF NAS_EMP != "" .THEN
+			.t 54 .pr nas_emp
+			.t 53 .pr LEFT(nas_emp,3)(c3) "-" 
+			.t 60 .pr "-" right(nas_emp,3)
+		.ENDIF
+	.nl
+		.t 1 .pr adr_emp_2 (C33)
+		.IF TEL_BUR_EMP != "" .THEN
+			.t 35 .pr tel_bur_emp
+			.t 33 .pr "(" LEFT(tel_bur_emp,3)(c3) ")" 
+			.t 41 .pr "-" right(tel_bur_emp,4)
+		.ENDIF
+
+	.nl
+		.IF CODE_POS_EMP != "" .THEN
+			.t 1 .pr LEFT(code_pos_emp,3)(c3) "-" 
+			.pr RIGHT(code_pos_emp,3)
+		.ENDIF
+	.top
+
+
+.detail
+		.t 80 .pr SIGLE_COURS (C0) "-" GRP_COURS
+		.t 100 .pr desc_dept (C31)
+		.nl
+
+
+.foot	no_emp
+	.bottom
+	.endblock
+
+
+.foot report
+        .nl 5
+        .t 1 .pr 'NOMBRE TOTAL DE SUPERVISEURS DE STAGES : '
+        .pr countu(no_emp)("zzzn")
+

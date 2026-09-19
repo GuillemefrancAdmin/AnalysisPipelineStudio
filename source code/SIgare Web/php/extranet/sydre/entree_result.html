@@ -1,0 +1,739 @@
+<?
+/*********************************************************************************************************************** 
+  Fichier:     sydre/entree_result.html   
+                                                                                                                               
+  Description: Cette page permet de faire l'entrée des résultats (cotes finales)
+	       Si le cours est une supervision, seuls les étudiants jumelés à l'enseignant 
+	       sont présentés. Les étudiant non e règles avec les finances ne sont pas présentés.*/
+
+ob_start();
+include("../config/config.php");
+include ($fonctions_dre);
+include($request_var); 		//récupération des variables de session
+$besoinSigare=1;
+
+// Titre de la page
+if ($login_ens == "sigarens")
+{
+	$titrePage="Entrée manuelle des cotes finales";
+	$sous_titre_page = "RÉSULTATS D'APPRÉCIATION"; //titre de l'application à afficher dans le menu de gauche
+}
+else
+	$titrePage="Entrée des résultats";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "drew004.html?session=". $session1 ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+			  "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&no_employe=". $no_employe;
+
+// Adresse pour actualiser la page
+$url_actualise = "entree_result.html?session=". $session1 ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+                 "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&no_employe=". $no_employe;
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+	
+// ********************************************************************************
+// * 	Recherche et initialisations des variables necessaires à l'affichage      *
+// ********************************************************************************
+function insere_array($tableau, $position, $key, $valeur)
+{
+	if($position > (count($tableau)-1))
+    {
+    	$tableau[count($tableau)][trim($key)] = $valeur;
+        
+        return $tableau;
+   	}
+    else
+    {
+		foreach($tableau as $pos=>$cdperm_note)
+		{
+       		$var_tmp = array_keys($cdperm_note);
+	        $cdperm = $var_tmp[0];
+            
+    	    if($pos > $position)
+	    	    $new_tab[($pos+1)][trim($cdperm)] = $tableau[$pos][trim($cdperm)];
+	       	elseif($pos < $position)
+    	    	$new_tab[$pos][trim($cdperm)] = $tableau[$pos][trim($cdperm)];
+        	else
+	  		{
+    	    	$new_tab[$position][trim($key)] = $valeur;   
+	    	    $new_tab[($pos+1)][trim($cdperm)] = $tableau[$pos][trim($cdperm)];
+	       	}	
+  		}
+
+	    return $new_tab;
+   	}
+}
+
+if($etudiantR)
+{
+	// Recherche de la liste officiel des étudiants
+	$etudiants = req_etud($session1, $sigle, $groupe, $no_employe, $superviseR);
+
+	// Recherche de toutes les informations des étudiants dans la liste
+	$etudiants = req_info_etud($etudiants);
+
+	// Rechercher toutes les cotes finales de la liste d'étudiants
+	$etudiants = req_cotes_etud($etudiants, $session1, $sigle, $groupe);
+	
+	// Nombre d'étudiant affiché
+	$nbr_etudiant = count($etudiants);
+}
+else
+	$erreur = 2;
+
+// Vérifier/sélectionner le pattern de cote à utiliser
+//Voir les patterns au début de ce script
+//pattern de cotes selon les params type_notation et resultat_permis de la table cours
+$type_notation = "";
+$resultat_permis = "";
+$pattern_cote = array();
+
+$sql = "SELECT type_notation,resultat_permis,cycle_cours FROM cours WHERE sigle_cours = '".$sigle."'";
+$sigare->executeSql($sql);
+if($sigare->recordSuivant())
+{
+	$cycle_cours = $sigare->Record["cycle_cours"];
+	$type_notation = trim($sigare->Record["type_notation"]);
+	$resultat_permis = trim($sigare->Record["resultat_permis"]);	
+}
+
+//pattern de cote possible
+$pattern_base = array("A+","A","A-","B+","B","B-","C+","C","C-","D+","D","E");
+if ($cycle_cours > 1) //cycles supérieurs
+	$pattern_base = array("A+","A","A-","B+","B","B-","C+","C","E");
+
+// Patch pour le Covid (ligne à détruire après la saisie des résultat de la sesssion 20201
+if ($session1 == '20201' )	
+	$pattern_base = array_merge($pattern_base,array("S"));
+	
+$patterns_cotes[""][""] = array_merge($pattern_base,array("I"));
+$patterns_cotes["S"][""] = array("S","I","E");
+//$patterns_cotes["S"]["R"] = array_merge($pattern_base,array("I","R","S")); Ancienne ligne, changé par ligne ci dessous  C2 #0049915  Dan Savoie
+$patterns_cotes["S"]["R"] = array("I","R","S","E");
+$patterns_cotes["S"]["Z"] = array("S","I","E","Z");
+$patterns_cotes[""]["R"] = array_merge($pattern_base,array("I","R"));
+$patterns_cotes[""]["Z"] = array_merge($pattern_base,array("Z","I"));
+
+$pattern_cote = $patterns_cotes[$type_notation][$resultat_permis];
+
+// Ajout des notes de chaque étudiant a $Tableau_Etudiant
+// Si la variable trans_mode == 1, vérifier la sécance des cdperm pour voir si ils correspondent
+if($trans_mode == 1)
+{
+   	$nb_new_etud = 0;
+   	$accept = true;
+  	// Construction du tableau copier a partir d'Excel et valider $check_note
+    if(trim($check_note) != "")
+    {
+        $ligne_cdperm_note = split("\n", $check_note);
+   	foreach($ligne_cdperm_note as $num_ligne=>$valeur)
+       	{
+		if(trim($valeur) != "\n" && trim($valeur) != "")
+		{
+           		if(ereg("\t", $valeur))
+	       			$cdperm_note = split("\t", $valeur);
+	           	else
+    	           		$cdperm_note = split(";", $valeur);
+        	    
+	            	if(isset($cdperm_note[1]) && $cdperm_note[1] != "")
+		        {
+		        	//vérifier si la cote est valide selon le pattern de cote
+		              	if(trim(strtoupper($cdperm_note[1])) != "" && !in_array(trim(strtoupper($cdperm_note[1])),$pattern_cote))
+	            	  	{
+	            	  		$accept = false;
+					$msg_err = "La cote entrée à la ligne ". ($num_ligne+1) ." n\'est pas permise.";
+	            	  	}
+	                	else
+		                {
+	 		   	        $nb_new_etud++;
+		 			$tableau_cdperm_test[$num_ligne][trim($cdperm_note[0])] = trim(strtoupper($cdperm_note[1]));
+	            	    	}
+		        }	
+	    	        else
+			{
+				$nb_new_etud++;
+	     	  		$tableau_cdperm_test[$num_ligne][trim($cdperm_note[0])] = "";
+			}
+		}
+	}	
+    }
+    else
+    {
+  	$accept = false;
+      	$msg_err = "Vous devez copier/coller la colonne \"Code permanent\" et la colonne \"Notes\" de votre entrée de résultats.";
+    }
+        echo "<br><br><br>";    
+   	// Verifier si les cdperm correspondent
+	$position = 0;
+	$nb_abandon = 0;
+	
+    foreach($etudiants as $cdperm_tmp=>$attribut)
+    {	
+      	if($accept == true && isset($tableau_cdperm_test[$position]))
+        {	
+      		$var_tmp = array_keys($tableau_cdperm_test[$position]);
+	        $cdperm_tmp1 = $var_tmp[0];
+           	
+           	//** Faire passer la cote Y pour la cote X (abandon)
+		if($attribut["resultat_crs"] =='Y')
+		{
+			$etudiants[$cdperm_tmp]["resultat_crs"] = 'X';
+			$attribut["resultat_crs"] = 'X';
+		}
+		//**
+           	
+           	if(trim($attribut["resultat_crs"]) == "X" || trim($attribut["resultat_crs"]) == "N" || $attribut["resultat_off"] || $attribut["ind_off"] >= 1)
+        	{
+	            	if($cdperm_tmp != $cdperm_tmp1)
+	                {
+	                  	if($cdperm_tmp1 != "")
+	                        {	
+	        	      		$tableau_cdperm_test = insere_array($tableau_cdperm_test, $position, $cdperm_tmp, $attribut["resultat_crs"]);
+	                                                $nb_new_etud++;
+							$nb_abandon++;
+	                   	}
+	                  	else{
+	                      		$tableau_cdperm_test[$position][$cdperm_tmp] = trim($attribut["resultat_crs"]);
+	                      	}
+	               	}
+	       	}
+    	    else
+        	{
+	            	if($cdperm_tmp != $cdperm_tmp1)
+	                {
+		            	$accept = false;
+		    	        $msg_err = "Les codes permanents ne correspondent pas à la ligne ". ($position+1-$nb_abandon) .".";
+	    	        }
+        	}
+		$position++;
+       	}
+        elseif($accept == true)
+        {
+        	
+        	if (($position+1) == count($etudiants) && !isset($tableau_cdperm_test[$position]) && (trim($attribut["resultat_crs"]) == "X" || trim($attribut["resultat_crs"]) == "N" || $attribut["resultat_off"] || $attribut["ind_off"] >= 1))
+       		{
+  	        	$nb_new_etud++;
+   	        }
+   	        else
+   	        {
+        		$accept = false;
+   	        	$msg_err = "Les codes permanents ne correspondent pas à la ligne ". ($position+1-$nb_abandon) .".";
+   	        }
+   	                   	
+        }
+    }	   
+        
+    if(count($etudiants) != $nb_new_etud && $accept == true)
+    {
+      	$accept = false;
+        $plus_etud = ($nb_new_etud - count($etudiants));
+        $msg_err = "Vous avez inclus ". $plus_etud ." étudiant". ($plus_etud == 1 ? "" : "s") ." de plus que dans la liste réelle.";  	
+    }
+}
+    
+if($accept)
+{
+   	foreach($tableau_cdperm_test as $position=>$cdperm_note)
+    {
+		foreach($cdperm_note as $cdperm_tmp=>$note)
+		{
+       		if(trim($etudiants[$cdperm_tmp]["resultat_crs"]) != "X" && trim($etudiants[$cdperm_tmp]["resultat_crs"]) != "N" && !$etudiants[$cdperm_tmp]["resultat_off"] && $etudiants[$cdperm_tmp]["ind_off"] != 1 && $etudiants[$cdperm_tmp]["ind_off"] != 2)
+        		$etudiants[$cdperm_tmp]["resultat_crs"] = $cdperm_note[$cdperm_tmp];
+    	}
+	}
+}
+
+if($etudiantR)
+{
+
+	$officiel_reg = true; //Variable qui détermine si tous les cote son officialisé par le registraire
+	$officiel_prof = true; //Variable qui détermine si tous les cote son officialisé par le prof
+	$officiel_tous = true; //Variable qui détermine si tous les cote son officialisé
+			
+	foreach($etudiants as $cdperm=>$attribut)
+	{	
+		//echo $attribut["ind_off"] . " -- " . $attribut["resultat_off"] . "<br>";
+		
+		//Vérifie si tous les résultats on été officialisé par le prof (table entree_resultats)
+		if ($attribut["ind_off"] < 1 || $attribut["ind_off"] == '')
+			$officiel_prof = false;
+		
+		//Vérifie si tous les résultats on été officialisé par le registraire (table est_inscrit)	
+		if (!$attribut["resultat_off"])
+			$officiel_reg = false;	
+		
+		//Vérifie si tous les résultats sont officiel	
+		if(($attribut["ind_off"] < 1 || $attribut["ind_off"] == '') && !$attribut["resultat_off"])
+			$officiel_tous = false;	
+			
+		//** Faire passer la cote Y pour la cote X (abandon)
+		if($attribut["resultat_crs"] =='Y')
+		{
+			$etudiants[$cdperm]["resultat_crs"] = 'X';
+			$attribut["resultat_crs"] = 'X';
+		}
+		//**
+			
+	}
+	   
+	if ($officiel_tous)
+		$erreur = 9;
+	else    
+		$pageAppelee = "insere_result.html?tempOuPerm=temp";
+	        
+	if ($superviseR == false && $responsableR == false)
+		$erreur = 8;
+
+}
+
+// ********************************************************************************
+// *				Selection des données necessaires a l'affichage		  	      *
+// ********************************************************************************
+
+// Selection du titre du cours
+$sql = " select titre_cours,cycle_cours from cours where sigle_cours = '$sigle'";
+     
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) 
+{
+   	$nom_cours = $sigare->Record["titre_cours"];
+   	$cycle_cours = $sigare->Record["cycle_cours"];
+}
+	
+// ********************************************************************************
+// * 								Javascript								      *
+// ********************************************************************************
+?>
+
+<script language="Javascript">
+var max='<? echo $nbr_etudiant ?>';
+
+function setPropriete($valeurBouton)
+{
+	$position = strpos($valeurBouton,";");
+	$session1 = substr($valeurBouton , 0 ,$position);
+	$position2 = strpos($valeurBouton,";",$position + 1);
+	$sigle = substr($valeurBouton, $position + 1, $position2 - $position -1);
+	$groupe = substr($valeurBouton, $position2 + 1);
+	return array($session1, $sigle, $groupe);
+}
+
+function soumetForme(typeAppel) {
+	document.Form1.Hidden5.value=typeAppel;
+	document.Form1.action="insere_result.html";
+	
+	document.Form1.submit();	
+}
+
+function Effacer()
+{      	
+       	for (numero = 0; numero <= max*2; numero=numero+2)
+       		document.Form1.elements[numero].selectedIndex = 1;
+	
+    return true;
+}
+
+function verifOk() {
+    if (confirm("Voulez-vous réellement enregistrer officiellement vos résultats?"))
+    {
+        soumetForme("perm");
+    }
+}
+
+</script>
+
+<?
+// ********************************************************************************
+// *						Affichage du titre et du menu  	          		      *
+// ********************************************************************************
+?>
+
+<!-- Affichage de la barre de titre -->
+<?if ($login_ens != "sigare"){?>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+<div align="center"><FONT SIZE=+2><B><? echo $titrePage ?></B></font></div>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+
+<!-- Menu d'option -->
+<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+<TR>
+<?
+	// Si il y a un niveau supérieur
+    if ($Niveau_Sup != "")
+    {
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+    	<A HREF="<? echo $Niveau_Sup; ?>">
+    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+	    </A>
+    	&nbsp;&nbsp;
+	</TH>
+<?
+	}
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+        <A HREF="<? echo $url_actualise; ?>">
+        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;
+  	</TH>
+</TR>
+</TABLE>
+<?}
+  else
+     {
+?>
+	<br><FONT SIZE=+2><B>&nbsp;<? echo $titrePage ?></B></font>
+<?}?>
+
+<br><br> 
+
+<!-- Information sur le cours, la session et l'enseignant -->
+<table width="50%">
+<tr>
+	<TD width=10%><B>Cours:</B>&nbsp;</TD>
+	<TD>
+    <!-- Selection du titre du cours -->
+    <? echo $sigle ."-". $groupe ." ". $nom_cours; ?>
+    </TD>
+</TR>
+<TR>
+	<TD width=10%><B>Trimestre:</B>&nbsp;</TD>
+    <TD>
+    <!-- Selection de la session du cours -->
+    <?
+   		if (substr($session1, 4, 1) == 1)
+       		echo "Hiver ";
+        elseif (substr($session1, 4, 1) == 2)
+           	echo "Été ";
+   	    else
+       	  	echo "Automne ";
+            
+       	echo substr($session1, 0, 4) 
+   	?>
+	</TD>
+</TR>
+<TR>	
+	<TD valign=top nowrap width=10%><B>Enseignant(s):&nbsp;</B></TD>
+	<TD>
+    <!-- Selection du nom de l'enseignant -->
+	    <?
+	     	$premier = true;
+		     $sql = "select distinct
+			    	 e.nom_emp, e.prenom_emp, e.no_emp
+				     from donne d, employe e
+	       			 where d.no_session = '$session1'
+			 		 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe'
+					 and d.no_emp = e.no_emp and d.etat_cours not in ('2','3','4','5')
+				     union
+				     select distinct
+					 e.nom_emp, e.prenom_emp, e.no_emp
+				     from supervise d, employe e
+			         where d.no_session = '$session1'
+				 	 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe'
+			 	 	 and d.no_emp = e.no_emp
+				     union
+				     select distinct
+					 e.nom_emp, e.prenom_emp, e.no_emp
+				     from entree_taches_prof d, employe e
+				     where d.no_session = '$session1'
+					 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe'
+					 and d.no_emp = e.no_emp
+					 and d.flag_off = '0'";
+	     	$sigare->executeSql($sql);
+	     	while ($sigare->recordSuivant())
+	        {
+	        	if(!$superviseR || $no_employe == $sigare->Record["no_emp"])
+           		{
+		     		if (!$premier)
+		            	echo "</TR><TR><TD></TD><TD>";
+		     		$premier=false;
+	
+		     		if ($no_employe == $sigare->Record["no_emp"])
+							echo "<b>";
+	
+		      		echo ucwords_custom($sigare->Record["nom_emp"]) .", ". ucwords_custom($sigare->Record["prenom_emp"]);
+	
+		     		if ($no_employe == $sigare->Record["no_emp"])
+							echo "</b>";
+			}
+	     	};
+
+	     	if ($non_jumel)
+	     	{
+	     		if (!$premier)
+	     			echo "</TR><TR><TD></TD><TD>";
+
+	     		echo "<b>Non jumelé(s)</b>";
+	     	}
+	   	?>
+    </TD>
+</TR>
+</TABLE>
+
+<br>
+
+<?
+// ********************************************************************************
+// *							Affichage de la page		  	      			  *
+// ********************************************************************************
+
+// Si il n'y a pas d'erreur
+if (!isset($erreur))
+{
+?>
+	<!-- Affichage du tableau principal -->
+	<FORM NAME="Form1" ACTION="$pageAppelee" METHOD="POST">
+
+	<table width=100% cellspacing=10>
+	<tr>
+		<td>
+			<P ALIGN="LEFT"><B>Note:</B> Pour enregistrer vos r&eacute;sultats et avoir la possibilit&eacute; de les modifier par la suite, cliquez sur le bouton &laquo;<B>Enregistrer temporairement</B>&raquo;. Si vous d&eacute;sirez enregistrer vos r&eacute;sultats officiellement, cliquez sur le bouton &laquo;<B>Enregistrer officiellement</B>&raquo;. Vos r&eacute;sultats ne seront modifiables qu'&agrave; l'aide du formulaire habituel.
+		</td>
+	</tr>
+	</table>
+
+	<br>
+	<TABLE CELLSPACING=0 CELLPADDING=0 BORDER="1" WIDTH=85% align="center">
+	<TR>
+		<TH ALIGN=CENTER BGCOLOR="<? echo $Couleur_Menu ?>">No étudiant</TH>
+		<TH ALIGN=CENTER BGCOLOR="<? echo $Couleur_Menu ?>"><A HREF="entree_result.html?session1=<? echo "$session1&sigle=$sigle&groupe=$groupe&no_employe=$no_employe&non_jumel=$non_jumel" ?>&order=cdperm">Code Permanent</A> </TH>
+		<TH ALIGN=CENTER BGCOLOR="<? echo $Couleur_Menu ?>"><A HREF="entree_result.html?session1=<? echo "$session1&sigle=$sigle&groupe=$groupe&no_employe=$no_employe&non_jumel=$non_jumel" ?>&order=nom_etud">Nom</A> </TH>
+		<TH ALIGN=CENTER BGCOLOR="<? echo $Couleur_Menu ?>">Prénom</TH>
+		<TH ALIGN=CENTER BGCOLOR="<? echo $Couleur_Menu ?>">Résultat</TH>
+    	<TH ALIGN=CENTER BGCOLOR="<? echo $Couleur_Menu ?>">Faib. Français</TH>
+	</TR>
+<?
+	$compteur = 1;
+	foreach($etudiants as $cdperm_tmp=>$attribut)
+	{
+?>
+	<tr BGCOLOR="<? if (trim($attribut["resultat_crs"]) == "X") echo $Couleur_Abandon; elseif (trim($attribut["resultat_crs"]) == "N") echo $Couleur_Auditeur; elseif ($j % 2 == 0) echo $Couleur_Ln_Pair; else echo $Couleur_Ln_Impair; ?>">
+		<TD ALIGN="center"><? echo $compteur ?></TD>
+    	<TD ALIGN="LEFT"><? echo $cdperm_tmp ?></TD>
+	    <TD ALIGN="LEFT"><? echo $attribut["nom"] ?></TD>		
+    	<TD ALIGN="LEFT"><? echo $attribut["prenom"] ?></TD>		
+<?
+	$ind_off = false;
+		
+	if ($attribut["ind_off"] >= 1 || $attribut["resultat_off"] == true)
+		$ind_off = true;
+			
+		//echo $attribut["ind_off"]. "<br>";
+
+	if ($ind_off || trim($attribut["resultat_crs"]) == "X" || trim($attribut["resultat_crs"]) == "N" || trim($attribut["resultat_crs"]) == "W") 
+    	{
+			echo "	    <TD ALIGN=\"CENTER\">".$attribut["resultat_crs"]."</TD>\n";
+			echo "	    <TD ALIGN=\"CENTER\">&nbsp;</TD>\n";
+		} 	
+    	else 
+	    {
+?>
+			<TD ALIGN="CENTER">
+			
+	    		<SELECT NAME="<? echo $cdperm_tmp ?>">
+	    			<OPTION>
+				<? echo  (($attribut["resultat_crs"] != null && $attribut["resultat_crs"] != '  ' && $attribut["resultat_crs"] != '') ? $attribut["resultat_crs"] : " ");?>
+		    		<OPTION>
+		     		<?
+		     		//afficher les cotes selon le pattern
+	     			for($w = 0; $w < count($pattern_cote); $w++)
+	     				echo "<OPTION>".$pattern_cote[$w]."\n";
+		     		?>			
+		     	</SELECT>&nbsp;
+		    </TD>
+		    <TD ALIGN="CENTER">
+		    <?if ($ind_off){
+		    	   echo trim($attribut["faib_francais"]);
+		    }
+		    else {
+		    ?>
+		    	<INPUT TYPE="CHECKBOX" VALUE="OK" NAME="<? echo $cdperm_tmp; ?>FF" 
+     			<? echo ((trim($attribut["faib_francais"]) == 'F') ? "CHECKED" : " ");?>>
+     		    <?}?>
+	       	</TD>
+<?  	   	   
+		}
+?>
+  		</TR>
+<?
+		$compteur++;
+	}
+?>
+	</TABLE>
+  	<br>
+    
+	<center>
+    	<INPUT TYPE="button" NAME="Efface" value="Effacer les notes" onclick="if(confirm('Désirez-vous effacer toutes les cotes finales ?')) { Effacer(); }">
+	    <INPUT TYPE="BUTTON" NAME="Submit1" VALUE="Enregistrer temporairement" ONCLICK="soumetForme('temp');">
+    	<INPUT TYPE="BUTTON" NAME="Submit2" VALUE="Enregistrer officiellement" ONCLICK="verifOk();">
+
+
+	<BR>
+    <br>
+<?	  if ($login_ens=="sigarens"){
+		echo "<IMG SRC=\"".$url_img."2ebot.gif\" HEIGHT=11 WIDTH=100% BORDER=0>";
+	  }
+	  else
+	  { 
+	 	echo "<hr>";
+	  }
+?>
+	<BR>
+       
+    <script language="Javascript">
+    	document.Form1.Efface.width=200;
+        document.Form1.Submit1.width=200;
+        document.Form1.Submit2.width=200;
+    </script>
+    
+    <br><br> 
+   
+     <P ALIGN="LEFT">
+    <b>&nbsp;&nbsp;Note:</b>
+    Il n'est pas obligatoire d'inclure les auditeurs, les abandons et les officialisés.<br>
+    &nbsp;&nbsp;Advenant le cas d'une inclusion à la liste, ceux-ci ne seront pas pris en compte.<br><br>
+    
+    </p>
+   
+   
+    <input type="hidden" name="trans_mode" value="0">
+	<table border=1 cellspacing=2 cellpadding=5 width=50% bordercolor="black">
+	<tr bgcolor="<? echo $Couleur_Ln_Impair ?>" height=30>
+		<td align="center"><b>Copier/Coller des résultats à partir d'Excel</b></td>
+	</tr>
+	<tr>	
+		<td align="center">
+        	<br><b><u>Entrez la colonne "Code Permanent" et "Notes" ici (séparées des points virgules ";") ou Faites copier-coller les 2 colonnes à partir d'EXCEL</u></b><br><br>
+    		<textarea name="check_note" cols=35 rows=15><? if($trans_mode == 1) echo $check_note;?></textarea>
+            <br><br>
+	   	</td>
+	</tr>
+	<tr bgcolor="<? echo $Couleur_Ln_Impair ?>" height=30>
+		<td align="center">
+    		<input type="button" name="Ajouter" value="Appliquer" onclick="document.Form1.trans_mode.value=1; document.Form1.action='<? echo $url_actualise; ?>'; document.Form1.submit();">
+	        <input type="button" name="Supprimer" value="Effacer" onclick="document.Form1.check_note.value = '';">
+   		</td>
+	</tr>
+	</table>
+	
+	<br><br>
+	
+	<script language="Javascript">
+		document.Form1.Ajouter.width=170;
+	    document.Form1.Supprimer.width=170;
+	</script>
+</center>
+
+<?
+	if($msg_err != "")
+	{
+		echo "<script language=\"Javascript\">\n".
+    		 "alert('". $msg_err ."');\n".
+	         "</script>\n";
+	}
+} 
+else
+{
+	include ($msg_erreur);
+
+	if ($erreur == 8)
+	{
+//	si on arrive ici, c'est que l'enseignant n'est pas le responsable du cours
+
+		if ($noEmpResponsableR == "")
+		{
+	
+			// s'il n'y a pas de responsable, on dit de communiquer avec le département du cours
+	
+			//contact au département
+			$sql = "select no_dept from cours where sigle_cours = '" . $sigle . "'";
+			$sigare->executeSql($sql);
+			$sigare->recordSuivant();
+			$contact_dept = $url_ppm . "personnel_dept.html?type=adm&noDept=".$sigare->Record["no_dept"];	
+		
+			echo "<table border=0 align='center' width=75% >
+				<tr>
+				<td align='left' valign='bottom'>
+				L'officialisation doit être faite par l'enseignant(e) responsable du cours.  Aucun(e) responsable n'a &eacute;t&eacute; assign&eacute;(e).  <br><br>
+				Veuillez communiquer avec l'attach&eacute;(e) d'administration ou le(la) coordonnateur(trice) du d&eacute;partement du cours: <a href='$contact_dept ' target='repertoire'>(voir contacts au d&eacute;partement)</a>
+				</td>
+				</tr>
+				</table>";
+		}
+		else
+		{
+			// sinon, on lui dit de contacter le responsable lui-même
+	
+			//info du responsable
+			$sql = "select nom_emp, prenom_emp, uid from employe where no_emp = '" . $noEmpResponsableR . "'";
+			$sigare->executeSql($sql);
+			$sigare->recordSuivant();
+			$uid_responsable =  $sigare->Record["uid"];	
+			$prof_responsable =  trim($sigare->Record["prenom_emp"]) . " " . trim($sigare->Record["nom_emp"]);	
+		
+			echo "<table border=0 align='center' width=75% >
+				<tr>
+				<td align='center' valign='bottom'>
+		L'officialisation doit être faite par le(la) responsable du cours qui est : <a href='" . url_fiche_rep($uid_responsable) . "' target='_blank'>$prof_responsable </a>
+				</td>
+				</tr>
+				</table>";
+		}
+	}
+}
+?>
+     <INPUT TYPE="Hidden" NAME="session1" VALUE="<? echo $session1 ?>">
+     <INPUT TYPE="Hidden" NAME="sigle"   VALUE="<? echo $sigle ?>">
+     <INPUT TYPE="Hidden" NAME="groupe"  VALUE="<? echo $groupe ?>">
+     <INPUT TYPE="Hidden" NAME="Hidden1" VALUE="<? echo $session1 ?>">&nbsp;
+     <INPUT TYPE="Hidden" NAME="Hidden2" VALUE="<? echo $sigle ?>">
+     <INPUT TYPE="Hidden" NAME="Hidden3" VALUE="<? echo $groupe ?>">
+     <INPUT TYPE="Hidden" NAME="Hidden4" VALUE="<? echo $nbr_etudiant ?>">
+     <INPUT TYPE="Hidden" NAME="Hidden5" VALUE="temp">
+     <INPUT TYPE="Hidden" NAME="Hidden6" VALUE="<? echo $no_employe ?>">
+     <INPUT TYPE="Hidden" NAME="Hidden7" VALUE="<? echo $officiel_reg ?>">
+     <INPUT TYPE="Hidden" NAME="Hidden8" VALUE="<? echo $officiel_prof ?>">
+     <INPUT TYPE="Hidden" NAME="Hidden9" VALUE="<? echo $non_jumel ?>"></P>
+     </FORM>
+	 
+<?
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+    //c2 30828
+	include ($footer_sydre);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

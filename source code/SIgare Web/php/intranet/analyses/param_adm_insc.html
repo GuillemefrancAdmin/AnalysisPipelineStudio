@@ -1,0 +1,165 @@
+<?
+/**********************************************************************************
+
+	Cette page est la page d'entrée pour obtenir des statistiques sur l'évolution des
+	admissions versus les inscriptions pour une période donnée.
+	
+	Elle appelle la page analyses/stat_adm_vs_insc.html .
+	
+	Auteur:S.L.	07-12-2009
+	
+	modifié le:
+	
+	2009-12-08 S.L. Amélioration de la validation des paramètres.
+	2010-04-26 S.L. Ajout de l'été et correction d'un bug dans le choix du trimestre. 
+	
+***********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+$page = "param_adm_insc.html";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+//fonction javascript*********************************
+?>
+<SCRIPT>
+function soumetForme(genre) 
+{
+	var debut = document.Form1.debut;
+	var fin = document.Form1.fin;
+	if (debut.value == "")
+		alert ("Veuillez spécifier l'année du début de la période s.v.p.");
+	else
+	{
+		if (fin.value == "")
+			alert ("Veuillez spécifier l'année de fin de la période s.v.p.");
+		else
+		{
+//			if (parseInt(debut.value) != debut.value || parseInt(debut.value) < 1969 ||  parseInt(debut.value) > 2025)
+			if (parseInt(debut.value) != debut.value || parseInt(debut.value) < 1969)
+				alert ("L'année de début est invalide");
+			else
+			{
+				if (parseInt(fin.value) != fin.value || parseInt(fin.value) < 1969 ||  parseInt(fin.value) > 2025)
+					alert ("L'année de fin est invalide");
+				else
+				{
+					if (parseInt(fin.value) < parseInt(debut.value))
+						alert ("L'année de fin doit être supérieure à l'année de début.");
+					else
+					{
+						document.Form1.action="stat_adm_vs_insc.html";
+						document.Form1.method="POST";	
+						document.Form1.submit();
+					}
+				}
+			}	
+		}
+	}
+}
+
+	
+</SCRIPT>	
+	<TABLE BORDER="0" WIDTH="100%" COLS="1">
+	  <TR VALIGN="MIDDLE">
+	    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+     	     <h3>Critères de sélection pour l'obtention de statistiques sur l'évolution des demandes d'admission, des offres d'admission, des inscription des nouveaux admis et des inscriptions totales pour une période donnée par unité administrative responsable de programmes d'études.			
+	     </h3>
+	    </TD>
+	  </TR>
+	</TABLE>
+
+  <Form name="Form1">
+	<table width="100%" border="0">
+	  <tr> 
+	    <td align="right" rowspan=3 width="20%">Cycles</td>
+	    <td align="right" width="10%">Premier cycle</td>
+	    <td width="20%" align="left"><input type="radio" name="cycle" value="1" checked></td>
+	  </tr>
+	  <tr> 
+	    <td align="right" width="10%">Cycles supérieurs</td>
+	    <td width="20%" align="left"><input type="radio" name="cycle" value="2"></td>
+	  </tr>
+	  <tr> 
+	    <td align="right" width="10%">Tous les cycles</td>
+	    <td width="20%" align="left"><input type="radio" name="cycle" value="0"></td>
+	  </tr>
+	  <tr> 
+	    <td align="right" rowspan=3 width="20%">Type de trimestre</td>
+	    <td align="right" width="10%">Été</td>
+	    <td width="20%" align="left"><input type="radio" name="type_trim" value="2"></td>
+	  </tr>
+	  <tr> 
+	    <td align="right" width="10%">Automne</td>
+	    <td width="20%" align="left"><input type="radio" name="type_trim" value="3" checked></td>
+	  </tr>
+	  <tr> 
+	    <td align="right" width="10%">Hiver</td>
+	    <td width="20%" align="left"><input type="radio" name="type_trim" value="1"></td>
+	  </tr>
+	  <tr> 
+	    <td align="right" rowspan=2 width="20%">Période</td>
+	    <td align="right" width="10%">Année de début</td>
+	    <td width="20%"> 
+	      <input type="text" name="debut" size=4>
+	    </td>
+	  </tr>
+	  <tr> 
+	    <td align="right" width="10%">Année de fin</td>
+	    <td width="20%"> 
+	      <input type="text" name="fin" size=4>
+	    </td>
+	  </tr>
+	  <tr> 
+	    <td align="center" width="50%" colspan=3 > <input type="button" value="Soumettre" onclick="return soumetForme()" ;></td>
+	  </tr>
+	</table>
+	</form>
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

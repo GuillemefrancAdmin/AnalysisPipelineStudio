@@ -1,0 +1,410 @@
+<?
+/***********************************************************************************************************************
+
+  Système : Sigare
+
+
+  @Date: 2008/07/19 17:01:26
+  @author Martin Desmeules
+  @copyright Service de l'informatique UQAC 2008
+
+
+
+  Description: permet de gérer les paramêtres de la table session et qui sont contenus
+               dans la table SESSION
+  Modifications:
+  2012-06-13 ST : corrigé la méthode de génération des # de sessions des nouveaux trimestre à créer par le DBA.
+
+
+************************************************************************************************************************/
+
+/******************************************************************
+		Initialisation des paramètres initiaux de la page
+******************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+// Inclure le fichier de gestion des erreurs
+include("../include/gestion_erreur.inc");
+
+
+//titre
+$titrePage = "Gérer les paramètres des trimestres";
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+
+
+//lien version imprimable
+$page = "";
+
+//Déclaration de variables globales pour la page
+
+
+/******************************************************
+	Initilialisation de la page pour la première fois
+*******************************************************/
+
+
+//récupération des valeurs du formulaire de critères de recherche
+
+
+
+if (isset($_POST['sSession'])) $sSession=$_POST['sSession'];
+if (isset($_POST['sAnnee'])) $sAnnee=$_POST['sAnnee'];
+
+$sProfilUtilisateur = LireCategorieUsager($_SESSION["matricule"]) ;
+
+
+if (ValiderPage() == true)
+{
+	//Naviguer vers la page du noveau trimestre
+	if (VerifierSessionExiste($sAnnee . $sSession)==True)
+
+	   //header("gererparamsession_editer.html?".$sAnnee. $sSession")
+	   echo "<meta http-equiv=\"refresh\" content=\"0;url=gererparamsession_editer.html?trimestre=".$sAnnee . $sSession. "\"\" />";
+	else
+	   echo "<meta HTTP-EQUIV=\"Refresh\" content=\"0;URL=gererparamsession_creer.html?trimestre=".$sAnnee.$sSession . "\"\" />";
+	   //header("gererparamsession_creer.html?".$sAnnee. $sSession")
+}
+
+
+/************************************************************************
+
+/***********************************************************************
+* ValiderPage
+*
+* Desc : Effectue l'ensemble des validation de la page
+************************************************************************/
+
+function ValiderPage()
+{
+	global $sSession;
+	global $sAnnee;
+	global $sProfilUtilisateur;
+
+	//bPageValide provien du include GestionErreur
+	global $bPageValide;
+
+
+	$bPageValide = true;
+	if (empty($sAnnee)== False)
+	{
+
+		if (IS_numeric($sAnnee) ==False or $sAnnee < 1965 or $sAnnee > 2100)
+		{
+			AjouterMessageErreur("sAnnee", "L'année saisie est invalide, veuillez saisir une année entre 1965 et 2100");
+		}
+
+		//Verifier si le trismestre existe dans la banque
+
+		if ($sProfilUtilisateur != "DBA" && VerifierSessionExiste($sAnnee . $sSession )== False)
+		{
+			AjouterMessageErreur("sAnnee",
+			       "Ce trimestre n'est pas encore créé dans la banque. Si vous désirer le faire créer, veuillez contacter le responsable du système SIGARE");
+		}
+	}
+	else
+	{
+		return False;
+	}
+	//Vérifie s'il y a une erreur dans la page et retourne le résultat
+	// s'il n'y a pas d'erreur ça retourne true pour indiquer qu'il
+	// n'y a pas d'erreur
+
+	return $bPageValide;
+
+}
+
+/***********************************************************************
+* fonction VerifierSessionExiste
+*
+* Desc : Vérifie dans la banque de données si la session existe
+************************************************************************/
+function VerifierSessionExiste($sNoSession)
+{
+	global $sigare;
+
+
+	$sql ="select s.no_session
+				from sessions s
+				where s.no_session = $sNoSession";
+
+
+	$sigare->executeSql($sql);
+	if($sigare->recordSuivant())
+		return true;
+	else
+		return false;
+
+}
+
+/***********************************************************************
+* fonction LireCategorie
+*
+* Desc : Cette fonction permet de generer le tableau contenant les
+* trimestres récents
+************************************************************************/
+function LireCategorieUsager($sMatricule)
+{
+	global $sigare;
+
+	$sMatriculeMin=strtolower($sMatricule);
+	$sql ="select t.co_categ
+				from tmvusgcateg t
+				where t.code_usager = '$sMatriculeMin'";
+
+
+	$sigare->executeSql($sql);
+	if($sigare->recordSuivant())
+		return $sigare->Record["co_categ"];
+	else
+		die("<br><br> il ya un problème avec la requête : LireCategorieUsager ");
+
+}
+
+
+
+/***********************************************************************
+* fonction GenererTableauTrimestreRecent
+*
+* Desc : Cette fonction permet de generer le tableau contenant les
+* trimestres récents
+************************************************************************/
+
+function GenererTableauTrimestreRecent()
+{
+
+	//Aller lire les sessions de l'année suivante
+	//de l'année courante et de l'année précédente
+	//
+
+	global $sigare;
+    global $sProfilUtilisateur;
+
+
+	$IntervalleTrimestreDebut = date('Y')-1  . 2 ;
+	$IntervalleTrimestreFin = date('Y')+ 6 . 1 ;
+	$sql ="select s.no_session, date_deb_trim, date_fin_trim
+				from sessions s
+				where s.no_session >= $IntervalleTrimestreDebut
+				and s.no_session <= $IntervalleTrimestreFin
+				order by s.no_session ASC";
+
+
+	$sigare->executeSql($sql);
+	$cmptrangee = -1;
+	// La boucle suivante est à l'envers
+	// Elle part de 1 et se rend à -1
+
+	while ($cmptrangee <= 6)
+	{
+	?>
+	<tr>
+	   <td bgcolor="#7b99cb" width = "15%"><font face="Arial, Helvetica, sans-serif"> <? echo (date('Y')+$cmptrangee) . " - " . (date('Y')+$cmptrangee+1) ; ?></font></td>
+	   <?
+	   $cmptcolonne = 1;
+	   	   // maintenant c'est
+	   while ($cmptcolonne <= 3)
+	   	 {
+
+		 if($sigare->recordSuivant())
+			{
+			//Vérifier si c'est la session courante et on s'assure aussi que l'année est bien la bonne
+			if ((date("Y-m-d") >= $sigare->Record["date_deb_trim"] and date("Y-m-d") <= $sigare->Record["date_fin_trim"]) and
+			     date("Y") == substr($sigare->Record["no_session"],0,4))
+			  {
+			  //Mettre le fond différent
+			  ?><td bgcolor="gray"><font face="Arial, Helvetica, sans-serif" ><a href="<? echo "gererparamsession_editer.html?trimestre=".$sigare->Record["no_session"] ; ?>"> <? echo "Modifier"; ?></font></td> <?
+			  }
+			//Sinon Vérifier si c'est un trimestre antérieure à la date courante
+			else if ((date("Y-m-d") > $sigare->Record["date_deb_trim"]) && date("Y") >= substr($sigare->Record["no_session"],0,4))
+			  {
+			  ?><td><font face="Arial, Helvetica, sans-serif" ><a href="<? echo "gererparamsession_editer.html?trimestre=".$sigare->Record["no_session"]; ?>"> <? echo "Modifier"; ?></font></td> <?
+			  }
+			//Sinon Vérifier si c'est un trimestre antérieur à la date courante
+			else
+			  {
+			  ?><td><font face="Arial, Helvetica, sans-serif" ><a href="<? echo "gererparamsession_editer.html?trimestre=".$sigare->Record["no_session"]; ?>"> <? echo "Modifier"; ?></font></td> <?
+			  }
+			}
+		 // Si c'est un trimestre qui n'est pas encore créer
+		 else
+			{
+			if ($sProfilUtilisateur=="DBA")
+				{
+					/*2012-06-13 ST debut modif*/
+					if($cmptcolonne == 3)
+					{
+						$no_session_creation = 	(date('Y')+$cmptrangee+1) . '1'; 
+					}
+					else
+					{
+						$no_session_creation = 	(date('Y')+$cmptrangee) . ($cmptcolonne + 1); 
+					}
+					/*2012-06-13 ST fin modif*/
+					
+					?><td><font face="Arial, Helvetica, sans-serif" ><a href="<? echo "gererparamsession_creer.html?trimestre=".$no_session_creation; ?>"> <? echo "Créer"; ?></font></td> <?
+				}
+			else
+				{
+				?><td><font face="Arial, Helvetica, sans-serif" > <? echo "<a href='#' onmouseover=\"return overlib('Pour faire créer un nouveau trimestre, veuillez contacter le service des technologies de l\'information');\" onmouseout=\"return nd();\" > "  ?>------</font></td> <? ;
+				}
+
+			}
+		 $cmptcolonne++;
+		 }
+		?>
+	</tr>
+	<?
+	$cmptrangee++;
+
+	}
+
+}
+
+
+/************************************************************************
+*************************************************************************
+
+AFFICHAGE DE LA PAGE
+
+************************************************************************
+************************************************************************/
+
+?>
+
+<center>
+<h2>G&eacute;rer les param&egrave;tres des trimestres</h2>
+</br>
+</br>
+
+<?
+// Ce Bloc sert à afficher les erreurs dans le haut de la page
+AfficherErreur();
+?>
+
+<form name="formselct" action="gererparamsession_selct.html<?= $sParametre?>"  method="post" >
+
+<table cellpadding="3" cellspacing="0"  border="0" width="100%">
+		<tr>
+			<td>
+			<table cellpadding="3" cellspacing="0" width="100%" border="0">
+				<tr>
+					<td>
+						<br><br>
+					</td>
+				</tr>
+				<tr>
+					<td width="40%" style="padding-left:25px;" >
+						<b>Quel trimestre voulez-vous modifier ? :</b>
+					</td>
+					
+					<td width="10%" style="padding-left:5px;">
+						
+						<select name="sSession"   maxlength=6 value="<?= $sSession?>" ><font color='#d61800'></font>
+						<OPTION value="1" <? if($sSession=="1") echo "selected"; ?> >Hiver</OPTION>
+						<OPTION value="2" <? if($sSession=="2") echo "selected"; ?> >&eacute;t&eacute;</OPTION>
+						<OPTION value="3" <? if($sSession=="3") echo "selected"; ?> >Automne </OPTION>
+						</select>
+					</td>
+					<td width="20%" style="padding-left:5px;" >
+						<input  type="text" name="sAnnee" maxlength=4 value="<?= $sAnnee?>" ><font color='#d61800'></font>
+					</td>
+
+					<td style="padding-left:0px;">
+						<input type="submit" name="cmdConsulter" align="left" value="Modifier" >
+					</td>
+					<tr>
+			 			<td>
+		 					<br><br>
+			 			</td>
+					</tr>
+					
+			</table>
+			<td>
+		</tr>
+		
+		<tr>
+			<td>
+				<b> Vous pouvez aussi choisir parmi les trimestres r&eacute;cents celui que vous désirez modifier</b><br>
+			</td>
+		</tr>
+		<tr>
+			<td>
+			<table cellpadding="3" cellspacing="0" width="100%" border="1">
+
+				<tr>
+					<td bgcolor="#7b99cb"><font face="Arial, Helvetica, sans-serif"> <? echo "            "; ?></font></td>
+					<td bgcolor="#7b99cb"><font face="Arial, Helvetica, sans-serif"> <? echo "Été         "; ?></font></td>
+					<td bgcolor="#7b99cb"><font face="Arial, Helvetica, sans-serif"> <? echo "Automne     "; ?></font></td>
+					<td bgcolor="#7b99cb"><font face="Arial, Helvetica, sans-serif"> <? echo "Hiver       "; ?></font></td>
+				</tr>
+				<?
+				GenererTableauTrimestreRecent();
+				?>
+
+			</table>
+			</td>
+		</tr>
+		<tr>
+			<td><td>
+			<br><br>
+		</tr>
+		<tr>
+		
+			 	<td style="padding-left:20px;">
+			 		<input type="button"  name="cmdAnnuler" align="left" value="Quitter" onclick="self.location.href='gererparam_selct.html'">
+			 	</td>
+		</tr>
+	
+
+</table>
+
+
+</form>
+
+<?
+//Ce bloc sert à afficher les erreurs
+AfficheChampsErreur();
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

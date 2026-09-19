@@ -1,0 +1,284 @@
+<?
+/************************************************************************************
+
+	Cette page permet de spécifier un trimestre et un cours pour appeler la page
+	disponibilite_etud.html qui affichera la disponibilité des étudiants du cours
+	spécifié.
+
+	Auteur: S.L.
+	
+	modifié le: 
+	
+	02-03-05 S.L. Modification du seleclist pour le choix du cours
+	23-09-05 S.L. Limiter l'accès aux usagers spécifiques pour leurs cours seulement.
+	04-10-05 S.L. On enlève la limitation de la dernière modification
+	28-11-06 S.L. Augmentation du nombre de trimestre à afficher.
+	20-09-09 S.L. Ajout de la possibilité de spécifier des codes permanents ou des codes de programmes
+	21-09-09 S.L. Ajout d'instructions pour les codes permanents et de programmes.
+	
+*/	
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+//titre et lien de la page
+$titrePage="Paramètres pour voir la disponibilité des étudiants d'un cours";
+
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinSigare=1;
+$fic_css_section = $fic_css_new;
+//Page imprimable
+$pageAImprimer=false;
+
+include($ouvre_base);
+
+// Inclure le header
+//?>°<?
+include($header);
+//?>¬<?
+include ($debut_page);
+
+
+//inclure les fichiers importants apres le header
+//inclure le menu
+include($c_menu);
+
+?>
+<script language='javascript'>
+function appel(type) {
+	if (type == 2)
+		selectionneTout(document.Form6.listecdperm);
+	else 
+		if (type == 3)
+			selectionneTout(document.Form6.listecodeprog);
+
+	document.Form6.action='disponibilite_etud.html?type='+type;
+	document.Form6.submit();
+	fenetreAttente();
+}
+
+function selectionneTout(laSelectlist) {
+	var nbOptions = laSelectlist.options.length;
+	for(j = 0; j < nbOptions; j++)
+	{
+		laSelectlist.options[j].selected = 1;
+	}
+	
+}
+
+// Retire des élément d'une liste
+function retire_liste(liste)
+{
+	
+	var nb_option2 = liste.options.length;
+	for(j = 0; j < nb_option2; j++)
+	{
+		if(liste.options[j].selected == 1){
+
+			liste.options[j] = null;
+
+			j--;
+			nb_option2--;
+		}
+	}
+}
+function cherche(selectId,txt)
+{
+	var valtoupper=txt.toUpperCase();
+	var objOption = new Option(txt,valtoupper);
+    document.getElementById(selectId).options.add(objOption);	
+}
+</script>
+<?
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+/*	On va chercher la session d'affichage de l'horaire */
+$sql = "SELECT session_aff_hor  FROM parametres_divers";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$sessionAffichage= $sigare->Record["session_aff_hor"];
+};
+
+/*	Si aucune session n'a été fournie en paramètre, ce sera la session d'affichage
+courante 	*/
+if ($session != "TRIMESTRE") { /* on a reçu une session en paramètre */
+	$sessionParam = $session;
+} else {	
+	$sessionParam = $sessionAffichage;
+};
+
+if (substr($sessionAffichage,-1) == '1') {
+	$sessionTest = $sessionAffichage - 8;
+} else {
+	$sessionTest = $sessionAffichage - 1;
+};	          
+
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+?>
+<BASEFONT size=2>
+<TABLE BORDER="0" WIDTH="50%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l'enseignement
+         le <B><? echo $momentCreOffre ?></B>			
+     </FONT>
+    </TD>
+  </TR>
+</TABLE>
+°<FORM id="Form6" name="Form6" action="param_disponibilite.html" method=post onsubmit="fenetreAttente();">
+<TABLE BORDER="0" WIDTH="50%">
+  <TR>
+    <TD ALIGN="CENTER" WIDTH="100%">
+     <SELECT NAME="session"> <OPTION value="TRIMESTRE">TRIMESTRE
+
+<?     
+$sessionSelect = (string) (((int) $sessionAffichage) - 100);
+
+$sql = "SELECT distinct no_session  FROM offre_crs_gr 
+	where code_sta_offre in ('O') and no_session >= '$sessionSelect' 
+	order by no_session desc";
+
+$i = 0;
+$sigare->executeSql($sql);
+
+while ($sigare->recordSuivant() ){
+	$no_session = $sigare->Record["no_session"];
+  	 echo "      <OPTION value=\"$no_session\" ".(($no_session == $sessionParam)?"selected":"") .">" . $saisons[strpos($sequence,substr($no_session,4,5))] . " " . substr($no_session, 0,4) . "\n";
+	$i++;
+};
+?>
+      </OPTION>
+     </SELECT>
+    </TD>
+    </TR>
+	<TR>
+	<TD>
+	<B><FONT size=-1><INPUT TYPE="Submit" VALUE="Actualiser" NAME="Submit6"></FONT></B>
+	</TD>
+	</TR>
+    </TABLE>
+
+   <br>
+
+<TABLE BORDER="0" WIDTH="50%">
+    <TR>
+    <TD ALIGN="center" WIDTH="50%" colspan=2>
+     <SELECT NAME="cours" onchange="if (this.value != '') appel(1);">
+     <OPTION value="">Choisissez un cours</option>
+<?     
+$wclause = "";	
+
+$sql = "SELECT sigle_cours,grp_cours,nb_inscrits  FROM offre_crs_gr 
+	where code_sta_offre = 'O' and no_session = '$sessionParam'
+	$wclause
+	order by sigle_cours,grp_cours";
+$sigare->executeSql($sql);
+
+while ($sigare->recordSuivant()){
+	$no_session = $sigare->Record["no_session"];
+  	 echo '      <OPTION value="'.$sigare->Record["sigle_cours"].'-'.$sigare->Record["grp_cours"].'">'.$sigare->Record["sigle_cours"].'-'.$sigare->Record["grp_cours"].' ('.$sigare->Record["nb_inscrits"].' inscrits)'."\n";
+};
+?>
+      </OPTION>
+     </SELECT>
+    </TD>
+  </TR>
+		<tr  height="30">
+			<td colspan="2" valign="top" align="center">
+				<div class="soustitre">OU</div>
+			</td>
+		</tr>
+	
+		<tr  height="30">
+			<td colspan="2" valign="top">
+				<div class="soustitre">Spécifiez une liste de codes permanents</div> (Ajoutez un code permanent à la fois)
+			</td>
+		</tr>
+		<tr>
+			<td>
+			<input id="cdperm" type="text" name="cdperm" size="100" maxlength="80" onkeypress="">
+			</td>
+			<td>
+			<input type="button" name="AjouterCdperm" value="Ajouter" onclick="cherche('listecdperm',document.Form6.cdperm.value);document.Form6.cdperm.value='';return false;">
+			</td>
+		</tr>
+		<tr>
+			<td colspan="2">
+			<select id="listecdperm" name="listecdperm[]" multiple size=8 style="width:700px;" >
+			</select>
+			</td>
+		</tr>
+		<tr>
+			<td align="right" colspan="2">
+				<input type="button" name="retirer" value="Retirer" onclick="retire_liste(document.Form6.listecdperm);">
+			</td>
+		</tr>
+		<tr  height="30">
+			<td colspan="2" valign="top" align="center">
+			<input type="button" name="SoumetCdperm" value="Soumettre codes perm." onclick="if (document.Form6.listecdperm.options.length!=0) appel(2); else alert('Veuillez spécifier au moins un code permanent.');return false;">
+				
+			</td>
+		</tr>
+		<tr  height="30">
+			<td colspan="2" valign="top" align="center">
+				<div class="soustitre">OU</div>
+			</td>
+		</tr>
+		<tr  height="30">
+			<td colspan="2" valign="top">
+				<div class="soustitre">Spécifiez une liste de codes de programmes</div>(Ajoutez un code de programme à la fois)
+			</td>
+		</tr>
+		<tr>
+			<td>
+			<input id="codeProg" type="text" name="codeProg" size="100" maxlength="80" onkeypress="">
+			</td>
+			<td>
+			<input type="button" name="AjouterCodeProg" value="Ajouter" onclick="cherche('listecodeprog',document.Form6.codeProg.value);document.Form6.codeProg.value='';return false;">
+			</td>
+		</tr>
+		<tr>
+			<td colspan="3">
+			<select id="listecodeprog" name="listecodeprog[]" multiple size=8 style="width:700px;" >
+			</select>
+			</td>
+		</tr>
+		<tr>
+			<td align="right" colspan="2">
+				<input type="button" name="retirer" value="Retirer" onclick="retire_liste(document.Form6.listecodeprog);">
+			</td>
+		</tr>
+		<tr  height="30">
+			<td colspan="2" valign="top" align="center">
+			<input type="button" name="SoumetCodeProg" value="Soumettre codes prog." onclick="if (document.Form6.listecodeprog.options.length!=0) appel(3); else alert('Veuillez spécifier au moins un code de programme.');return false;">
+				
+			</td>
+		</tr>
+</TABLE>
+</FORM>
+¬
+<?
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+
+// Impression de l'output
+ob_end_flush();
+
+?>

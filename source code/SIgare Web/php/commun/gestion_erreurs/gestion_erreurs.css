@@ -1,0 +1,89 @@
+
+/* Error */
+.error_input{
+	border:2px dotted #FF0000;
+	margin:0;
+	background-color:#FFEEEE;
+	padding:5px;
+}
+	
+.error_popup{
+	background:#FFFFFF;
+	border:1px solid #FF0000;
+	padding:5px;
+	width:300px;
+	max-width:300px;
+	position:absolute;
+	z-index:1000;
+	margin:0;
+	font-weight:normal;
+}
+	     
+.error_popup_show{
+	display:inline;
+}
+
+.error_popup_hide{
+	display:none;
+}
+
+/* Alert */
+#alert_over{
+	-ms-filter: "alpha(opacity=25)"; /*pour ie8*/
+	filter:alpha(opacity=25); /*pour ie7 Note: il doit y avoir le DOCTYPE avant la balise HTML*/
+	opacity:0.25;
+	background:#000000;
+	position:fixed;
+	top:0;
+	left:0;
+	height:100%;
+	width:100%;
+	z-index:2000;
+	margin:0;
+}
+
+#alert{
+	border:1px solid #000000;
+	background:#FFFFFF;
+	width:300px;
+	position:fixed;
+	top:15%;
+	left:35%;
+	z-index:2050;
+}
+
+#alert_contenu{
+	padding:10px;
+	min-height:90px;
+	text-align:center;
+}
+
+#alert_contenu.success{
+	border:3px solid #00CC00;
+}
+
+#alert_contenu.error{
+	border:3px solid #FF0000;
+}
+
+#alert_contenu p{
+	margin:0;
+	min-height:80px;
+	text-align:left;
+}
+
+#alert_contenu img{
+	border:0;
+	float:left;
+	margin-right:20px;
+}
+
+#alert_contenu ul{list-style-type:none;margin:0;padding:0;}
+#alert_contenu li{padding-bottom:5px;margin-left:6px;}
+
+#alert_contenu ul.puce{
+	list-style-type:circle;
+	padding:0 0 0 10px;
+}
+
+#alert_contenu input{clear:left;}

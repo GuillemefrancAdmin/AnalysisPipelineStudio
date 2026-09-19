@@ -1,0 +1,42 @@
+<?
+/*******************************************************************************
+	
+	
+	modifié le: 15 juillet 2003 N.P.
+*******************************************************************************/
+// Inclure le fichier de configuration
+session_start();
+
+include("config/config.php");
+
+if (isset($_SESSION["matricule"])){
+	$clientTables="tmvusgcateg,tmvusager";
+	$clientVars="co_categ,tmvusager.code_usager,nom_usager,uadm,loc_usager,tel_usager,compte_commun,alias_mail,adresse_email";
+	$clientCrois="tmvusgcateg.code_usager=tmvusager.code_usager";
+	$clientVar_tri="1,2,3,4,7,8,9";
+	$clientTitre="Liste des usagers de SIGARE";
+	$_SESSION["clientTables"] = $clientTables;
+	$_SESSION["clientVars"] = $clientVars;
+	$_SESSION["clientCrois"] = $clientCrois;
+	$_SESSION["clientVar_tri"] = $clientVar_tri;
+	$_SESSION["clientTitre"] = $clientTitre;
+	$url="table_sigare.html?tri=2";
+
+/*
+	if ($type == "imp") {
+		$url="table_sigare_imp.html?version=imp";
+	} else {
+		$url="table_sigare.html";
+	};
+*/
+} else {
+	$url=$erreur_login;
+}
+header("Location: $url");
+?>
+<HTML><HEAD>
+<title>Liste des usagers de SIGARE</title>
+</HEAD>
+<BODY BGCOLOR="white">
+</BODY>
+</HTML>

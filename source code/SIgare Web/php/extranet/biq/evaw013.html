@@ -1,0 +1,233 @@
+<?
+// =====================================================================
+// Programme      : EVAW013.HTML
+// Description    : Attacher un commentaire
+// Auteur         : Daniel Savoie
+// Date           : 2009-02-02
+// Version        : 1.00
+// =====================================================================
+$vars = $_POST;
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		   *
+// ******************************************************************
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//Inclure les fichiers importants avant le header
+include($request_var); //récupération des variables de session
+
+// Afin d'inclure le fichier de fonction utile pour les pages EVA
+require_once($fonctions_eva);
+
+//Sélection des bases de données
+$besoinSigare = 1;
+
+//Sert pour la gestion des erreurs
+$besoinSigareBiq = true;
+
+//Sert pour la base de données INGRES
+$sigarex = "sigare";
+
+//Titre et lien de la page
+$titrePage = "Attacher un commentaire";
+
+// Pour la mise en page du formulaire -> CSS	
+$fic_css_section = $fic_css_biq;
+
+// Pour trouver le matricule de l'utilisateur
+$code_usager = StrToUpper($_SESSION["matricule"]);
+
+// Inclure le header
+include($header);
+
+//Inclure les fichiers importants apres le header
+include ($debut_page);
+
+//Inclure le menu
+include($c_menu);
+
+//Ajout du gestionnaire d'erreurs
+include($c_gestion_erreurs);
+$gestion_erreur = new GestionErreur("");
+
+//Associer les erreurs à des champs
+$gestion_erreur->SetError("p_commentaire");
+
+// Formulaire de validation
+if (trim($_POST["sender"]) == "enregistrer")
+     include("evaw013m.html");
+     
+$commentaire = commentaire_emetteur($vars['trimestre'], $vars['sigle'], $vars['groupe'], $vars['no_emp'], $code_usager);
+
+// Sert à trouver le commentaire de l'utilisateur en cours
+function commentaire_emetteur($ses, $sigle, $groupe, $no_emp, $code_usager)
+{
+	global $sigare_biq, $sigare;
+	
+	$trouver = false;
+	
+	//Sert à vérifier si on blanchie le code_usager (puisque c'est le prof lui même qui à émis un commentaire)
+	$sql = "SELECT nom_usager
+		   FROM tmvusager
+		   WHERE code_usager = '".$code_usager."'";
+	$sigare->executeSql($sql);
+	if ($sigare->recordSuivant())
+		$trouver = true;
+	
+	if (!$trouver)
+		$code_usager = '';
+	
+	$sql	= "SELECT CONVERT(varchar(MAX),commentaire) as commentaire
+		   FROM BIQ_ENS_COMMENTAIRE
+		   WHERE no_session = '".$ses."'
+		     AND sigle_cours = '".$sigle."'
+		     AND groupe_cours = '".$groupe."'
+		     AND no_employe = '".$no_emp."'
+		     AND code_usager_emetteur = '".$code_usager."'";
+	$sigare_biq->executeSql($sql);
+	if ($sigare_biq->recordSuivant())
+		$commentaire = $sigare_biq->Record["commentaire"];
+
+	return $commentaire;
+}//commentaire_emetteur
+
+/* ================================================= */
+/*   CSS - CSS - CSS - CSS - CSS - CSS - CSS - CSS   */
+/* ================================================= */
+?>
+<style type="text/css" >	
+	#commentaire	{width:17cm;}
+</style>
+<?
+
+/* ================================================= */
+/* JAVASCRIPT * JAVASCRIPT * JAVASCRIPT * JAVASCRIPT */
+/* ================================================= */
+?>
+<script type="text/javascript">	
+function valider_form(action, sigle, groupe, titre_cours, no_emp, nom_prof, ses, numerateur, denominateur, form_avant, type_form, no_question, no_version_question, texte_question, no_section, no_ver_section)
+{
+	if (action == 'PRECEDENT')
+		document.form1.action = form_avant; //modifie l'action du form1
+	else
+		document.form1.form_avant.value = form_avant;
+	
+	document.form1.sender.value          = action;	
+	document.form1.sigle.value           = sigle;
+	document.form1.groupe.value          = groupe;
+	document.form1.titre_cours.value     = titre_cours;
+	document.form1.no_emp.value          = no_emp;
+	document.form1.nom_prof.value        = nom_prof;
+	document.form1.trimestre.value       = ses;
+	document.form1.numerateur.value      = numerateur;
+	document.form1.denominateur.value    = denominateur;
+	document.form1.type_form.value       = type_form;
+	document.form1.no_question.value     = no_question;
+	document.form1.no_ver_question.value = no_version_question;
+	document.form1.question.value  	  = texte_question;
+	document.form1.no_section.value  	  = no_section;
+	document.form1.no_ver_section.value  = no_ver_section;	
+	document.form1.submit();
+}
+</script>
+
+
+<!-- ========================================================   -->
+<!-- DÉBUT DU CODE DE L'ÉCRAN "FORMULER UN COMMENTAIRE (EVAW013)-->
+<!-- ========================================================   -->
+<div id="partie_droite">
+	<h1>Appréciation de la qualité de l'enseignement - Attacher un commentaire</h1>
+		
+	<div id="boite_outils">
+	      <!-- REVENIR EN ARRIÈRE -->
+	     <a HREF="javascript:valider_form('PRECEDENT', '<?=$vars[sigle];?>','<?=$vars[groupe];?>','<?=$vars[titre_cours];?>','<?=$vars[no_emp];?>','<?=$vars[nom_prof];?>','<?=$vars[trimestre];?>','<?=$vars[numerateur];?>','<?=$vars[denominateur];?>','<?=$vars[form_avant];?>','<?=$vars[type_form];?>','<?=$vars[no_question];?>','<?=$vars[no_ver_question];?>','<?=addslashes($vars[question]);?>','<?=$vars[no_section];?>','<?=$vars[no_ver_section];?>');">
+	     	<img src="<?=$url_img;?>retour.gif" title="Revenir en arrière" alt="Revenir en arrière" align="center"/> 
+	     </a> <img src="<?=$url_img;?>separateur.gif" align="center"/>
+	     
+	     <!-- RETOUR A SIGARE -->
+	     <a HREF="../fenetre_princ.html">
+	     	<img src="<?=$url_img;?>home.gif" title="Retour à Sigare" alt="Retour à Sigare" align="center"/>
+	     </a> <img src="<?=$url_img;?>separateur.gif" align="center"/>
+	     
+	     <!-- DÉCONNECTER -->
+	     <a HREF="../fermeturex.html"> 
+	     	<img src="<?=$url_img;?>deconnecter.gif" title="Quitter SIGARE" alt="Quitter SIGARE" align="center"/> 
+	     </a> <img src="<?=$url_img;?>separateur.gif" align="center"/>
+	</div>
+	
+	<form name="form1" id="form1" action="<?=$_SERVER["PHP_SELF"];?>" method="post">
+		 <!-- L'input Hidden sert à stocker les infos à transmettres au formulaire suivant  -->
+	     <input id="sender"	        name="sender" 	       type="hidden" value="" />
+	     <input id="sigle"  	        name="sigle"  	       type="hidden" value="" />
+	     <input id="groupe"          name="groupe"  		  type="hidden" value="" />
+	     <input id="titre_cours"     name="titre_cours"      type="hidden" value="" />
+	     <input id="no_emp"          name="no_emp"           type="hidden" value="" />
+	     <input id="nom_prof"        name="nom_prof"         type="hidden" value="" />
+	     <input id="trimestre"       name="trimestre"        type="hidden" value="" />
+	     <input id="numerateur"      name="numerateur"       type="hidden" value="" />
+	     <input id="denominateur"    name="denominateur"     type="hidden" value="" />
+	     <input id="form_avant"      name="form_avant"       type="hidden" value="" />
+	     <input id="type_form"  	   name="type_form"  	  type="hidden" value="" />
+	     <input id="no_question"     name="no_question"  	  type="hidden" value="" />        
+	     <input id="no_ver_question" name="no_ver_question"  type="hidden" value="" />        
+	  	<input id="question"  	   name="question"  	  type="hidden" value="" />        
+		<input id="no_section"  	   name="no_section"  	  type="hidden" value="" />                    
+		<input id="no_ver_section"  name="no_ver_section"   type="hidden" value="" />        
+	         	
+	         	
+	     <div id="page">                                       
+		     <!-- le tbody sert pour être supporté par IE --> 
+			<tbody id="affiche_regroupement_tableau">
+		         	<table cellpadding="0" cellspacing="0" border="0" id="menutop">
+	                <tr>
+		           	  <th>Cours :</th>
+		           	  <td><?=$vars['sigle']." - ".$vars['groupe']."  ".stripslashes($vars["titre_cours"]);?></td>
+		           </tr>
+		           
+		           <tr>
+	                	<th>Trimestre :</th>
+	                	<td><?=nomTrimestre($vars['trimestre']);?></td>
+		           </tr>
+		           <tr>
+	                 	<th>Enseignant :</th>
+	                 	<td><?=stripslashes($vars['nom_prof']);?></td>
+		           </tr>
+		           <tr>
+	                	<th>Nombre d'étudiants inscrits :</th>
+	                	<td><?=$vars['denominateur'];?></td>
+		           </tr>
+                 </table>
+				
+				 <!-- Endroit pour écrire le commentaire --> 
+				 <fieldset>
+				 	 <legend>Commentaire à formuler (Incluant les variables contextuelles)</legend>
+					 <div id="p_commentaire">
+		          	 	<textarea id="commentaire" name="commentaire" cols="80" rows="15"> <?=(trim($commentaire) <> ''  ? stripslashes($commentaire) : '');?> </textarea><br />
+		          	 </div>		          	
+		          </fieldset>
+			</tbody>
+		</div>
+	</form>
+	<fieldset class="enregistrer">
+		<input type="button" value="Annuler" id="Annuler" name="Annuler" alt="Annuler" onClick="javascript:valider_form('PRECEDENT', '<?=$vars[sigle];?>','<?=$vars[groupe];?>','<?=$vars[titre_cours];?>','<?=$vars[no_emp];?>','<?=$vars[nom_prof];?>','<?=$vars[trimestre];?>','<?=$vars[numerateur];?>','<?=$vars[denominateur];?>','<?=$vars[form_avant];?>','<?=$vars[type_form];?>','<?=$vars[no_question];?>','<?=$vars[no_ver_question];?>','<?=$vars[question];?>','<?=$vars[no_section];?>','<?=$vars[no_ver_section];?>');">
+		<input type="button" value="Attacher le commentaire" id="enregistrer"  name="enregistrer" alt="Attacher le commentaire" onClick="javascript:valider_form('enregistrer','<?=$vars[sigle];?>','<?=$vars[groupe];?>','<?=$vars[titre_cours];?>','<?=$vars[no_emp];?>','<?=$vars[nom_prof];?>','<?=$vars[trimestre];?>','<?=$vars[numerateur];?>','<?=$vars[denominateur];?>','<?=$vars[form_avant];?>','<?=$vars[type_form];?>','<?=$vars[no_question];?>','<?=$vars[no_ver_question];?>','<?=$vars[question];?>','<?=$vars[no_section];?>','<?=$vars[no_ver_section];?>');" />
+	</fieldset>
+</div>
+	
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+//Sert afficher les erreurs
+$gestion_erreur->ShowError();
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+?>

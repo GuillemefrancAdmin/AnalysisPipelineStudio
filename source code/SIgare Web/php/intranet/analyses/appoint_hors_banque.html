@@ -1,0 +1,398 @@
+<?
+/*********************************************************************************
+
+	Cette page permet d'afficher par département et trimestres le total des tâches 
+	d'appoint hors-banque (i.e. qui ne sont pas des tâches anticipées et convertie en 
+	tâches d'appoint) des professeurs pour une année. L'année est déterminée à partir du 
+	trimestre d'été demandé en paramètre par la page demande_trimestre.html, lorsque 
+	la page est appelée. Un fichier excel contenant le détail est disponible.
+	
+	Auteur: S.L.	22-07-09
+	
+	modifié le:
+
+*********************************************************************************/
+require_once "../php_writeexcel/class.writeexcel_workbook.inc.php";
+require_once "../php_writeexcel/class.writeexcel_worksheet.inc.php";
+
+/* Fonction pour imprimer la fin de la page	*/
+
+function imprimeFin(){
+
+	global $footer,$fin_page;
+	global $barre_fin;
+	$chaineParam = ob_get_contents() ;
+	$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+	$_SESSION["chaineParam"]=$chaineParam;
+
+	
+	// Pied de page
+	include ($footer);
+
+//inclure les fichiers importants apres le footer
+	include($fin_page);
+	exit;
+}
+// Header à ajouter en début de page
+ob_start();
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+
+
+//lien version imprimable
+$page = "analyses/anticip_hors_banque.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+//exit;
+//inclure le menu
+include($c_menu);
+if (isset($noDept) and $noDept != "") $whereDept = " and d.no_dept = '$noDept' ";
+else $whereDept = '';
+
+$exercice= "l'exercice <B>".substr($sessionEte,0,4).'-'.(substr($sessionEte,0,4)+1).'</B>';
+$tableTrim=array("1"=>"Hiver","2"=>"Été","3"=>"Automne");
+
+$borneInf=$sessionEte;
+$borneSup=$sessionEte+10;
+	
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+echo '
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l\'enseignement le '.$aujourdhui.' 			
+     </FONT>
+    </TD>
+  </TR>
+</TABLE>';
+echo '	   
+     		<P align=center><FONT size=3>Tâches d\'appoint hors-banque pour '.$exercice.'</font></P>';
+
+/* On met dans la table t1 les tàches d'appoint hors-banque  */
+
+$sql = "declare global temporary table session.t1 as
+	select d.no_dept,d.no_session,d.no_emp,d.sigle_cours,d.grp_cours,
+	d.pourc_tache,d.code_ens,d.ses_ant_rep,mnt_contrat as cout_act,
+	e.nom_emp,e.prenom_emp,c.co_budget,c.no_cont 
+	from donne d, contrat c, employe e
+	where  d.code_ens = '3'  and d.no_session between '$sessionEte' and '".($sessionEte+9)."'
+	and d.ses_ant_rep = ' ' and d.no_cont = c.no_cont and d.no_emp = e.no_emp
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/* On crée une table qui va contenir les cumul d'activités par département, trimestre */
+$sql = "declare global temporary table session.t11 as
+	select no_dept,no_session,float4(0) as tot_tache,money(0) as tot_cout_tache
+	from departement d, sessions s                  
+ 	where d.no_dept not in ('E','C','F','9','T','A','M') and                              
+ 	no_session between '$sessionEte' and '".($sessionEte+9)."'  
+ 	on commit preserve rows
+ 	with norecovery";
+$sigare->executeSql($sql);
+
+/* On totalise les tâches par département et trimestre */
+
+$sql = "declare global temporary table session.t2 as
+     	select no_dept,no_session,tot_tache=sum(pourc_tache),tot_cout_tache=sum(cout_act)
+		from session.t1
+    	group by no_dept,no_session
+	 	on commit preserve rows
+	 	with norecovery";
+$sigare->executeSql($sql);
+
+/* On met à jour la table session.t11 a partir de session.t2 */
+
+$sql = "update session.t11 t11 from session.t2 t2
+	set tot_tache=t2.tot_tache,tot_cout_tache=t2.tot_cout_tache
+	where t11.no_dept = t2.no_dept and t11.no_session = t2.no_session";
+$sigare->executeSql($sql);
+
+/* On totalise les tâches trimestre pour l'année  */
+
+$sql="declare global temporary table session.t3 as
+     	select no_session,tot_tache=sum(tot_tache),tot_cout_tache=sum(tot_cout_tache) 
+     	from session.t11 t
+ 		group by no_session
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+
+
+/*	Fonction pour imprimer les listes de tâches anticipées.	*/
+
+function genereFichAppoint($table,$nomFich,$titre,$whereDept) {
+	global $sigare,$myxls,$tit_col_format;
+	global $tot_col_format,$col_format,$dec_format,$int_format,$tot_col_dec_format;
+
+	$compteurLigne=4;
+	$myxls->write($compteurLigne, 0, "Dépt. ",$tit_col_format);
+	$myxls->write($compteurLigne, 1, "No. emp. ",$tit_col_format);
+	$myxls->write($compteurLigne, 2, "Nom emp. ",$tit_col_format);
+	$myxls->write($compteurLigne, 3, "Trimestre ",$tit_col_format);
+	$myxls->write($compteurLigne, 4, "Code de cours ",$tit_col_format);
+	$myxls->write($compteurLigne, 5, "Groupe ",$tit_col_format);
+	$myxls->write($compteurLigne, 6, "% tâche ",$tit_col_format);
+	$myxls->write($compteurLigne, 7, "Coût ",$tit_col_format);
+	$myxls->write($compteurLigne, 8, "No. cont. ",$tit_col_format);
+	$myxls->write($compteurLigne, 9, "Code budg. ",$tit_col_format);
+	$compteurLigne++;				
+
+	$deptAvant="";
+	$totDept=0;
+	$totCoutDept=0;
+	$sql="select t4.*,desc_dept from $table t4, departement d
+			where t4.no_dept = d.no_dept  $whereDept
+			order by no_dept,no_session,nom_emp,prenom_emp,sigle_cours,grp_cours";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+			$noDept=$sigare->Record["no_dept"];
+			$descDept=$sigare->Record["desc_dept"];
+			$noEmp=$sigare->Record["no_emp"];
+			$nomEmp=trim($sigare->Record["nom_emp"]).",".$sigare->Record["prenom_emp"];
+			$noSession=$sigare->Record["no_session"];
+			$sigleCours=$sigare->Record["sigle_cours"];
+			$grpCours=$sigare->Record["grp_cours"];
+			$pourcTache=$sigare->Record["pourc_tache"];
+			$sesAntRep=$sigare->Record["ses_ant_rep"];
+			$coutTache=$sigare->Record["cout_act"];
+			$noCont=$sigare->Record["no_cont"];
+			$coBudget=$sigare->Record["co_budget"];
+			if ($noDept != $deptAvant){
+				if ($deptAvant != "") {
+					$myxls->write($compteurLigne, 5, "Total",$col_format);
+					$myxls->write($compteurLigne, 6, $totDept,$tot_col_dec_format);
+					$myxls->write($compteurLigne, 7, $totCoutDept,$tot_col_dec_format);
+					$compteurLigne++;
+				}
+				$deptAvant=$noDept;
+				$totDept=0;
+				$totCoutDept=0;
+			}	
+					
+			
+			$myxls->write($compteurLigne, 0, $noDept,$col_format);
+			$myxls->write($compteurLigne, 1, $noEmp,$col_format);
+			$myxls->write($compteurLigne, 2, $nomEmp,$col_format);
+			$myxls->write($compteurLigne, 3, $noSession,$col_format);
+			$myxls->write($compteurLigne, 4, $sigleCours,$col_format);
+			$myxls->write($compteurLigne, 5, $grpCours,$col_format);
+			$myxls->write($compteurLigne, 6, $pourcTache,$dec_format);
+			$myxls->write($compteurLigne, 7, $coutTache,$dec_format);
+			$myxls->write($compteurLigne, 8, $noCont,$col_format);
+			$myxls->write($compteurLigne, 9, $coBudget,$int_format);
+			$compteurLigne++;				
+			$totDept+=$pourcTache;
+			$totCoutDept+=$coutTache;
+	};
+	$myxls->write($compteurLigne, 5, "Total",$col_format);
+	$myxls->write($compteurLigne, 6, $totDept,$tot_col_dec_format);
+	$myxls->write($compteurLigne, 7, $totCoutDept,$tot_col_dec_format);
+}
+
+/************************************************************************
+
+		Création du fichier EXCEL contenant le détail des tâches d'appoint pour l'année
+***************************************************************************/
+$nomFich='../Fichiers/'.$_SESSION["xyc"].$maintenant.'appoint.xls';
+
+$workbook =& new writeexcel_workbook($nomFich);
+$myxls =& $workbook->addworksheet('Tâche appoint');
+
+
+// Création des formats pour le fichier excel
+
+$heading  =& $workbook->addformat(array(
+                                        bold    => 1,
+                                        color   => 'blue',
+                                        size    => 14,
+                                        align	=> 'center',
+                                        merge   => 1,
+                                        border	=> 3
+                                        ));
+
+$col_format =& $workbook->addformat(array(
+                                        align 	=> 'center'
+                                        ));
+                                        
+$tit_col_format  =& $workbook->addformat(array(
+                                        bold    => 1,
+                                        size    => 12,
+                                        align 	=> 'vjustify',
+                                        align 	=> 'center',
+										border	=> 2,
+                                        text_wrap => 1
+                                        ));
+$tit_col_format_merg  =& $workbook->addformat(array(
+                                        bold    => 1,
+                                        size    => 12,
+                                        align 	=> 'vjustify',
+                                        align 	=> 'center',
+                                        merge	=> 1,
+                                        border	=> 2,
+                                        text_wrap => 1
+                                        ));
+
+$tot_col_format  =& $workbook->addformat(array(
+										bold    => 1,
+										border	=> 2,
+										align	=> 'center'));
+$tot_col_int_format  =& $workbook->addformat(array(
+                                        bold    => 1,
+										border	=> 2,
+                                        num_format => '###',
+                                        align	=> 'center'
+                                        ));
+$tot_col_dec_format  =& $workbook->addformat(array(
+                                        bold    => 1,
+										border	=> 2,
+                                        num_format => '##0.00',
+                                        align	=> 'center'
+                                        ));
+
+$dec_format =& $workbook->addformat(array(
+										num_format => '#,##0.00',
+										align	=> 'center'));
+$int_format =& $workbook->addformat(array(
+										num_format => '###',
+										align	=> 'center'));
+
+$titre="Tâches d'appoint hors-banque pour $exercice";
+										
+$myxls->write(1, 3, strip_tags($titre) ,$heading);
+$myxls->write_blank(1, 4,$heading);
+
+$nomTable="session.t1";
+genereFichAppoint($nomTable,$nomFich,$titre,$whereDept);
+$workbook->close();
+
+/*******************************************************************/
+
+/****			Affichage du tableau global			****/
+
+echo '°<A href="'.$nomFich.'" target="_blank" >Fichier Excel</A>¬';
+
+echo "
+	<TABLE BORDER=2 width=\"100%\">
+ 	  <TR>
+		<TH rowspan=2>Département".(($whereDept == '')?"s":"")."</TH>
+		<TH colspan=2>".$tableTrim[substr($sessionEte,4,1)]."</TH>
+		<TH colspan=2>".$tableTrim[substr($sessionEte+1,4,1)]."</TH>
+		<TH colspan=2>".$tableTrim[substr($sessionEte+9,4,1)]."</TH>
+		<TH colspan=2>&nbsp;</TH>
+		</TR>
+ 	  <TR>
+		<TH>Nombre</TH>
+		<TH>Coût</TH>
+		<TH>Nombre</TH>
+		<TH>Coût</TH>
+		<TH>Nombre</TH>
+		<TH>Coût</TH>
+		<TH>Total</TH>
+		<TH>Coût</TH>
+		</TR>";
+
+$deptAvant="";
+$totTacheAnn=0;
+$totCoutTacheAnn=0;
+$sql = "select t.*,desc_dept 
+		from session.t11 t,departement d
+			where t.no_dept = d.no_dept
+			$whereDept
+			order by no_dept,no_session";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+		$descDept=$sigare->Record["desc_dept"];
+		$totTache=number_format($sigare->Record["tot_tache"],2);
+		$totCoutTache=$sigare->Record["tot_cout_tache"];
+		if ($descDept != $deptAvant){
+			if ($deptAvant != ''){
+				echo " <td align=right>$totTacheAnn</td>
+						<td align=right>$".$totCoutTacheAnn."</td>
+						</tr>";
+			}
+			$deptAvant=$descDept;
+			$totTacheAnn=0;
+			$totCoutTacheAnn=0;
+			echo "<TR>
+					<TD>$descDept</TD>";
+		}
+		echo "
+		<TD align=right>$totTache</TD>
+		<TD align=right>$".$totCoutTache."</td>";
+		$totTacheAnn+=$totTache;
+		$totCoutTacheAnn+=$totCoutTache;
+};
+echo " <td align=right>$totTacheAnn</td>
+		<td align=right>$".$totCoutTacheAnn."</td>
+		</tr>";
+
+/*	les totaux	si plus d'un département*/
+
+if ($whereDept == ''){
+
+	$totTacheTann=0;
+	$totCoutTacheAnn=0;
+	echo "
+	<tr>
+		<td><b>Total</b></TD>";
+	$sql = "select t.* 
+		from session.t3 t";
+		$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+		$totTache=number_format($sigare->Record["tot_tache"],2);
+		$totCoutTache=$sigare->Record["tot_cout_tache"];
+		echo "
+		<TD align=right>$totTache</TD>
+		<TD align=right>$$totCoutTache";
+		$totTacheAnn+=$totTache;
+		$totCoutTacheAnn+=$totCoutTache;
+	};
+	echo " <td align=right>$totTacheAnn</td>
+		<td align=right>$".$totCoutTacheAnn."</td>
+		</tr>";	
+};
+echo " </TABLE>";
+/***********************  fin de l'affichage   *********/
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Impression de l'output
+imprimeFin();
+
+//ob_end_flush();
+
+?>	                               

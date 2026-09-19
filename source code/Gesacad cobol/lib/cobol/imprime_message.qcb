@@ -1,0 +1,19 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. imprime_message.
+
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+##	declare.
+##	01 ws_no_message PIC X(4) VALUE SPACES.
+## 	01 LE_MESSAGE PIC X(150) VALUE SPACES.
+LINKAGE SECTION.
+	01 no_message PIC X(4).
+
+PROCEDURE DIVISION USING no_message.
+	MOVE no_message TO ws_no_message.
+	MOVE "MESSAGE INCONNU" TO LE_MESSAGE.
+##	retrieve (le_message =messages_err.DESC_MESSAGE )
+##	WHERE messages_err.NO_MES = ws_no_message .
+##	MESSAGE LE_MESSAGE WITH STYLE=POPUP .
+
+END PROGRAM imprime_message.

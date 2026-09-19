@@ -1,0 +1,351 @@
+<?
+ob_start();
+include("../config/config.php");
+$besoinSigare=1;
+$titrePage="Permet de calculer un recu";
+$fic_css_section = $fic_css_new;
+include($header);
+include ($debut_page);
+include($c_menu);
+include "fonctions.php";
+
+if (isset($_REQUEST["req_cdperm"]))
+	{
+		$annee = $_REQUEST["req_annee"];
+		$cdperm = $_REQUEST["req_cdperm"];
+		$typeRecu = $_REQUEST["typeRecu"];
+		$produc = $_REQUEST["produc"];
+		// On recherche la dernière année
+		$sql = "SELECT annee FROM t2202a_parametres ORDER BY annee DESC";
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+		$dernAnnee = $sigare->Record["annee"];
+		// On vérifie que le code permanent exite
+		$sql = "SELECT count(cdperm) as nbetud FROM etudiant WHERE cdperm = '". $cdperm ."'";
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+
+		if($sigare->Record["nbetud"] != 0 && $annee <= $dernAnnee) 
+		{
+			// On recherche le dernier relevé pour l'année sélectionné
+			$sql = "SELECT * 
+					FROM t2202a_releve 
+					WHERE cdperm = '". $cdperm."' 
+					AND	annee = '". $annee ."'
+					ORDER BY date_generation DESC;";
+			$sigare->executeSql($sql);
+			while($sigare->recordSuivant()) 
+				$dernReleve =  $sigare->Record;
+			if(!isset($dernReleve))
+				$type = "1";
+			else
+				$type = "4";
+			if($produc == "Genere") 
+				{
+					$produirerecu=0;
+					$args["type_envoi"] = $type;
+					$args["annee"] = $annee;
+					$args["cdperm"] = $cdperm;
+					$args["pdf"] = true;
+					$produirerecu = generer_recu($args["type_envoi"], $args["annee"], $args["cdperm"]);
+					$releves = recup_data_releves($args);
+					if ($produirerecu > 0 )
+						{
+							// Generation des fichier de data des relevés et on retourne les fichiers créer
+							//_A pour relevé amendé
+							if ($type == 1)
+								$dataFiles = data_file_releves($releves, "");
+							else
+								$dataFiles = data_file_releves($releves, "_A");
+							// Génération du PDF
+							if(isset($dataFiles)) 
+								{
+									foreach($dataFiles as $annee => $dataFile) 
+										{
+											foreach($dataFile as $no_seq=>$valeur) 
+												{
+													update_date_pdf();
+												}
+										} 
+								}
+						}
+					else
+						{
+							$msg="Il n'y aucun reçu d'\impôt amendé à produire. Voir la section Vérifier les reçus d'impôts amendés";
+						}
+				}
+			else 
+				{
+					calcul_recu($type, '%', $cdperm);
+				}
+			if($produc == "Genere") 
+				{
+					echo "<table>";
+					echo "<tr><b><font style=\"font-size: 18px; color: red;\">Le reçu sera transféré dans le dossier de l'étudiant d'ici quelques instants</font></b></tr>";
+					echo "</table>";
+					?>
+					<br><br>
+					<input type="button" onclick="location.href='impot.html'" value="Retour">
+					<?php
+					exit();
+				}
+				$sql = "SELECT t.no_session, t.cdperm,t.annee, t.charge_reel, t.charge,t.charge_non_ded,t.recu_max,t.recu_emis,t.recu_a_emettre,t.mont_don,t.mont_don_ant,t.mont_assur_mal,t.mont_assur_mal_ant,
+								t.alter_maladie,t.alter_don,t.alter_recu,t.alter_trans,t.encaisse_admiss,t.trans_non_admiss,t.solde,t.nbr_mois_tpl,t.nbr_mois_tpl_ant,t.nbr_mois_tpa,t.nbr_mois_tpa_ant,
+								t.de_mois,t.a_mois,t.no_seq,t.type_releve,t.code_prog,t.nom_etud,e.nom_etud AS nom_etud_ant,t.prenom_etud,e.prenom_etud AS prenom_etud_ant,t.adr_etud_0,e.adr_etud_0 AS adr_etud_0_ant,
+								t.adr_etud_1,e.adr_etud_1 AS adr_etud_1_ant,t.adr_etud_2,e.adr_etud_2 AS adr_etud_2_ant,t.adr_etud_3,e.adr_etud_3 AS adr_etud_3_ant,t.no_ass_soc_etud,e.no_ass_soc_etud AS no_ass_soc_etud_ant,	
+								t.code_pos_etud, e.code_pos_etud AS code_pos_etud_ant
+						from t2202a_". ($type == 1 ? "off" : "amen") ." t 
+						LEFT OUTER JOIN t2202a_releve e ON t.cdperm = e.cdperm AND t.annee = e.annee 
+						WHERE t.cdperm = '". $cdperm ."' AND (t.nom_etud != e.nom_etud OR t.prenom_etud != e.prenom_etud OR t.adr_etud_0 != e.adr_etud_0 OR t.adr_etud_1 != e.adr_etud_1 OR t.adr_etud_2 != e.adr_etud_2 OR t.adr_etud_3 != e.adr_etud_3 OR t.no_ass_soc_etud != e.no_ass_soc_etud OR t.code_pos_etud != e.code_pos_etud OR e.nom_etud IS NULL)
+						ORDER BY cdperm, no_session;";
+				$sigare->executeSql($sql);
+				$x = 0;
+				while($sigare->recordSuivant()) 
+					{	
+						$modif_recu = false;
+						$modif_don = false;
+						$modif_maladie	= false;
+						$modif_tpl = false;
+						$modif_tpa = false;
+						$modif_nom = false;
+						$modif_prenom = false;
+						$modif_adr_0 = false;
+						$modif_adr_1 = false;
+						$modif_adr_2 = false;
+						$modif_adr_3 = false;
+						$modif_nas = false;
+						$modif_cp = false;
+						if($x==0) 
+							{
+								echo "<font style=\"font-size: 18px; color: red;\"><b>Un recu ". ($type == 1 ? "Officiel" : "Amendé") ." peut être produit pour l'étudiant: ". $cdperm ." pour l'année: ". $annee ."</font></b><br><br>";
+								echo "<table border=1 style=\"width: 1px\">";
+								echo "<tr>";
+								echo "<td class='head' nowrap>cdperm</td>";
+								echo "<td class='head' nowrap>no_session</td>";
+								echo "<td class='head' nowrap>solde</td>";
+								echo "<td class='head' nowrap>charge_reel</td>";
+								echo "<td class='head' nowrap>charge</td>";
+								echo "<td class='head' nowrap>charge_non_ded</td>";
+								echo "<td class='head' nowrap>recu_max</td>";
+								echo "<td class='head' nowrap>recu_emis</td>";
+								echo "<td class='head' nowrap>recu_a_emettre</td>";
+								echo "<td class='head' nowrap>mont_don</td>";
+								echo "<td class='head' nowrap>mont_don_ant</td>";
+								echo "<td class='head' nowrap>mont_assur_mal</td>";
+								echo "<td class='head' nowrap>mont_assur_mal_ant</td>";
+								echo "<td class='head' nowrap>alter_don</td>";
+								echo "<td class='head' nowrap>alter_recu</td>";
+								echo "<td class='head' nowrap>alter_maladie</td>";
+								echo "<td class='head' nowrap>alter_trans</td>";
+								echo "<td class='head' nowrap>encaisse_admiss</td>";
+								echo "<td class='head' nowrap>encaisse_trans</td>";
+								echo "<td class='head' nowrap>nbr_mois_tpl</td>";
+								echo "<td class='head' nowrap>nbr_mois_tpl_ant</td>";
+								echo "<td class='head' nowrap>nbr_mois_tpa</td>";
+								echo "<td class='head' nowrap>nbr_mois_tpa_ant</td>";
+								echo "<td class='head' nowrap>nom</td>";
+								echo "<td class='head' nowrap>nom_ant</td>";
+								echo "<td class='head' nowrap>prenom</td>";
+								echo "<td class='head' nowrap>prenom_ant</td>";
+								echo "<td class='head' nowrap>adr_0</td>";
+								echo "<td class='head' nowrap>adr_0_ant</td>";
+								echo "<td class='head' nowrap>adr_1</td>";
+								echo "<td class='head' nowrap>adr_1_ant</td>";
+								echo "<td class='head' nowrap>adr_2</td>";
+								echo "<td class='head' nowrap>adr_2_ant</td>";
+								echo "<td class='head' nowrap>adr_3</td>";
+								echo "<td class='head' nowrap>adr_3_ant</td>";
+								echo "<td class='head' nowrap>nas</td>";
+								echo "<td class='head' nowrap>nas_ant</td>";
+								echo "<td class='head' nowrap>cp</td>";
+								echo "<td class='head' nowrap>cp_ant</td>";
+								echo "</tr>";
+							}
+						$ligne	= "";
+						$red	= "style=\"background-color: red;\"";
+						$yellow = "style=\"background-color: yellow;\"";
+						$green	= "style=\"background-color: green;\"";
+						
+						if($sigare->Record["recu_emis"] != $sigare->Record["recu_a_emettre"])
+							$modif_recu = true;
+						if($sigare->Record["mont_don"] != $sigare->Record["mont_don_ant"])
+							$modif_don = true;
+						if($sigare->Record["mont_assur_mal"] != $sigare->Record["mont_assur_mal_ant"])
+							$modif_maladie = true;
+						if($sigare->Record["nbr_mois_tpl"] != $sigare->Record["nbr_mois_tpl_ant"])
+							$modif_tpl = true;
+						if($sigare->Record["nbr_mois_tpa"] != $sigare->Record["nbr_mois_tpa_ant"])
+							$modif_tpa = true;
+						if($sigare->Record["nom_etud"] != $sigare->Record["nom_etud_ant"])
+							$modif_nom = true;
+						if(trim($sigare->Record["prenom_etud"]) != trim($sigare->Record["prenom_etud_ant"]))
+							$modif_prenom = true;
+						if(trim($sigare->Record["adr_etud_0"]) != trim($sigare->Record["adr_etud_0_ant"]))
+							$modif_adr_0 = true;
+						if(trim($sigare->Record["adr_etud_1"]) != trim($sigare->Record["adr_etud_1_ant"]))
+							$modif_adr_1 = true;
+						if(trim($sigare->Record["adr_etud_2"]) != trim($sigare->Record["adr_etud_2_ant"]))
+							$modif_adr_2 = true;
+						if(trim($sigare->Record["adr_etud_3"]) != trim($sigare->Record["adr_etud_3_ant"]))
+							$modif_adr_3 = true;
+						if(trim($sigare->Record["no_ass_soc_etud"]) != trim($sigare->Record["no_ass_soc_etud_ant"]))
+							$modif_nas = true;
+						if(trim($sigare->Record["code_pos_etud"]) != trim($sigare->Record["code_pos_etud_ant"]))
+							$modif_cp = true;
+						if($sigare->Record["recu_max"] < 0) 
+							$ligne = "red";
+						if($sigare->Record["charge"] < 0) 
+							$ligne = "red";
+						if(number_format($sigare->Record["charge"],2) != number_format(($sigare->Record["charge_reel"] - $sigare->Record["alter_trans"]),2)) 
+							$ligne = "red";
+						if(number_format($sigare->Record["recu_max"],2) != number_format(($sigare->Record["charge"] - $sigare->Record["charge_non_ded"]),2))
+							$ligne = "red";
+						if($sigare->Record["charge"] > $sigare->Record["charge_reel"])
+							$ligne = "yellow";
+						if($sigare->Record["alter_trans"] < 0) 
+							$ligne = "yellow";
+						
+						if(true) 
+							{
+								if($cdperm_next != $sigare->Record["cdperm"])
+									echo "<tr><td colspan=20></td></tr>";
+								echo "<tr ". $$ligne .">";
+								if(substr($no_session, 0, 4) == '2011')
+									$sum += $sigare->Record["recu_a_emettre"];
+								echo "<td nowrap>". $sigare->Record["cdperm"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["no_session"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["solde"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["charge_reel"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["charge"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["charge_non_ded"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["recu_max"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["recu_emis"] ."</td>";
+								echo "<td nowrap ". ($modif_recu == true ? $green : "") .">". $sigare->Record["recu_a_emettre"] ."</td>";
+								echo "<td nowrap ". ($modif_don == true ? $green : "") .">". $sigare->Record["mont_don"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["mont_don_ant"] ."</td>";
+								echo "<td nowrap ". ($modif_maladie == true ? $green : "") .">". $sigare->Record["mont_assur_mal"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["mont_assur_mal_ant"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["alter_don"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["alter_recu"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["alter_maladie"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["alter_trans"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["encaisse_admiss"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["encaisse_trans"] ."</td>";
+								echo "<td nowrap ". ($modif_tpl == true ? $green : "") .">". $sigare->Record["nbr_mois_tpl"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["nbr_mois_tpl_ant"] ."</td>";
+								echo "<td nowrap ". ($modif_tpa == true ? $green : "") .">". $sigare->Record["nbr_mois_tpa"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["nbr_mois_tpa_ant"] ."</td>";
+								echo "<td nowrap ". ($modif_nom === true ? $green : "") .">". $sigare->Record["nom_etud"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["nom_etud_ant"] ."</td>";
+								echo "<td nowrap ". ($modif_prenom === true ? $green : "") .">". $sigare->Record["prenom_etud"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["prenom_etud_ant"] ."</td>";
+								echo "<td nowrap ". ($modif_adr_0 === true ? $green : "") .">". $sigare->Record["adr_etud_0"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["adr_etud_0_ant"] ."</td>";
+								echo "<td nowrap ". ($modif_adr_1 === true ? $green : "") .">". $sigare->Record["adr_etud_1"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["adr_etud_1_ant"] ."</td>";
+								echo "<td nowrap ". ($modif_adr_2 === true ? $green : "") .">". $sigare->Record["adr_etud_2"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["adr_etud_2_ant"] ."</td>";
+								echo "<td nowrap ". ($modif_adr_3 === true ? $green : "") .">". $sigare->Record["adr_etud_3"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["adr_etud_3_ant"] ."</td>";
+								echo "<td nowrap ". ($modif_nas === true ? $green : "") .">". $sigare->Record["no_ass_soc_etud"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["no_ass_soc_etud_ant"] ."</td>";
+								echo "<td nowrap ". ($modif_cp === true ? $green : "") .">". $sigare->Record["code_pos_etud"] ."</td>";
+								echo "<td nowrap>". $sigare->Record["code_pos_etud_ant"] ."</td>";
+								echo "</tr>";
+							}
+						$cdperm_next = $sigare->Record["cdperm"];
+						$x++;
+					}
+				if($x == 0) 
+					{
+						echo "<table>";
+						echo "<tr><b><font style=\"font-size: 18px; color: red;\">Le recu n'a pas été modifié</font></b></tr>";
+					}
+				echo "</table>";
+				if($x != 0) 
+					{
+						echo "<form name=\"ff\" action=\"calcul_recu.html\">";
+						echo "<input type=\"hidden\" name=\"req_annee\" value=\"". $annee ."\">";
+						echo "<input type=\"hidden\" name=\"req_cdperm\" value=\"". $cdperm ."\">";
+						echo "<input type=\"hidden\" name=\"typeRecu\" value=\"". $type ."\">";
+						echo "<input type=\"hidden\" name=\"produc\" value=\"Genere\">";
+						echo "<input type=\"submit\" =\"location.href='calcul_recu.html'\" value=\"Produire le recu\">";
+						echo "</form>";
+						echo "<input type=\"button\" onclick=\"location.href='impot.html'\" value=\"Retour\">";
+					}
+				exit;
+			}
+			
+		else
+			echo "<b><font style=\"font-size: 18px; color: red;\">Vous ne pouvez générer le recu pour l'étudiant: ". $cdperm ." pour l'année: ". $annee .".</font></b>";
+	}
+?>   
+<style>
+	#appPage {
+		overflow: auto;
+		margin-left: 50px;
+		width: 700px;
+		height: 100%;	
+	}
+	table, td{
+		text-align: left;
+		border: 0px solid red;
+	}
+</style>
+<div id="appPage">
+	<h1><?=$titrePage;?></h1>
+	<p>
+		Cette procédure permet de lancer un le recalcul d'un reçu d'impôt.
+	</p>
+	<br><br>
+	
+	<FORM NAME="calcul" METHOD="POST" ACTION="calcul_recu.html">
+	<table border="0">
+	<tr>
+		<td><b>Année d'imposition</b></td>
+		<td>	
+			<select name="req_annee">
+				<?php 
+					for($x=date("Y"); $x>=2000; $x--) {
+						echo "<option value=\"". $x ."\" ". ($x == date("Y")-1 ? "SELECTED" : "") .">". $x ."</option>";
+					}
+				?>
+			</select>
+		</td>
+	</tr>
+	<tr>
+		<td><b>Code permanent</b></td>
+		<td><input type="text" name="req_cdperm" value=""></td>
+	</tr>
+	<tr>
+		<td colspan="2" style="text-align: center;">
+			<input type="hidden" name="typeRecu" value="calcul">
+			<input type="button" value="Lancez le calcul du reçu" onclick="
+					if(confirm('Attention cette procedure peut prendre plusieurs minutes. Veuillez être patient durant l\'execution.')) {
+						this.disabled = true;
+						document.calcul.action='calcul_recu.html';
+						document.calcul.submit();
+					}
+			">
+			<input type="button" onclick="location.href='impot.html'" value="Retour">
+		</td>
+	</tr>
+	</table>
+	</form>
+</div>
+
+<?   
+
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+ob_end_flush();
+
+?>

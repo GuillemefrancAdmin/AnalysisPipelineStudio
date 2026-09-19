@@ -1,0 +1,798 @@
+<?
+
+#############################################################
+#
+#   Cette fonction sert a effectuer la gestion des choix de réponses
+#   dans les banques de questionnaire.
+#
+#
+# Méthode Pour la gestion transactionnelle dans MySql
+#
+#
+#   if(!$sigare_biq->beginTransaction())
+#	  echo "erreur";
+#
+#$sigare_biq->executeSql("Insert...");
+#$sigare_biq->executeSql("Insert...");
+#$sigare_biq->executeSql("Insert...");
+#$sigare_biq->executeSql("Insert...");
+#$sigare_biq->executeSql("Insert...");
+#
+#if(!$sigare_biq->commit())
+#	
+#
+#                        Guy Tremblay
+#
+############################################################################
+
+#ob_start();
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+
+$vars = $_POST;
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); //récupération des variables de session
+
+// Affecter la variable SESSION correspondante au numéro de la banque
+#$no_banque = $_SESSION["noBanque"];
+
+//Sélection des bases de données
+$besoinSigare=1;
+
+// Sert pour la gestion des erreurs
+$besoinSigareBiq=true;
+
+//titre et lien de la page
+$titrePage="Choix de réponse";
+
+$fic_css_section = $fic_css_biq;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//Inclure les fonctions
+require_once($fonctions_biq);
+
+#include($js_trim);
+
+//Ajout du gestionnaire d'erreurs
+include($c_gestion_erreurs);
+$gestion_erreur = new GestionErreur("messages.rsx");
+
+// Afin d'assurer 
+
+//Associer les erreurs à des champs
+$gestion_erreur->SetError("p_enonce_question");
+$gestion_erreur->SetError("p_choix_radio_btn");
+$gestion_erreur->SetError("nbmax_choix");
+$gestion_erreur->SetError("nbchar_max");
+
+
+if (isset($no_banque) && $no_banque == "No")
+{
+   $no_banque = 0;
+}
+
+
+if ($type_operation == "effacer")
+{
+   list($cd_choix,$no_banque,$nom_choix) = split(" ---> ",$liste_nom_choix);
+
+   if ($cd_choix > 0 && $cd_choix > "")
+   {
+      $sigare_biq->beginTransaction();
+      $delete = "DELETE FROM BIQ_NOM_CHOIX WHERE cd_choix = $cd_choix";
+      $sigare_biq->executeSql($delete);
+      $delete = "DELETE FROM BIQ_DESCP_CHOIX WHERE cd_choix = $cd_choix";
+      $sigare_biq->executeSql($delete);
+
+      if(!$sigare_biq->commit());
+      {
+        $cd_choix = "";
+        $no_banque = "";
+        $nom_choix = "";
+        $liste_nom_choix = "";
+        $libelle_choix = array();
+        $echelle_choix = array();
+        $tableau_cd_descp_choix = array();
+        $etat = array();
+      }
+   }
+}
+elseif ($type_operation == "enregistrer")
+{
+
+  $select_max_biq_nom_choix = "SELECT MAX(cd_choix) as max_biq_nom_choix FROM BIQ_NOM_CHOIX";
+	
+	$sigare_biq->executeSql($select_max_biq_nom_choix);
+	
+	if($sigare_biq->recordSuivant())
+	{
+	 	  $max_biq_nom_choix = $sigare_biq->Record["max_biq_nom_choix"];
+      $max_biq_nom_choix = $max_biq_nom_choix + 1;
+	}
+
+  $select_max_biq_nom_choix = "SELECT MAX(cd_choix) as max_biq_nom_choix FROM BIQ_NOM_CHOIX";
+	
+	$sigare_biq->executeSql($select_max_biq_nom_choix);
+
+	$cd_choix = 0;
+	if($sigare_biq->recordSuivant())
+	{
+	 	  $cd_choix = $sigare_biq->Record["max_biq_nom_choix"];
+	}
+
+  $select_max_biq_descp_choix = "SELECT MAX(cd_descp_choix) as max_biq_descp_choix FROM BIQ_DESCP_CHOIX";
+	
+	$sigare_biq->executeSql($select_max_biq_descp_choix);
+	
+	if($sigare_biq->recordSuivant())
+	{
+	 	  $cd_descp_choix = $sigare_biq->Record["max_biq_descp_choix"];
+	}
+
+   $nbligne = ($vars['tableau_nb_choix_rep'] != "" ? $vars['tableau_nb_choix_rep'] : 0);
+
+   $nbligne = count($etat);
+
+   $sigare_biq->beginTransaction();
+
+   if ($mode_operation == "Ajout")
+   {
+
+      if (trim($no_banque) == "")
+      {
+         $no_banque = 0;
+       }
+       $cd_choix = $cd_choix + 1;
+       $insert = "INSERT INTO BIQ_NOM_CHOIX (cd_choix, nom_choix, no_banque)
+				                 VALUES ($cd_choix, '".addslashes($nom_choix)."', $no_banque)";
+
+       $sigare_biq->executeSql($insert);
+
+   }
+   elseif (trim($nom_choix) != trim($old_nom_choix))
+   {
+
+       $update = "UPDATE BIQ_NOM_CHOIX
+                  SET nom_choix = '".addslashes($nom_choix)."'
+                  where cd_choix = '$cd_choix'";
+
+       $sigare_biq->executeSql($update);
+
+   }
+
+   for($i=1; $i <= $nbligne; $i++)
+	 {
+
+       if ($etat[$i] == 4)
+       {
+
+           if ($tableau_cd_descp_choix[$i])
+           {
+               $delete = "DELETE FROM BIQ_DESCP_CHOIX WHERE cd_choix = '$cd_choix' and cd_descp_choix = $tableau_cd_descp_choix[$i]";
+               $sigare_biq->executeSql($delete);
+           }
+
+       }
+       elseif ($etat[$i] == 1)
+       {
+
+           $cd_descp_choix = $cd_descp_choix + 1;
+           $insert = "INSERT INTO BIQ_DESCP_CHOIX
+			             (cd_descp_choix, cd_choix, descp_choix, echelle)
+			             VALUES ($cd_descp_choix, $cd_choix, '".addslashes($libelle_choix[$i])."', $echelle_choix[$i])";
+
+          $sigare_biq->executeSql($insert);
+
+#           $echo_sql = true;
+
+       }
+       elseif ($etat[$i] == 3)
+       {
+#echo "modifier la ligne<br>";
+
+           $update = "UPDATE BIQ_DESCP_CHOIX
+                      SET
+                        descp_choix = '".addslashes($libelle_choix[$i])."',
+                        echelle = $echelle_choix[$i]
+                      where
+                         cd_choix = '$cd_choix' and
+                         cd_descp_choix = $tableau_cd_descp_choix[$i]";
+
+           $sigare_biq->executeSql($update);
+       }
+   }
+
+   if(!$sigare_biq->commit());
+   {
+      $enregistrement_reussis = true;
+   }
+
+   if ($enregistrement_reussis)
+   {
+
+      if (trim($no_banque) == "")
+      {
+          $no_banque = 0;
+      }
+
+      $select_nom_choix = "SELECT distinct cd_choix, nom_choix FROM BIQ_NOM_CHOIX WHERE no_banque = $no_banque and cd_choix = '$cd_choix'";
+
+      $sigare_biq->executeSql($select_nom_choix);
+
+      if($sigare_biq->recordSuivant())
+      {
+         $cd_choix = $sigare_biq->Record["cd_choix"];
+	 	     $nom_choix = $sigare_biq->Record["nom_choix"];
+	 	     $old_nom_choix = $sigare_biq->Record["nom_choix"];
+      }
+
+      $libelle_choix = array();
+      $echelle_choix = array();
+      $tableau_cd_descp_choix = array();
+      $etat = array();
+
+      $select_biq_descp_choix = "SELECT cd_descp_choix,descp_choix,echelle FROM BIQ_DESCP_CHOIX WHERE cd_choix = $cd_choix ORDER BY cd_descp_choix";
+
+	    $sigare_biq->executeSql($select_biq_descp_choix);
+
+      $i = 1;
+	    while($sigare_biq->recordSuivant())
+	    {
+	 	      $libelle_choix[$i] = $sigare_biq->Record["descp_choix"];
+	 	      $echelle_choix[$i] = $sigare_biq->Record["echelle"];
+	 	      $tableau_old_libelle_choix[$i] = $sigare_biq->Record["descp_choix"];
+	 	      $tableau_old_echelle_choix[$i] = $sigare_biq->Record["echelle"];
+          $tableau_cd_descp_choix[$i] = $sigare_biq->Record["cd_descp_choix"];
+          $etat[$i] = "2";
+          $i++;
+	    }
+      $nb_ligne = $i;
+      $mode_operation = "Modification";
+      $liste_nom_choix = "$no_banque" . " ---> " ."$nom_choix";
+   }
+}
+else
+{
+
+	 $libelle_choix = array();
+	 $echelle_choix = array();
+	 $tableau_old_libelle_choix = array();
+   $tableau_old_echelle_choix = array();
+   $tableau_cd_descp_choix = array();
+   $no_banque = 0;
+   $no_banque_BIQ_NOM_CHOIX = "";
+   $mode_operation = "Ajout";
+
+   $where_clause = "no_banque = $no_banque";
+
+   if ($type_operation == "selectionner" && isset($liste_no_banque) && 
+       trim($liste_no_banque) != "")
+   {
+      list($no_banque,$nom_banque) = split(" ---> ",$liste_no_banque);
+      list($cd_choix,$no_banque_BIQ_NOM_CHOIX,$nom_choix) = split(" ---> ",$liste_nom_choix);
+      $liste_nom_choix = $no_banque_BIQ_NOM_CHOIX ." ---> " .$nom_choix;
+      if ($no_banque_BIQ_NOM_CHOIX != "No")
+      {
+   
+         $where_clause = " no_banque = '$no_banque_BIQ_NOM_CHOIX' and nom_choix = '$nom_choix' and cd_choix = '$cd_choix'";
+         $select_nom_choix = "SELECT distinct cd_choix,nom_choix FROM BIQ_NOM_CHOIX WHERE $where_clause";
+         $sigare_biq->executeSql($select_nom_choix);
+         $nom_choix = "";
+	       $cd_choix = "";
+         if($sigare_biq->recordSuivant())
+         {
+            $cd_choix = $sigare_biq->Record["cd_choix"];
+	 	        $nom_choix = $sigare_biq->Record["nom_choix"];
+	 	        $old_nom_choix = $sigare_biq->Record["nom_choix"];
+         }
+      }
+      else
+      {
+         $nom_choix = "";
+	       $cd_choix = "";
+      }
+
+      if (($no_banque == "No"|| $no_banque == 0) && $no_banque_BIQ_NOM_CHOIX == "")
+      {
+         $mode_operation = "Ajout";
+
+      }
+      elseif (($no_banque == $no_banque_BIQ_NOM_CHOIX) || 
+              ($no_banque == "No" && $no_banque_BIQ_NOM_CHOIX != ""))
+      {
+         $mode_operation = "Modification";
+      }
+   }
+  
+   $select_biq_descp_choix = "SELECT cd_descp_choix,descp_choix,echelle FROM BIQ_DESCP_CHOIX WHERE cd_choix = '$cd_choix' ORDER BY cd_descp_choix";
+   $sigare_biq->executeSql($select_biq_descp_choix);
+   $i = 1;
+   while($sigare_biq->recordSuivant())
+   {
+	     $libelle_choix[$i] = $sigare_biq->Record["descp_choix"];
+	     $echelle_choix[$i] = $sigare_biq->Record["echelle"];
+	     $tableau_old_libelle_choix[$i] = $sigare_biq->Record["descp_choix"];
+       $tableau_old_echelle_choix[$i] = $sigare_biq->Record["echelle"];
+       $tableau_cd_descp_choix[$i] = $sigare_biq->Record["cd_descp_choix"];
+       if ($mode_operation == "Ajout")
+       {
+          $etat[$i] = "1";
+       }
+       else
+       {
+          $etat[$i] = "2";
+       }
+       $i++;
+   }
+}
+
+?>
+
+<style>
+/* CSS propre au formulaire */
+#p_desactivee{text-align:right;margin:0;padding:0;}
+#p_desactivee label{font-size:10pt;}
+#exp_supp {width:17cm;}
+#titre_ens {width:9cm;}
+#compl_info {width:17cm;}
+#enonce_question {width:17cm;}
+#nbchar_max {width:2cm;}
+#no_banque {width:1cm;}
+
+</style>
+
+
+<!-- JAVASCRIPT ICI -->
+
+<? $trim = $url_js . "/Trim.js"; ?>
+
+<script src=" <?=$trim?> "></script>
+<script type="text/javascript">
+
+var nbligne = <?=(count($libelle_choix));?>;
+
+function valider_form(type_operation)
+{
+
+  document.form1.type_operation.value = type_operation;
+
+//  alert (nbligne);
+
+
+  if (type_operation == "effacer")
+  {
+     alert ("ATTENTION !!! Vous allez effacer le choix de réponse suivant : " + document.form1.nom_choix.value)
+     if (!confirm("Voulez-vous vraiment effacer le choix de réponse " +  document.form1.nom_choix.value + " ?")) 
+     {
+       return false;
+     }
+  }
+
+  if (nbligne > 0)
+  {
+     for (i=1; i<=nbligne; i++)
+     { 
+       var etat = (document.getElementById("etat[" + i + "]"));
+
+       if (etat.value == 0)
+       {
+
+           var libelle_choix = (document.getElementById("libelle_choix[" + i + "]"));
+           var tableau_old_libelle_choix = (document.getElementById("tableau_old_libelle_choix[" + i + "]"));
+           var echelle_choix = document.getElementById("echelle_choix[" + i + "]");
+           libelle_choix.value = Trim(libelle_choix.value);
+           tableau_old_libelle_choix.value = Trim(tableau_old_libelle_choix.value);
+           echelle_choix.value = Trim(echelle_choix.value);
+           if (Trim(libelle_choix.value) == "" || Trim(echelle_choix.value) == "")
+           {
+               alert ("Le libellé du choix ou l'échelle de la ligne " + i + "est vide")
+               return false;
+           }
+
+           if (libelle_choix.value != "" && tableau_old_libelle_choix.value == "")
+           {
+               etat.value = 1;
+           }
+       }
+       else if (etat.value == 2)
+       {
+           var libelle_choix = (document.getElementById("libelle_choix[" + i + "]"));
+           var tableau_old_libelle_choix = (document.getElementById("tableau_old_libelle_choix[" + i + "]"));
+           var echelle_choix = (document.getElementById("echelle_choix[" + i + "]"));
+           var tableau_old_echelle_choix = (document.getElementById("tableau_old_echelle_choix[" + i + "]"));
+           libelle_choix.value = Trim(libelle_choix.value);
+           tableau_old_libelle_choix.value = Trim(tableau_old_libelle_choix.value);
+           echelle_choix.value = Trim(echelle_choix.value);
+           tableau_old_echelle_choix.value = Trim(tableau_old_echelle_choix.value);
+           if (libelle_choix.value != tableau_old_libelle_choix.value || 
+               echelle_choix.value != tableau_old_echelle_choix.value)
+           {
+               etat.value = 3;
+           }
+       }
+     }
+  } 
+
+  // Lancer le formulaire
+  document.form1.submit();
+
+}
+
+function ajouterligne()
+{
+
+//alert (nbligne);
+
+// On valide la présence de contenus avant de créer une noub=velle ligne
+
+     var libelle_choix = document.getElementById("libelle_choix[" + nbligne + "]"); 
+     var echelle_choix = document.getElementById("echelle_choix[" + nbligne + "]"); 
+     if (nbligne != 0 && (Trim(libelle_choix.value) == "" || Trim(echelle_choix.value) == ""))
+     {
+         alert ("Libellé et Échelle obligatoire avant d'insérer une nouvelle ligne")
+         return false;
+     }
+
+	   nbligne++;
+
+//  alert ('nbligne = ' +nbligne);
+
+//     alert ('libelle_choix.value =  ' + libelle_choix.value + '   nbligne=' + nbligne);
+
+	//Afin d'insérer le nombre de ligne du tableau dans le champ caché
+     var nb_ligne_tableau = document.getElementById("tableau_nb_choix_rep");
+
+     nb_ligne_tableau.value = nbligne;
+   
+     var letableau = document.getElementById("tableau_choix_rep");
+
+     var ligne = document.createElement("tr");
+     var col1  = document.createElement("td") ;
+     var col2  = document.createElement("td");
+     var col3  = document.createElement("td");
+     var col4  = document.createElement("td");
+  
+     var blanc = document.createTextNode(" ");
+     col1.appendChild(blanc);
+        
+     var libelle_choix  = document.createElement("input");
+     libelle_choix.type  = "text";
+     libelle_choix.id   = "libelle_choix["+nbligne+"]";
+     libelle_choix.name = "libelle_choix["+nbligne+"]";
+     libelle_choix.size = "82";
+     col2.appendChild(libelle_choix);
+
+     var echelle_choix  = document.createElement("input");
+     echelle_choix.type = "text";
+     echelle_choix.id   = "echelle_choix["+nbligne+"]";
+     echelle_choix.name = "echelle_choix["+nbligne+"]";
+     echelle_choix.size = "2";
+     col3.appendChild(echelle_choix);
+
+//     var enleve_ligne  = document.createElement("input");
+//     enleve_ligne.type = "image";
+//     enleve_ligne.src   = document.form1.ico_enleve_ligne.value;
+//     enleve_ligne.id = "enleve_ligne["+nbligne+"]";  
+//     enleve_ligne.name = "enleve_ligne["+nbligne+"]";  
+//     enleve_ligne.onclick = function() { effaceligne(nbligne); }
+//     enleve_ligne.alt = "Effacer ce choix de réponse";
+//     enleve_ligne.size = "2";
+//     col4.appendChild(enleve_ligne);
+
+
+     var enleve_ligne  = document.createElement("input");
+     enleve_ligne.type = "checkbox";
+     enleve_ligne.id = "chk_" + nbligne;  
+     enleve_ligne.name = "chk_" + nbligne;  
+     enleve_ligne.onclick = function() { effaceligne(nbligne); }
+     col4.appendChild(enleve_ligne);
+
+
+     ligne.appendChild(col1);
+     ligne.appendChild(col2);
+     ligne.appendChild(col3);
+     ligne.appendChild(col4);
+    
+     letableau.appendChild(ligne);
+
+
+     var tableau_old_libelle_choix  = document.createElement("input");
+     tableau_old_libelle_choix.type="hidden";
+     tableau_old_libelle_choix.id = "tableau_old_libelle_choix["+nbligne+"]";  
+     tableau_old_libelle_choix.name = "tableau_old_libelle_choix["+nbligne+"]";
+     tableau_old_libelle_choix.value = "";
+     document.form1.appendChild(tableau_old_libelle_choix);
+
+     var tableau_old_echelle_choix  = document.createElement("input");
+     tableau_old_echelle_choix.type="hidden";
+     tableau_old_echelle_choix.id = "tableau_old_echelle_choix["+nbligne+"]";  
+     tableau_old_echelle_choix.name = "tableau_old_echelle_choix["+nbligne+"]";
+     document.form1.appendChild(tableau_old_echelle_choix);
+
+     var tableau_cd_descp_choix  = document.createElement("input");
+     tableau_cd_descp_choix.type="hidden";
+     tableau_cd_descp_choix.id = "tableau_cd_descp_choix["+nbligne+"]";  
+     tableau_cd_descp_choix.name = "tableau_cd_descp_choix["+nbligne+"]";
+     document.form1.appendChild(tableau_cd_descp_choix);
+
+     var etat  = document.createElement("input");
+     etat.type="hidden";
+     etat.id = "etat["+nbligne+"]";  
+     etat.name = "etat["+nbligne+"]";
+     etat.value = "0";
+     document.form1.appendChild(etat);
+
+     var etat_old  = document.createElement("input");
+     etat_old.type="hidden";
+     etat_old.id = "etat_old["+nbligne+"]";  
+     etat_old.name = "etat_old["+nbligne+"]";
+     etat_old.value = "0";
+     document.form1.appendChild(etat);
+
+
+     return;
+
+}
+
+function effacelignexxx(i)
+{
+
+  var current = window.event.srcElement;
+  var champ = window.event.srcElement.name;
+  var indice = champ.substr(13,1);
+  var etat = document.getElementById("etat[" + indice + "]"); 
+
+  etat.value = 4;
+
+  var nbligne = <?=(count($libelle_choix));?>;
+  while  ((current = current.parentElement)  && current.tagName !="TR");
+       current.parentElement.removeChild(current);
+
+	return true;
+
+}
+
+
+function effaceligne(i)
+{
+
+  var etat = document.getElementById("etat[" + i + "]");
+  var chk = eval("document.form1.chk_" + i);
+  var etat_old = document.getElementById("etat_old[" + i + "]"); 
+
+  if (null != chk && chk.checked)
+  {
+     if (etat_old.value != 0)
+     {
+
+        etat.value = 4;
+     }
+  }
+  else
+  {
+     if (null != etat_old)
+     {
+        etat.value = etat_old.value;
+     }
+  }
+
+	return true;
+
+}
+
+
+function selectionne()
+{
+   document.form1.type_operation.value = 'selectionner';
+   document.form1.submit();
+}
+
+</script>
+
+<div id="partie_droite">
+
+	<h1><?echo "$titrePage"?></h1>
+
+	<div id="boite_outils">
+	
+	     <? getMenuHaut($_SESSION["noBanque"], $url_img);?>
+		
+	     <!-- REVENIR À LA LISTE DE QUESTIONS -->
+	     <a HREF="biqw001d.html"> <img src="<?=$url_img;?>retour.gif" title="Revenir à la liste de questions" alt="Revenir à la liste de questions" align="center"/> </a>
+	     <img src="<?=$url_img;?>separateur.gif" align="center"/>
+	     
+	     <!-- ACTUALISER -->
+	     <a HREF="biqw032.html"> <img src="<?=$url_img;?>actualiser.gif" title="Actualiser" alt="Actualiser" align="center"/> </a>
+	     <img src="<?=$url_img;?>separateur.gif" align="center"/>
+
+	     <a HREF="biqw032.html"> <img src="<?=$url_img;?>nouveau_ico.gif" title="Ajouter un choix de réponse" alt="Ajouter une banque" align="center"/> </a>
+	     <img src="<?=$url_img;?>separateur.gif" align="center"/>
+
+	     <a HREF="#"> <img src="<?=$url_img;?>poubelle.gif" onclick="return valider_form('effacer');" title="Enlever un choix de réponse" alt="Enlever un choix réponse" align="center"/> </a>
+	     <img src="<?=$url_img;?>separateur.gif" align="center"/>
+     
+	     <!-- SAUVEGARDER LES CHOIX DE RÉPONSE -->
+	     <a href="#"> <img src="<?=$url_img;?>enregistrer.gif" onclick="return valider_form('enregistrer');" title="Enregistrer" alt="Enregistrer" align="center"/> </a> 
+	     <img src="<?=$url_img;?>separateur.gif" align="center"/>
+	     
+	     <!-- Quitter SIGARE -->
+	     <a HREF="../fermeturex.html"> <img src="<?=$url_img;?>deconnecter.gif" title="Quitter SIGARE" alt="Quitter SIGARE" align="center"/> </a>
+	</div>
+
+	<form name="form1" id="form1" action="<?=$_SERVER['PHP_SELF'];?>" method="post">
+
+	     <!-- SELON OPTION CHOIX MULTIPLE OU OUVERTE  -->
+        <center>
+
+        <b><font color="#0000FF">
+        <label for="mode_operation" id="mode_operation" ><font size="4"><?=$mode_operation ?></font></label></font><font size="5"></font></b></label>
+        </center>
+	      <input name="mode_operation" type="hidden" value="<?=$mode_operation?>"/>
+
+	     <fieldset id="critereselection">
+	          <legend>Sélectionner un numéro de banque (facultatif) </legend>
+<?
+
+                 $selected_no_banque = "SELECT distinct no_banque,nom_banque FROM BIQ_BANQUE";
+                 $sigare_biq->executeSql($selected_no_banque);
+                 echo "<select name=\"liste_no_banque\" OnChange=\"selectionne();\" size=\"1\">";
+                 echo "<option selected=\"selected\">No ---> Nom banque</option>";
+
+                 while($sigare_biq->recordSuivant())
+                 {
+                     $selectionne_BIQ_BANQUE = $sigare_biq->Record["no_banque"] . " ---> " . $sigare_biq->Record["nom_banque"];
+                     if (isset($liste_no_banque) && stripslashes($liste_no_banque) ==  stripslashes($selectionne_BIQ_BANQUE))
+                     {
+                        echo "<option selected=\"selected\">$selectionne_BIQ_BANQUE</option>";
+                     }
+                     else
+                     {
+                       echo "<option>" .  $sigare_biq->Record["no_banque"] . " ---> " . $sigare_biq->Record["nom_banque"]  . "</option>";
+                     }
+                 }
+                 echo "</select> ";
+?>
+	          <p>
+	          </p>
+
+	     </fieldset>
+
+	     <fieldset id="explication_supp">
+	          <legend>Titre de l'ensemble <?if (trim($no_banque)!= "" or $no_banque != 0){print " $no_banque";} ?>
+            </legend>
+            <?  
+
+                 $selected_nom_choix = "SELECT distinct cd_choix,nom_choix,no_banque FROM BIQ_NOM_CHOIX order by no_banque";
+                 $sigare_biq->executeSql($selected_nom_choix);
+                 echo "<select name=\"liste_nom_choix\" OnChange=\"selectionne();\" size=\"1\">";
+                 echo "<option value=\"\" selected=\"selected\">No ---> Titre</option>";
+
+                 while($sigare_biq->recordSuivant())
+                 {
+
+                     $selectionne_BIQ_NOM_CHOIX = $sigare_biq->Record["no_banque"] . " ---> " . $sigare_biq->Record["nom_choix"];
+                     $selectionne_cd_choix = $sigare_biq->Record["cd_choix"];
+                     if (isset($liste_nom_choix) && stripslashes($liste_nom_choix) == stripslashes($selectionne_BIQ_NOM_CHOIX))
+                     {
+                        echo "<option value=\"$selectionne_cd_choix ---> $selectionne_BIQ_NOM_CHOIX\" selected=\"selected\">$selectionne_BIQ_NOM_CHOIX</option>";
+                     }
+                     else
+                     {
+                        echo "<option value=\"$selectionne_cd_choix ---> $selectionne_BIQ_NOM_CHOIX\">" .  $sigare_biq->Record["no_banque"] . " ---> " . $sigare_biq->Record["nom_choix"]  . "</option>\n";
+                     }
+                 }
+
+                 echo "</select> ";
+
+             ?>
+	               <input id="titre_ens"  name="nom_choix" type="text" value="<?=$nom_choix?>"/>
+                 <input name="$no_banque_BIQ_NOM_CHOIX" type="hidden" value="<?=$no_banque_BIQ_NOM_CHOIX?>"/>
+	               <input name="old_nom_choix" type="hidden" value="<?=$old_nom_choix?>"/>
+	               <input name="no_banque" type="hidden" value="<?=$no_banque?>"/>
+	          <p>
+	          </p>
+
+	     </fieldset>
+
+	     <fieldset id="option_choix" class="">
+	     	<legend>Détail de chaque choix</legend>
+          
+	          <!-- Sert à incrémenter et à stocker le numéro de ligne -->
+	          <input id="tableau_nb_choix_rep" name="tableau_nb_choix_rep" type="hidden" value="<?=$vars['tableau_nb_choix_rep'];?>" />
+	          <input type="hidden" name="ico_enleve_ligne"  value="<? print $url_img . "Enleve_ligne.gif"?>">
+	          <input type="hidden" name="type_operation"  value="<? print $type_operation ?>">
+      
+
+	          <!-- Début du tableau pour les choix de réponses -->
+	          <table cellpadding="0" cellspacing="0" border="0"> 
+		          <!-- le tbody sert pour être supporté par IE -->             
+		          <tbody id="tableau_choix_rep">
+			          <tr>
+						        <th> 
+                        <a HREF="#"> 
+                        <img src="<?=$url_img;?>ajout_ligne.gif" onclick="return ajouterligne();" align="center" title="Ajouter un choix de réponse" alt="Ajouter un choix de réponse"/></a>
+                    </th>
+
+						        <th width="529">Détail des choix <?if ($nom_choix){echo "\"" . $nom_choix . "\"";}?></th>
+			              <th>Échelle </th>
+			              <th>Effacer</th>
+			          </tr>
+
+			          <?
+
+             $nbligne = count($libelle_choix);
+	
+             if ($nbligne > 0)
+             {
+			          for($i=1; $i <= $nbligne; $i++)
+			          {
+			          ?>
+               <? if (trim($libelle_choix[$i]))
+                  {
+
+                  ?>
+				          <tr>
+                     <td>&nbsp;
+                    </td>
+							       <td>
+									      <input type="text" id="libelle_choix[<?=$i;?>]" name="libelle_choix[<?=$i;?>]" value="<?=stripslashes($libelle_choix[$i])?>" size="82">                      
+				             </td>
+				            <td>
+                       <input type="text" id="echelle_choix[<?=$i;?>]" name="echelle_choix[<?=$i;?>]" value="<?=stripslashes($echelle_choix[$i])?>" size="2">
+                    </td>
+				            <td>
+<!--
+                       <input type="image"  id="enleve_ligne[<?=$i;?>]" name="enleve_ligne[<?=$i;?>]" src="<?=$url_img;?>Enleve_ligne.gif"  alt="Effacer ce choix de réponse" onclick="return effaceligne(<? print $i ?>)"  border="0">
+-->
+                        <input  type="checkbox" id="chk_<?=$i;?>"  onclick="effaceligne(<?=$i;?>)" name="chk_<?=$i;?>" value=""/>
+
+				            </td>
+
+				          </tr>
+                  <input type="hidden" id="tableau_old_libelle_choix[<?=$i;?>]" name="tableau_old_libelle_choix[<?=$i;?>]" value="<?=stripslashes($tableau_old_libelle_choix[$i])?>">
+                  <input type="hidden" id="tableau_old_echelle_choix[<?=$i;?>]" name="tableau_old_echelle_choix[<?=$i;?>]" value="<?=stripslashes($tableau_old_echelle_choix[$i])?>">
+                  <input type="hidden" id="tableau_cd_descp_choix[<?=$i;?>]" name="tableau_cd_descp_choix[<?=$i;?>]" value="<?=stripslashes($tableau_cd_descp_choix[$i])?>">
+                  <input type="hidden" id="etat[<?=$i;?>]" name="etat[<?=$i;?>]" value="<?=stripslashes($etat[$i])?>">
+                  <input type="hidden" id="etat_old[<?=$i;?>]" name="etat_old[<?=$i;?>]" value="<?=stripslashes($etat[$i])?>">
+
+				        	<?
+                   } # if (trim($libelle_choix[$i]) != "")
+			           } # for($i=0; $i <= $nbligne; $i++)
+              } # if ($nbligne > 0)
+			           ?>
+		          </tbody>
+	          </table>
+
+
+
+	     </fieldset>
+  </form>
+
+</div>
+
+<? 
+
+
+// Pied de page
+#include ($footer);
+
+//inclure les fichiers importants apres le footer
+#include($fin_page);
+
+#ob_end_flush();
+?>

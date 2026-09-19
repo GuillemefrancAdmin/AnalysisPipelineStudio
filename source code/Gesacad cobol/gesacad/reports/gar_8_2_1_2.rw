@@ -1,0 +1,91 @@
+   /*  
+	Modifications:
+
+*	2010-04-22 (S.L.) Trier par département, sigle,pointage
+	2004-01-05 (A.D.) Changer la largeur du rapport pour permettre l'envoi
+			  en format PDF. (132 remplacé par 87)
+
+	GAR_8_2_1_2  - LISTE DES COURS RECONNUS POUR EQE 
+		      "SOMMAIRE PAR COURS" (suite du rapport GAR_8_2_1_1)
+
+		      à partir :
+			. de la table tt_t_8211 créée par le rapport GAR_8_2_1_1
+
+      */	
+.NAME   GAR_8_2_1_2
+.output gar_8_2_1_2.lis
+.PL 60
+.RM 87
+
+.QUERY
+	RETRIEVE (TT_T_8211.NO_DEPT,
+		DEPARTEMENT.DESC_DEPT,
+		TT_T_8211.NO_EMP,
+		EMPLOYE.NOM_EMP,
+		EMPLOYE.PRENOM_EMP,
+		TT_T_8211.PNT,
+		TT_T_8211.NO_SESSION,
+		TT_T_8211.SIGLE_COURS)
+	WHERE
+		DEPARTEMENT.NO_DEPT = TT_T_8211.NO_DEPT AND
+		EMPLOYE.NO_EMP = TT_T_8211.NO_EMP   AND
+		TT_T_8211.NO_SESSION > "19811"   and
+		tt_t_8211.no_dept = "$DEPT"
+
+.SORT  NO_DEPT,SIGLE_COURS,PNT:desc, NOM_EMP,PRENOM_EMP
+
+.FORMFEEDS
+
+.HEADER	report
+	.newpage
+
+.HEADER	PAGE
+	.NL 7 .tab 5 .PR "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+	       .RT .PR "PAGE " ,PAGE_NUMBER("ZN")
+	.NL     .CE .PR "SYNDICAT DES CHARGÉES ET CHARGÉS DE COURS"
+	.NL .tab 5 .PR "(GAR_8_2_1)" .tab 29 .PR "SOMMAIRE PAR COURS ("
+
+	.IF RIGHT($SESS,size($sess) - 4) = "1"
+	.THEN
+		.PR "HIV."
+	.ELSEIF RIGHT($SESS,size($sess) - 4) = "2" 
+		.THEN
+			.PR "ÉTÉ "
+		.ELSE 
+			.PR "AUT."
+	.ENDIF
+		.PR LEFT($SESS,4)(c4), ")"
+	.RT .PR  CURRENT_DATE(d'03/02/1901')
+	.NOU .NL 2
+
+	.NEED  3
+	.tab 5 .PR "DÉPARTEMENT : ",DESC_DEPT
+	.NL 2
+	.U .TAB 5  .PR "COURS"
+	   .tab 16 .PR "MATR"
+	   .tab 30 .PR "NOM"
+	   .tab 52 .PR "PRÉNOM"
+	   .tab 78 .PR " POINTAGE"
+	.NOU .nl 2
+
+.HEADER SIGLE_COURS
+	.NL 
+	.tab 5 .TFORMAT SIGLE_COURS(C9)
+.DETAIL
+	.NEED 6
+	.IF (LINE_NUMBER = 16 AND PAGE_NUMBER != 1).THEN
+		.TAB 5 .PR SIGLE_COURS(C9)
+	.ENDIF
+	.TAB 5 .PR SIGLE_COURS(B9)
+	.tab 16 .PR NO_EMP(C6)
+	.tab 30 .PR NOM_EMP(C20)
+	.tab 52 .PR PRENOM_EMP(C20)
+	.tab 78 .PR PNT(N6.2)
+	.NL
+.FOOTER REPORT
+	.nl 4
+	.PR "NOMBRE DE COURS RECONNUS EQE POUR LE DEPARTEMENT "
+	.PR squeeze(DESC_DEPT) .pr " : "
+	.PR countu(sigle_cours)("zzzn")
+	.NOFORMFEEDS
+

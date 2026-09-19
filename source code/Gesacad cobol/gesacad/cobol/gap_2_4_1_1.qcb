@@ -1,0 +1,1212 @@
+*>********************************************************************************
+*>* MODIFIER :
+*>*
+*>* 2013-03-12 (ST)  Détachement du département N et 7 à partir de 20133
+*>* 2011-03-24 (ST) -Ajout de la création et de la définition de la structure du 
+*>*		   fichier ftransfert.dat qui servira à stocker les transferts 
+*>*		   de département
+*>*		  -Ajout de variables nécessaires au transfert de tous les cours 
+*>*		   d'un département vers un autre département
+*>*		  -Ajout du tableau TABL_COURS_TRANSF qui contiendra le contenu 
+*>*		   de la table cours_dept_transfert
+*>*		  -Ajout du tableau TABL_DEPT_TRANSF_CC qui contiendra les 
+*>*		   départements source et de destination des cc pour lesquels 
+*>*		   il faut transférer les cours
+*>*		  -Ajout de la procédure IDENT_DEPT_TRANSF qui vérifie si le cours 
+*>*		   est dans la table cours_dept_transf et ajoute le département à 
+*>*		   la liste des départements (TAB_DEPT_TRANSF_CC) à transférés 
+*>*		   s'il y à lieu
+*>*		  -Ajout de la procédure TRAITE_DEPT_TRANSF qui ajoute tous les cours 
+*>*		   à transférer dans le fichier ftransfert.dat
+*>*  2010-11-10 (st) Les cours du dept. 'N' vont dans le dept. '7'
+*>*  2010-10-22 (st) modification à la procédure 15_VERIF_MATR pour lui permettre
+*>*		   d'agir en conséquence de la refonte de la table 
+*>*		   enlev_a_un_pnt_cc, permet plus de flexibilité pour les 
+*>*		   exclusions
+*>*  2010-08-30 (ST) Modification pour le transfert de pointage des CC/SS 
+*>*  		   entre département dans le cas d'un cours qui chage de 
+*>*		   département.
+*>*  2010-03-15 (SL) On remplace le sort par un order dans les retrieve de donne et supervise pour ne pas
+*>*		éliminer les doubles qui n'en sont pas en réalité.
+*>*  2008-10    (SL et ST) Documentation et correction d'un bug (initialisation de 
+*>*		flag_exclu pour chaque enseignant
+*>*  2007-09-18 (FT) ne pas traiter le départ. 'M'. Prendre le dépt. de l'unité 
+*>*	adm. de l'enseignant
+*>*  2005-09-14 (FT) Modifier le mot SESSION pour TRIMESTRE
+*>*  28/02/2003 (FT) Ajuster le Traitement spécial du matricule "940173" 
+*>*	(Magella Potvin) seulement pour les trimestres < '20031' 
+*>*  23/10/2002 (F.T.) Traitement spécial du matricule "940173" (Magella Potvin) 
+*>*  18/09/2002 (F.T.) Tous les cours du départ. 5 (sc. relig.) sont transférés
+*>*	au départ. 4 (sc.humaines)
+*>*  05/06/2002 (F.T.) POUR LE Matricule 900144 (Marie_Claude St-Gelais), les 
+*>*	cours du dépt. 4  sont écrits aussi au dépt. 3 
+*>*  20/04/2001 (F.T.) Traiter les supervisions (code_ens = "4") conventionnées ou
+*>*	autres 
+*>*  1/12/97(F.T.) Exclure les Chargés de Cours qui se retrouvent dans la
+*>*	  		table ENLEV_A_UN_PNT_CC
+*>********************************************************************************
+*>*
+IDENTIFICATION DIVISION.
+PROGRAM-ID. gap_2_4_1_1 initial.
+*>*********************************************************************
+*>*
+*>*  Ce programme sélectionne les CHARGÉS DE COURS qui ont donne au moins un
+*>*  cours dans les 7 dernieres sessions (PARAM.OUT). Si la liste de pointage est
+*>*  générée pour un trimestre >= 20051 alors les trimestres d'été ne comptent pas.
+*>*	Ex.
+*>*
+*>*	-si on imprime la liste pour 20091 alors le chargé devra avoir donné des 
+*>*	cours (code_ens = '4')  depuis au moins 20053
+*>*	-si on imprime la liste pour 20041 alors le chargé devra avoir donné des 
+*>*	cours (code_ens = '4')  depuis au moins 20013
+*>*
+*>*	Le programme crée 
+*>*
+*>*   - un fichier sequentiel de cours donnés (FMSESS.DAT)
+*>*   - un fichier indexé de matricules qui ont donné des cours dans 2 dépar-
+*>*     tement et plus (FMATR.DAT)
+*>*   - un fichier contenant les départements des cours donnés par un cc dans SUPERVISE
+*>*
+*>*  Ces fichiers sont créés afin de traiter la liste de pointage.
+*>*
+*>*  NOTE: 
+*>*	 TABLE_MATR --> table des matricules dont certains cours des
+*>*                       dept. "1" et "2" se retrouvent aussi dans le dept. "8"
+*>*
+*>*	 Le matricule "860056" (Yvan Desbiens) doit avoir tous ses cours
+*>*	 du dept. "2" dans le dept. "3".
+*>*
+*>** 	NE PAS TRAITER
+*>**		- les employés DE LA TABLE "ENLEV_A_UN_PNT_CC",
+*>*
+*>*
+*>**	Traiter les activités de supervision conventionnées des sessions
+*>**		  concernées dans la table "ACT_SUP_CONV" et autres (code_ens=4)
+*>*
+*>*
+*>*
+*>********************************************************************
+ENVIRONMENT DIVISION.
+INPUT-OUTPUT SECTION.
+FILE-CONTROL.
+	select fmsess assign to EXTERNAL DISK "fmsess.dat".
+	select fsession assign to EXTERNAL DISK "param.out".
+	select fdoub_dept assign to EXTERNAL DISK "fmatr.dat"
+		organization is indexed
+		access is dynamic
+		record key is rec_fdoub
+		file status is err_fdoub.
+	select fmat_sup assign to EXTERNAL DISK "fmat_sup.dat"
+		organization is indexed
+		access is dynamic
+		record key is fmat_s_md
+		file status is err_fmat_s.
+		
+*>*2011-03-24 (ST) Début modif
+*>*Fichier qui servira à stocker les transferts de département
+	select ftransfert assign to EXTERNAL DISK "ftransfert.dat".
+*>*2011-03-24 (ST) Fin modif
+
+DATA DIVISION.
+FILE SECTION.
+	FD FMSESS.
+	01 REC-FMSES.
+		   03 FMSES-NO-DEPT PIC X.
+	           03 FMSES-MAT PIC X(6). 
+	           03 FMSES-IDENT.
+	              05 FMSES-NOM PIC X(25). 
+	              05 FMSES-PREN PIC X(15).
+	           03 FMSES-SESSION PIC 99999.
+	           03 FMSES-POURC-TACH1. 
+	                 05 FMSES-PRC-T1 PIC 9V999.
+	           03 FMSES-SIGLE.
+			05 FMSES-SIG1 PIC XXXX.
+			05 FMSES-00 PIC XX.
+			05 FMSES-SIG2 PIC XXX.
+	           03 FMSES-GROUPE PIC XXX.
+	           03 FMSES-ETAT PIC x.
+	           03 FMSES-ST-EMP PIC X. 
+	           03 FMSES-TRANSFERT PIC X.
+
+*>*2011-03-24 (ST) Début modif
+*>*Fichier qui servira à stocker les transferts de département
+	FD FTRANSFERT.
+	01 REC-FTRANSFERT.
+		   03 FTRANSFERT-NO-DEPT PIC X.
+	           03 FTRANSFERT-MAT PIC X(6). 
+	           03 FTRANSFERT-IDENT.
+	              05 FTRANSFERT-NOM PIC X(25). 
+	              05 FTRANSFERT-PREN PIC X(15).
+	           03 FTRANSFERT-SESSION PIC 99999.
+	           03 FTRANSFERT-POURC-TACH1. 
+	                 05 FTRANSFERT-PRC-T1 PIC 9V999.
+	           03 FTRANSFERT-SIGLE.
+			05 FTRANSFERT-SIG1 PIC XXXX.
+			05 FTRANSFERT-00 PIC XX.
+			05 FTRANSFERT-SIG2 PIC XXX.
+	           03 FTRANSFERT-GROUPE PIC XXX.
+	           03 FTRANSFERT-ETAT PIC x.
+	           03 FTRANSFERT-ST-EMP PIC X. 
+	           03 FTRANSFERT-TRANSFERT PIC X.
+*>*2011-03-24 (ST) Fin modif
+
+	FD FSESSION.
+	01 FS_SESSION.
+		02 FS_SESS1 PIC 9999.
+		02 FS_SESS2 PIC 9.
+	FD FDOUB_DEPT.
+	01 REC_FDOUB.
+	        02 FDOUB_MAT PIC X(6). 
+
+	FD FMAT_SUP.
+	01 REC_Fmat_s.
+	   02 fmat_s_md.
+	        03 Fmat_s_MAT PIC X(6). 
+	        03 Fmat_s_dept PIC X.
+
+WORKING-STORAGE SECTION.
+## DECLARE
+##	01 no_dept_prec pic x value spaces.
+##	01 no_emp_prec pic x(6) value spaces.
+##	01 f_gesacad_id pic x(7) value "GÉSACAD".
+##	01 f_code_sta_ens pic xx.
+##	01 f_code_sta_cha pic xx.
+##	01 f_etat_cours pic x.
+##	01 f_no_emp pic x(6).
+##	01 f_nom_emp pic x(20).
+##	01 f_pourc_charg pic 9v999 usage is comp-3.
+##	01 f_prenom_emp pic x(20).
+##	01 f_grp_cours pic xxx.
+##	01 f_no_session pic xxxxx value spaces.
+##	01 ff_no_session pic xxxxx value spaces.
+##	01 f_no_dept pic x value spaces.
+##	01 f_sigle_cours pic x(9) value spaces.
+##	01 ff_session pic xxxxx value spaces.
+##      01 rcount pic s9(9) usage is comp.
+##	01 f_transfert pic x.
+
+*>*2011-03-24 (ST) Début modif
+*>*Varibles pour le transfert de tous les cours d'un département
+*>*vers un autre département si le cc a donné au moins un cours
+*>*de la table cours_dept_transfert
+##	01 f_sigle_transf pic x(9).
+##	01 f_dept_transf pic x.
+##	01 f_dept_cours pic x.
+##	01 f_no_session_max pic x(5).
+##	01 f_flag_fin pic x.
+*>*2011-03-24 (ST) Fin modif
+
+	77 err_fdoub pic xx value "00".
+	77 err_fmat_s pic xx value "00".
+	01 flag_exclu pic xxx.
+	   88 exclu 		value 'oui'.
+	01 w_session.
+	   	02 w_sess pic 99999 value 0.
+
+	01 COMP_1 PIC 99999 VALUE 0.
+	01 TABLE_MATR.
+		03 FILLER PIC X(6) VALUE "780064".
+		03 FILLER PIC X(6) VALUE "790070".
+		03 FILLER PIC X(6) VALUE "770042".
+		03 FILLER PIC X(6) VALUE "810434".
+		03 FILLER PIC X(6) VALUE "720007".
+		03 FILLER PIC X(6) VALUE "810465".
+		03 FILLER PIC X(6) VALUE "840538".
+		03 FILLER PIC X(6) VALUE "840501".
+		03 FILLER PIC X(6) VALUE "860355".
+		03 FILLER PIC X(6) VALUE "810112".
+		03 FILLER PIC X(6) VALUE "790073".
+		03 FILLER PIC X(6) VALUE "830682".
+		03 FILLER PIC X(6) VALUE "840550".
+		03 FILLER PIC X(6) VALUE "800010".
+		03 FILLER PIC X(6) VALUE "830085".
+		03 FILLER PIC X(6) VALUE "860307".
+		03 FILLER PIC X(6) VALUE "870013".
+		03 FILLER PIC X(6) VALUE "870088".
+		03 FILLER PIC X(6) VALUE "870314".
+		03 FILLER PIC X(6) VALUE "870129".
+		03 FILLER PIC X(6) VALUE "860267".
+		03 FILLER PIC X(6) VALUE "860014".
+		03 FILLER PIC X(6) VALUE "860182".
+		03 FILLER PIC X(6) VALUE "880048".
+		03 FILLER PIC X(6) VALUE "800050".
+		03 FILLER PIC X(6) VALUE "860136".
+		03 FILLER PIC X(6) VALUE "830645".
+		03 FILLER PIC X(6) VALUE "830075".
+		03 FILLER PIC X(6) VALUE "870388".
+		03 FILLER PIC X(6) VALUE "870130".
+	01 TABL_MATR REDEFINES TABLE_MATR. 
+		02 TAB_MATR OCCURS 30 TIMES INDEXED BY IND_2.
+			04 T_MATR PIC X(6).
+		
+*>*2011-03-24 (ST) Début modif
+*>*Tableau qui contiendra le contenu de la table cours_dept_transfert
+	01 TABL_COURS_TRANSF. 
+		02 TAB_COURS_TRANSF OCCURS 1000 TIMES INDEXED BY IND_3.
+			04 T_SIGLE_TRANSF PIC X(9) value spaces.
+			04 T_DEPT_COURS PIC X value spaces.
+			04 T_DEPT_TRANSF PIC X value spaces.
+			04 T_NO_SESSION_MAX PIC X(5) value spaces.
+		
+*>*Tableau qui contiendra les départements source et de destination
+*>*des cc pour lesquels il faut transférer les cours
+	01 TABL_DEPT_TRANSF_CC. 
+		02 TAB_DEPT_TRANSF_CC OCCURS 2000 TIMES INDEXED BY IND_4.
+			04 T_NO_EMP PIC X(6).
+			04 T_DEPT_TRANS_SOURCE PIC X value spaces.
+			04 T_DEPT_TRANS_DEST PIC X value spaces.
+			04 T_NO_SESSION_MAX_TRANS PIC X(5) value spaces.
+*>*2011-03-24 (ST) Fin modif
+
+	01 W_NO_DEPT PIC X VALUE SPACES.
+
+## include "/ln/__ENV__/sources/includes/cobol/global_working_storage.cbl".
+
+
+PROCEDURE DIVISION.
+
+TIMESTAMP SECTION.
+	call "SYSTEM" USING "/ln/current/bin/system/timestamp.sh gap_2_4_1_1.qcb".
+END-TIMESTAMP.
+
+
+DEPART_PROG SECTION.
+DEBUT.
+
+##  include "/ln/__ENV__/sources/includes/cobol/global_procedure_division.cbl".
+
+##	INGRES userflag vnode.
+
+		open input fsession.
+		open output fmsess  fdoub_dept  fmat_sup.
+
+*>****	
+*>*	FLAG_EXCLU -> indique que les cours suivants pour ce matricule seront
+*>*			exclus
+*>****
+
+
+*>*2011-03-24 (ST) Début modif
+*>*
+*>*	Fait la liste des cours dont le département doit être transféré au complet
+*>*
+
+*>*	display "LE TABLEAU DES COURS A TRANSFÉRER CONTIENT : "
+##	retrieve (
+##	f_sigle_transf = cours_dept_transfert.sigle_cours,
+##	f_dept_cours = cours.no_dept,
+##	f_dept_transf = cours_dept_transfert.no_dept_transfert,
+##	f_no_session_max = cours_dept_transfert.no_session_max)
+##	where
+##	cours.sigle_cours =  cours_dept_transfert.sigle_cours
+##	{
+		SET IND_3 TO 1.
+		SEARCH  TAB_COURS_TRANSF VARYING IND_3 
+		at end 
+		display "LE TABLEAU DES COURS A TRANSFÉRER N'EST PLUS ASSEZ GRAND"
+		display "COURS À TRANSFÉRER IGNORÉ : " f_sigle_transf " TRANSFERT AU DEPT. : " f_dept_transf
+		WHEN T_SIGLE_TRANSF (IND_3) = "         "
+		string f_sigle_transf delimited by spaces 
+into T_SIGLE_TRANSF (IND_3)
+		string f_dept_transf delimited by spaces 
+into T_DEPT_TRANSF (IND_3)
+		
+*>*
+*>*       Les cours du département N sont ramenés dans le département 7
+*>*		Passe spéciale pour les transferts de N vers N (grrrr) pour 20133
+		if f_dept_cours  = "N" and f_sigle_transf(1:4) = "7AND" and f_no_session_max = "20132"
+		then
+			move "7" to f_dept_cours
+		end-if
+		
+		string f_dept_cours delimited by spaces 
+into T_DEPT_COURS (IND_3)
+		string f_no_session_max delimited by spaces 
+into T_NO_SESSION_MAX (IND_3)
+*>*		display "COURS À TRANSFÉRER : " T_SIGLE_TRANSF (IND_3) " DU DEPT. : " T_DEPT_COURS (IND_3) " TRANSFERT AU DEPT. : " T_DEPT_TRANSF (IND_3).
+##	}
+*>*2011-03-24 (ST) Fin modif
+
+*>*
+*>*	Lecture du fichier contenant le trimestre paramètre
+*>*
+		read fsession  at end   move spaces to fs_session.
+
+		if fs_session is not numeric   then
+			display "** erreur de trimestre **"
+		else
+*>*
+*>*	On insère dans le fichier fmsess.dat les charges de cours (code_ens = 4)
+*>*	de DONNE et SUPERVISE. On met dans FMAT_SUP les matricules de ceux qui
+*>*	ont donné des cours dans 2 départements.
+*>*
+			perform 10_trait_superv thru 10_exit
+			close fmat_sup
+			perform 00_execute_lecture thru 00_exit
+		end-if.
+
+		close fsession  fmsess  fdoub_dept.
+
+		open i-o fmsess.
+*>*
+*>*	On enlève les cours des enseignants qui sont dans ENLEV_A_UN_PNT_CC
+*>*
+		perform 15_verif_matr thru 15_exit  until fs_session = spaces.
+		close fmsess.
+
+		open i-o fmsess.
+
+*>*
+*>* 	Pour les cours du département M, on remplace le départememt par le 
+*>*	département du c.c.
+*>*	De plus pour les cours n'ayant pas d'état du cours, on met celui 
+*>*	trouvé dans CONTRAT. S'il n'y en a pas, on met '1'.
+*>*
+		perform 19_cherche_etat thru 19_exit .
+		close fmsess.
+			
+*>*2011-03-24 (ST) Début modif
+*>*Parcours le fichier fmsess.dat pour créé le fichier ftransfert.dat
+*>*contenant tous les cours transférés
+	    open input fmsess.
+	    open output ftransfert fdoub_dept.
+	    move "N" to f_flag_fin.
+	    perform TRAITE_DEPT_TRANSF thru TRAITE_DEPT_TRANSF_EXIT until f_flag_fin = spaces.
+	    close fmsess ftransfert fdoub_dept.
+*>*2011-03-24 (ST) Fin modif
+		
+		DISPLAY "Compteur de charges de cours: " COMP_1.
+
+##	EXIT
+	STOP RUN.
+
+
+
+
+00_EXECUTE_LECTURE.
+*>*	On insère dans le fichier fmsess.dat les charges de cours (code_ens = 4)
+*>*	de DONNE		
+
+		move fs_session to w_session ff_session.
+		move "non" to flag_exclu
+
+*>*******	Le IF qui suit ne sert à rien..... 
+
+		if fs_sess2 = 1  then
+			compute w_sess = w_sess - 28
+		else 
+			compute w_sess = w_sess - 21.
+*>*************************
+
+*>***********
+*>*	Dans ce RETRIEVE, le croisement avec A_UN_STA_ENS est inutile
+*>*	parce qu'on ne prend que les code_ens = 4 donc seulement les 
+*>*	cours donnés comme charge de cours.
+*>*	On va visiter les cours donnés comme charge de cours dans DONNE
+*>***********
+##		  retrieve (f_no_dept=DONNE.no_dept,
+##		    	  f_no_emp=EMPLOYE.no_emp,
+##			  f_nom_emp=EMPLOYE.nom_emp,
+##			  f_prenom_emp=EMPLOYE.prenom_emp,
+##			  f_code_sta_cha=EMPLOYE.code_sta_cha,
+##			  f_code_sta_ens=EMPLOYE.code_sta_ens,
+##			  ff_no_session=DONNE.no_session,
+##			  f_sigle_cours=DONNE.sigle_cours,
+##			  f_no_session=DONNE.no_session,
+##			  f_grp_cours=DONNE.grp_cours,
+##			  f_etat_cours=DONNE.etat_cours,
+##			  f_pourc_charg=money(DONNE.pourc_charg))
+##			where
+##				DONNE.code_ens = "4"   and
+##				EMPLOYE.no_emp = DONNE.no_emp   
+*>*!!!! Debut modif
+##				and	DONNE.no_session <= ff_session
+*>*!!!! Debut modif
+##				
+## 			order by #f_no_emp, #ff_no_session:d, #f_no_session:d, 
+##				#f_no_dept, #f_sigle_cours, #f_grp_cours
+*>*
+*>*	Les cours du département 5 sont ramenés dans le département 4
+*>*
+##		  {
+
+
+			if f_no_dept  = "5"
+			then
+				move "4" to f_no_dept
+			end-if.
+			
+*>*
+*>*       Les cours du département N sont ramenés dans le département 7
+*>*		Passe spéciale pour les transferts de N vers N (grrrr) pour 20133
+                        if f_no_dept  = "N" and f_no_session <= "20132"
+                        then
+                                move "7" to f_no_dept
+                        end-if.
+
+*>*********
+*>*	Changement d'employé 
+*>*
+			if f_no_emp not = no_emp_prec
+			then
+			
+*>*
+*>*	Traitement d'exception
+*>*
+			    perform 80_trait_860056 thru 81_exit_940173
+			    move "N" to f_transfert
+			    move f_no_emp to no_emp_prec
+			    move f_no_dept to no_dept_prec
+
+			    move "non" to flag_exclu
+*>*
+*>*	Quand ce n'est pas un statut de chargé de cours on exclut
+*>*
+			    if f_code_sta_ens not = "05" 
+			    then
+				
+			    else
+				ADD 1 TO COMP_1
+			end-if.
+
+			if  not exclu 
+			then
+			   if f_code_sta_ens not = "05"
+			   then
+*>*
+*>*	Quand ce n'est pas un statut de chargé de cours on exclut
+*>*
+				move "oui" to flag_exclu
+			   else
+*>*
+*>*	Le cours est à traiter
+*>*	
+*>*
+*>*	Traitement d'exceptions
+*>*
+			     if f_sigle_cours not = "6GEN342"  and 
+				not = "6GEN542"  and  not = "6GEN642"  and  
+				not = "6GEN742"
+			     then
+				perform 80_trait_860056 thru 81_exit_940173
+				move f_no_dept to w_no_dept
+*>*2011-03-24 (ST) Début modif
+*>*vérifie si le cours est dans la table cours_dept_transf
+*>*et ajoute le département à la liste des départements à transférés
+*>*s'il y à lieu
+				perform IDENT_DEPT_TRANSF thru IDENT_DEPT_TRANSF_EXIT
+*>*2011-03-24 (ST) Fin modif
+			        perform 20_ecrire_fmsess thru 20_exit
+
+				if (f_no_dept  = "1"  or  = "2")   and
+				    f_no_session < "19901"
+				then
+				     perform 40_cherche_matr thru 40_exit
+				end-if
+
+				perform 90_trait_2dept  thru 90_exit
+			     end-if
+*>*
+*>*	On vérifie si les charges de cours de SUPERVISE sont dans un autre département
+*>*	que celui de DONNE)
+			     perform 36_verif_matr thru 36_exit
+*>*
+*>*	Changement de département pour le même chargé de cours
+*>*
+			     if f_no_dept not = no_dept_prec
+			     then
+*>*
+*>*	On écrit dans le fichier fdoub_dept pour indiquer que le cc est dans 2 dépt.
+*>*
+			 	   perform 30_ecrire_fdoub_dept thru 30_exit
+			     end-if
+
+			   end-if
+			end-if.
+##		  }
+
+
+*>**************************************************
+*>* Même retrieve et traitement que ci-haut, au lieu
+*>* de lire la table "donne" on regarde la table
+*>* "donne_transfert" qui contient les occurences de
+*>* "donne" qui ont été transférées de département
+*>**************************************************
+
+##		  retrieve (f_no_dept=DONNE_TRANSFERT.no_dept,
+##		    	  f_no_emp=EMPLOYE.no_emp,
+##			  f_nom_emp=EMPLOYE.nom_emp,
+##			  f_prenom_emp=EMPLOYE.prenom_emp,
+##			  f_code_sta_cha=EMPLOYE.code_sta_cha,
+##			  f_code_sta_ens=EMPLOYE.code_sta_ens,
+##			  ff_no_session=DONNE_TRANSFERT.no_session,
+##			  f_sigle_cours=DONNE_TRANSFERT.sigle_cours,
+##			  f_no_session=DONNE_TRANSFERT.no_session,
+##			  f_grp_cours=DONNE_TRANSFERT.grp_cours,
+##			  f_etat_cours=DONNE_TRANSFERT.etat_cours,
+##			  f_pourc_charg=money(DONNE_TRANSFERT.pourc_charg))
+##			where
+##				DONNE_TRANSFERT.code_ens = "4"   and
+##				EMPLOYE.no_emp = DONNE_TRANSFERT.no_emp 
+*>*!!!! Debut modif
+##				and	DONNE_TRANSFERT.no_session <= ff_session
+*>*!!!! Debut modif
+## 			order by #f_no_emp, #ff_no_session:d, #f_no_session:d, 
+##				#f_no_dept, #f_sigle_cours, #f_grp_cours
+*>*
+*>*	Les cours du département 5 sont ramenés dans le département 4
+*>*
+##		  { 
+
+			if f_no_dept  = "5"
+			then
+				move "4" to f_no_dept
+			end-if.
+
+*>*
+*>*       Les cours du département N sont ramenés dans le département 7
+*>*		Passe spéciale pour les transferts de N vers N (grrrr) pour 20133
+                        if f_no_dept  = "N" and f_no_session <= "20132"
+                        then
+                                move "7" to f_no_dept
+                        end-if.
+
+*>*********
+*>*	Changement d'employé 
+*>*
+			if f_no_emp not = no_emp_prec
+			then
+*>*
+*>*	Traitement d'exception
+*>*
+			    perform 80_trait_860056 thru 81_exit_940173
+			    move "O" to f_transfert
+			    move f_no_emp to no_emp_prec
+			    move "non" to flag_exclu
+*>*
+*>*	Quand ce n'est pas un statut de chargé de cours on exclut
+*>*
+			    if f_code_sta_ens not = "05" 
+			    then
+				move "oui" to flag_exclu
+			    else
+				ADD 1 TO COMP_1
+			end-if.
+
+			if  not exclu 
+			then
+			   if f_code_sta_ens not = "05"
+			   then
+*>*
+*>*	Quand ce n'est pas un statut de chargé de cours on exclut
+*>*
+				move "oui" to flag_exclu
+			   else
+*>*
+*>*	Le cours est à traiter
+*>*	
+*>*
+*>*	Traitement d'exceptions
+*>*
+			     if f_sigle_cours not = "6GEN342"  and 
+				not = "6GEN542"  and  not = "6GEN642"  and  
+				not = "6GEN742"
+			     then
+				perform 80_trait_860056 thru 81_exit_940173
+				move f_no_dept to w_no_dept
+				
+*>*2011-03-24 (ST) Début modif
+*>*vérifie si le cours est dans la table cours_dept_transf
+*>*et ajoute le département à la liste des départements à transférés
+*>*s'il y à lieu
+				perform IDENT_DEPT_TRANSF thru IDENT_DEPT_TRANSF_EXIT
+*>*2011-03-24 (ST) Fin modif				
+								
+			        perform 20_ecrire_fmsess thru 20_exit
+
+				if (f_no_dept  = "1"  or  = "2")   and
+				    f_no_session < "19901"
+				then
+				     perform 40_cherche_matr thru 40_exit
+				end-if
+
+				perform 90_trait_2dept  thru 90_exit
+			     end-if
+*>*
+*>*	On vérifie si les charges de cours de SUPERVISE sont dans un autre département
+*>*	que celui de DONNE)
+			     perform 36_verif_matr thru 36_exit
+*>*
+*>*	Changement de département pour le même chargé de cours
+*>*
+*>*
+*>*	On écrit dans le fichier fdoub_dept pour indiquer que le cc est dans 2 dépt.
+*>*
+		 	     perform 30_ecrire_fdoub_dept thru 30_exit
+
+			   end-if
+			end-if.
+##		  }
+
+00_EXIT.     EXIT.
+
+
+10_TRAIT_SUPERV.
+*>***********
+*>*	On va visiter les cours donnés comme charge de cours(code_ens = '4') dans SUPERVISE
+*>***********
+		move fs_session to w_session ff_session.
+		if fs_sess2 = 1  then
+			compute w_sess = w_sess - 28
+		else 
+			compute w_sess = w_sess - 21.
+
+*>************
+*>*	Le croisement avec SUPERVISE ne serait pas nécessaire
+*>************
+##		retrieve (f_no_dept=SUPERVISE.no_dept,
+##		    	  f_no_emp=EMPLOYE.no_emp,
+##			  f_nom_emp=EMPLOYE.nom_emp,
+##			  f_prenom_emp=EMPLOYE.prenom_emp,
+##			  f_code_sta_cha=EMPLOYE.code_sta_cha,
+##			  f_code_sta_ens=EMPLOYE.code_sta_ens,
+##			  ff_no_session=SUPERVISE.no_session,
+##			  f_sigle_cours=SUPERVISE.sigle_cours,
+##			  f_no_session=SUPERVISE.no_session,
+##			  f_grp_cours=SUPERVISE.grp_cours,
+##			  f_pourc_charg=money(SUPERVISE.pourc_superv))
+##			where
+##			   SUPERVISE.code_ens = "4"   and
+##			   EMPLOYE.no_emp = SUPERVISE.no_emp   
+##				and	SUPERVISE.no_session <= ff_session
+*>*!!!! Debut modif
+## 			order by #f_no_emp, #ff_no_session:d, #f_no_session:d, 
+##				#f_no_dept, #f_sigle_cours, #f_grp_cours
+##		  {
+			if f_no_dept  = "5"
+			then
+*>*
+*>*	Les cours du département 5 sont ramenés dans le département 4
+*>*
+				move "4" to f_no_dept
+			end-if.
+			
+*>*
+*>*       Les cours du département N sont ramenés dans le département 7
+*>*		Passe spéciale pour les transferts de N vers N (grrrr) pour 20133
+                        if f_no_dept  = "N" and f_no_session <= "20132"
+                        then
+                                move "7" to f_no_dept
+                        end-if.
+
+			if f_no_emp not = no_emp_prec
+			THEN
+*>*********
+*>*	Changement d'employé et traitement d'exceptions 
+*>*
+*>*	Même traitement que pour DONNE
+*>*
+			    perform 81_TRAIT_940173 thru 81_exit_940173
+			    move "N" to f_transfert
+			    move f_no_emp to no_emp_prec
+			    move f_no_dept to no_dept_prec
+			    move "non" to flag_exclu
+
+			    if f_code_sta_ens not = "05" 
+				move "oui" to flag_exclu
+			    else
+				ADD 1 TO COMP_1
+			end-if.
+
+			if  not  exclu 
+			   if f_code_sta_ens not = "05"
+				move "oui" to flag_exclu
+			   else
+			     if f_sigle_cours not = "6GEN342"  and 
+				not = "6GEN542"  and  not = "6GEN642"  and  
+				not = "6GEN742"
+			     then
+				perform 80_trait_860056 thru 81_exit_940173
+				move f_no_dept to w_no_dept
+				move spaces to f_etat_cours
+				
+*>*2011-03-24 (ST) Début modif
+*>*vérifie si le cours est dans la table cours_dept_transf
+*>*et ajoute le département à la liste des départements à transférés
+*>*s'il y à lieu
+				perform IDENT_DEPT_TRANSF thru IDENT_DEPT_TRANSF_EXIT
+*>*2011-03-24 (ST) Fin modif				
+				
+			        perform 20_ecrire_fmsess thru 20_exit
+*>*	
+*>*	On écrit dans fmat_sup le matricule et le département de la supervision
+*>*
+				perform 35_ecrire_fmat_sup thru 35_exit
+				if (f_no_dept  = "1"  or  = "2")   and
+				    f_no_session < "19901"
+				then
+				     perform 40_cherche_matr thru 40_exit
+				end-if
+
+				perform 90_trait_2dept  thru 90_exit
+			     end-if
+
+			     if f_no_dept not = no_dept_prec
+			 	   perform 30_ecrire_fdoub_dept thru 30_exit
+			     end-if
+			   end-if
+			end-if.
+##		  }
+
+*>***************************************************
+*>* Même retrieve et traitement que ci-haut, au lieu
+*>* de lire la table "supervise" on regarde la table
+*>* "supervise_transfert" qui contient les occurences
+*>* de "supervise" qui ont été transférées de 
+*>* département
+*>***************************************************
+
+##		retrieve (f_no_dept=SUPERVISE_TRANSFERT.no_dept,
+##		    	  f_no_emp=EMPLOYE.no_emp,
+##			  f_nom_emp=EMPLOYE.nom_emp,
+##			  f_prenom_emp=EMPLOYE.prenom_emp,
+##			  f_code_sta_cha=EMPLOYE.code_sta_cha,
+##			  f_code_sta_ens=EMPLOYE.code_sta_ens,
+##			  ff_no_session=SUPERVISE_TRANSFERT.no_session,
+##			  f_sigle_cours=SUPERVISE_TRANSFERT.sigle_cours,
+##			  f_no_session=SUPERVISE_TRANSFERT.no_session,
+##			  f_grp_cours=SUPERVISE_TRANSFERT.grp_cours,
+##			  f_pourc_charg=money(SUPERVISE_TRANSFERT.pourc_superv))
+##			where
+##			   SUPERVISE_TRANSFERT.code_ens = "4"   and
+##			   EMPLOYE.no_emp = SUPERVISE_TRANSFERT.no_emp   
+##				and	SUPERVISE_TRANSFERT.no_session <= ff_session
+*>*!!!! Debut modif
+## 			order by #f_no_emp, #ff_no_session:d, #f_no_session:d, 
+##				#f_no_dept, #f_sigle_cours, #f_grp_cours
+##		  {
+			if f_no_dept  = "5"
+			then
+*>*
+*>*	Les cours du département 5 sont ramenés dans le département 4
+*>*
+				move "4" to f_no_dept
+			end-if.
+			
+*>*
+*>*       Les cours du département N sont ramenés dans le département 7
+*>*		Passe spéciale pour les transferts de N vers N (grrrr) pour 20133
+                        if f_no_dept  = "N" and f_no_session <= "20132"
+                        then
+                                move "7" to f_no_dept
+                        end-if.
+
+			if f_no_emp not = no_emp_prec
+			THEN
+*>*********
+*>*	Changement d'employé et traitement d'exceptions 
+*>*
+*>*	Même traitement que pour DONNE
+*>*
+			    perform 81_TRAIT_940173 thru 81_exit_940173
+			    move "O" to f_transfert
+			    move f_no_emp to no_emp_prec
+			    move "non" to flag_exclu
+
+			    if f_code_sta_ens not = "05" 
+				move "oui" to flag_exclu
+			    else
+				ADD 1 TO COMP_1
+			end-if.
+
+			if  not  exclu 
+			   if f_code_sta_ens not = "05"
+				move "oui" to flag_exclu
+			   else
+			     if f_sigle_cours not = "6GEN342"  and 
+				not = "6GEN542"  and  not = "6GEN642"  and  
+				not = "6GEN742"
+			     then
+				perform 80_trait_860056 thru 81_exit_940173
+				move f_no_dept to w_no_dept
+				move spaces to f_etat_cours
+				
+*>*2011-03-24 (ST) Début modif
+*>*vérifie si le cours est dans la table cours_dept_transf
+*>*et ajoute le département à la liste des départements à transférés
+*>*s'il y à lieu
+				perform IDENT_DEPT_TRANSF thru IDENT_DEPT_TRANSF_EXIT
+*>*2011-03-24 (ST) Fin modif				
+				
+			        perform 20_ecrire_fmsess thru 20_exit
+*>*	
+*>*	On écrit dans fmat_sup le matricule et le département de la supervision
+*>*
+				perform 35_ecrire_fmat_sup thru 35_exit
+				if (f_no_dept  = "1"  or  = "2")   and
+				    f_no_session < "19901"
+				then
+				     perform 40_cherche_matr thru 40_exit
+				end-if
+
+				perform 90_trait_2dept  thru 90_exit
+			     end-if
+
+			 	   perform 30_ecrire_fdoub_dept thru 30_exit
+			   end-if
+			end-if.
+##		  }
+
+10_EXIT.     EXIT.
+
+*>****************
+*>** NE PAS Traiter les employés DE LA TABLE "ENLEV_A_UN_PNT_CC",
+*>****************
+15_VERIF_MATR.
+	read fmsess  at end   move spaces to fs_session.
+	move FMSES-MAT to f_no_emp.
+	move FMSES-GROUPE to f_grp_cours.
+	move FMSES-SESSION to f_no_session.
+	move FMSES-SIGLE to f_sigle_cours.
+	move 0 to rcount.
+
+## 	retrieve (rcount=count(ENLEV_A_UN_PNT_CC.no_emp   
+##      where ENLEV_A_UN_PNT_CC.no_emp = f_no_emp       AND
+##      (ifnull(ENLEV_A_UN_PNT_CC.no_session, f_no_session) = f_no_session or
+##	ENLEV_A_UN_PNT_CC.no_session = "") AND
+##      (ifnull(ENLEV_A_UN_PNT_CC.sigle_cours, f_sigle_cours) = f_sigle_cours or
+##	ENLEV_A_UN_PNT_CC.sigle_cours = "") and
+##      (ifnull(ENLEV_A_UN_PNT_CC.grp_cours, f_grp_cours) = f_grp_cours  or
+##	ENLEV_A_UN_PNT_CC.grp_cours = ""))).
+	
+	if rcount > 0
+	then
+		move spaces to rec-fmses
+		rewrite rec-fmses
+	end-if.
+15_EXIT.     EXIT.
+
+
+
+
+*>****************
+*>** METTRE À JOUR L'état du cours
+*>****************
+*>*
+*>* 	Pour les cours du département M, on remplace le départememt par le 
+*>*	département du c.c.
+*>*	De plus pour les cours n'ayant pas d'état du cours, on met celui 
+*>*	trouvé dans CONTRAT. S'il n'y en a pas, on met '1'.
+*>*
+19_CHERCHE_ETAT.
+	read fmsess next  at end   go to 19_exit.
+
+	if FMSES-NO-DEPT = "M"  	then
+		move FMSES-MAT to f_no_emp
+		perform 91_chercher_dept thru 91_exit
+		move f_no_dept to FMSES-NO-DEPT
+		rewrite rec-fmses
+	end-if.
+
+	if FMSES-ETAT not = spaces 
+	then
+		go to 19_cherche_etat.
+
+	move FMSES-MAT to f_no_emp.
+	move FMSES-SESSION to f_no_session.
+	move FMSES-SIGLE to f_sigle_cours.
+	move FMSES-GROUPE  to f_grp_cours.
+
+	move spaces to f_etat_cours.
+##      retrieve (f_etat_cours = contrat.etat_cours)
+##              where
+##                contrat.no_session = f_no_session     AND
+##                contrat.no_emp = f_no_emp             AND
+##                contrat.sigle_cours = f_sigle_cours   and
+##                contrat.grp_cours = f_grp_cours .
+
+        if f_etat_cours = spaces
+        then
+		move "1" to f_etat_cours
+	end-if.
+
+	move f_etat_cours to FMSES-ETAT.
+	rewrite rec-fmses.
+
+	go to 19_cherche_etat.
+19_EXIT.     EXIT.
+
+
+*>*
+*>***** Les chargés de cours qui ont donné au moins un cours dans les 7 
+*>***** dernieres sessions(avec ou sans les trimestres d'été selon le
+*>***** trimestre paramètre i.e. avant ou après 20051)
+*>***** On écrit tous les cours donnes(code_ens = '4') de ces chargés
+*>***** de cours dans le fichier FMSESS
+*>*
+20_ECRIRE_FMSESS.
+		move spaces to rec-fmses.
+		move W_no_dept to fmses-no-dept.
+		move f_no_emp to fmses-mat.
+		move f_nom_emp to fmses-nom.
+		move f_prenom_emp to fmses-pren.
+		move f_no_session to fmses-session.
+		move f_sigle_cours to fmses-sigle.
+		move f_grp_cours to fmses-groupe.
+		move f_etat_cours to fmses-etat.
+		move f_code_sta_cha to fmses-st-emp.
+		move f_pourc_charg to fmses-prc-t1.
+		move f_transfert to fmses-transfert.
+		write rec-fmses.
+		
+20_EXIT.     EXIT.
+
+*>*
+*>******* Pour les chargés de cours qui ont donné des cours dans 2 départements 
+*>******* ou plus(DONNE et SUPERVISE), le matricule est écrit dans le fichier FDOUB_DEPT 
+*>*
+30_ECRIRE_FDOUB_DEPT.
+		move spaces to rec_fdoub.
+		move f_no_emp to fdoub_mat.
+		write rec_fdoub invalid key  go to 30_exit.
+30_EXIT.     EXIT.
+
+
+*>*
+*>*** 	On écrit le matricule et le no de département dans fmat_sup pour 
+*>***	ceux qui ont donné des cours dans supervise afin d'identifier ceux
+*>***	qui ont donné des cours dans 2 départements (1 département pour supervise
+*>***	et 1 département dans donne).
+*>*
+35_ECRIRE_FMAT_SUP.
+		move spaces to rec_fmat_s.
+		move f_no_emp to fmat_s_mat.
+		move f_no_dept to fmat_s_dept.
+		write rec_fmat_s invalid key  go to 35_exit.
+35_EXIT.     EXIT.
+
+
+*>*
+*>***	On vérifie si le c.c. a donné des cours dans SUPERVISE 
+*>***	et si c'est le cas et que le département est différent de donne
+*>***	on l'écrira dans le fichier des doubles départements
+*>*
+36_VERIF_MATR.
+	open input fmat_sup.
+	read fmat_sup next at end 
+	  close fmat_sup
+	  go to 36_exit.
+	if fmat_s_mat = f_no_emp
+	then
+	  if fmat_s_dept not = f_no_dept
+	  then
+		perform 30_ecrire_fdoub_dept thru 30_exit
+	  end-if
+	end-if.
+	close fmat_sup.
+36_EXIT.     EXIT.
+
+
+*>*
+*>*
+*>***************
+*>*** La table TABLE_MATR contient des matricules dont certains cours 
+*>*** des dept. "1" et "2" sont aussi transférés au dept. "8".
+*>*** Les procédures 40_cherche_matr à 65_trait_matr font ce travail.
+*>***************
+*>*
+40_CHERCHE_MATR.
+	SET IND_2 TO 1.
+	SEARCH  tab_matr VARYING ind_2   at end  go to 40_exit
+		WHEN t_matr (ind_2) = f_no_emp
+		perform 50_verif_matr thru 50_exit.
+40_EXIT.     EXIT.
+
+
+50_VERIF_MATR.
+	EVALUATE f_no_emp
+		when "800050"   perform 60_trait thru 60_exit
+		when "870013"   perform 60_trait thru 60_exit
+		when "830085"   perform 60_trait thru 60_exit
+		when "810112"   perform 60_trait thru 60_exit
+		when "790073"   perform 60_trait thru 60_exit
+		when other     perform 65_trait_matr
+	END-EVALUATE.
+50_EXIT.     EXIT.
+
+
+60_TRAIT.
+ 	if f_sigle_cours = "1MAT223  "   or "2INF100  "   or "2INF130  "   or   "2INF203  "   or   "2INF403  "   or "2INF405  "   or   "2INF502  "   or  	 "2INF504  "   or "2MQG403  "     	
+	then
+		move "8" to w_no_dept
+		perform 20_ecrire_fmsess thru 30_exit
+	end-if.
+60_EXIT.     EXIT.
+
+
+65_TRAIT_MATR.
+	if (f_no_dept  = "2" and f_no_emp = "800010")  
+	THEN
+		PERFORM RIEN
+	ELSE
+		move "8" to w_no_dept
+		perform 20_ecrire_fmsess thru 30_exit.
+*>*
+*>*
+*>*
+*>***************
+*>*  Le matricule "860056" (Yvan Desbiens) doit avoir tous ses cours
+*>*  du dept. "2" dans le dept. "3".
+*>***************
+80_TRAIT_860056.
+	if (f_no_dept  = "2" and f_no_emp = "860056")  and
+	    f_no_session < "19901"
+	then
+		move "3" to f_no_dept
+	end-if.
+80_EXIT.     EXIT.
+*>*
+*>*
+*>***************
+*>*  Le matricule "940173" (Magella Potvin)   
+*>*    Traitement pour les trimestres < '20031' :
+*>*  	seulement 2 cours du dépt. 5 dans le dépt.  "4" qui est déjà modifié
+*>*  	et les autres cours du dépt. 5 dans le dépt. "3".
+*>***************
+81_TRAIT_940173.
+     if f_no_emp = "940173" and f_no_session < "20031" 
+     then
+	if (f_no_dept  = "4" and f_no_emp = "940173")    THEN
+	   if (f_no_session = "20011" and f_sigle_cours = "5ETD300" AND
+	       f_grp_cours = "03")
+	      or
+	      (f_no_session = "20021" and f_sigle_cours = "5ETD300" AND
+	       f_grp_cours = "01")
+  	   then
+		move "4" to f_no_dept
+	   else
+		move "3" to f_no_dept
+	   end-if
+	end-if
+     end-if.
+81_EXIT_940173.     EXIT.
+*>*
+*>*
+RIEN.
+	CONTINUE.
+*>*
+*>*
+*>*
+*>***************
+*>*  Les cours du dépt. 4  sont écrits aussi au dépt. 3 --> POUR LE MATR. 900144
+*>*  Les cours remplacés du départ. 4  au départ. 1 ---> POUR LE MATRICULE 830560 
+*>*  Les cours remplacés du départ. 4  au départ. 3, 
+*>*  doivent être comptabilisés dans les 2 départ. (i.e. écrit dans les 2 départ.)
+*>***************
+*>*
+90_TRAIT_2DEPT.	  
+	if (f_no_dept  = "4" and f_no_emp = "900144")  
+	then
+		move "3" to w_no_dept
+		perform 20_ecrire_fmsess thru 30_exit
+		go to 90_exit
+	end-if.
+
+ 	if (f_sigle_cours = "4CSL105  "   or "4CSL108  "   or  "4CSL109  "   or  "4CSL110  "   or  "4CSL111  "   or  "4GPS102  "   or  "4GPS113  "   or  "4PSY162  "   or  "4PSY201  "   or  "4SRP103  ")
+	   and  
+	   f_no_session < "19963"
+	then
+		move "3" to w_no_dept
+		perform 20_ecrire_fmsess thru 30_exit
+	end-if.
+
+ 	if f_sigle_cours = "4SAP105  "  
+	then
+		move "1" to w_no_dept
+		perform 20_ecrire_fmsess thru 30_exit
+	end-if.
+90_EXIT.     EXIT.
+
+91_CHERCHER_DEPT.
+	move spaces to f_no_dept.
+##      retrieve (f_no_dept=departement.no_dept)
+##                      where departement.no_uni_adm = employe.no_uni_adm
+##				and employe.no_emp = f_no_emp.
+        if f_no_dept = spaces  then
+		move "M" to f_no_dept
+	end-if.
+91_EXIT.     EXIT.
+
+*>*2011-03-24 (ST) Début modif
+*>*Vérifie si le cours est présent dans la table cours_dept_transfert.
+*>*S'il l'est on retient dans TAB_DEPT_TRANSF_CC l'info qui permettra de 
+*>*transférer le département pour le cc concerné
+*>*		  -Ajout de variables nécessaires au transfert de tous les cours 
+*>*		   d'un département vers un autre département
+*>*		  -Ajout du tableau TABL_COURS_TRANSF qui contiendra le contenu 
+*>*		   de la table cours_dept_transfert
+*>*		  -Ajout du tableau TABL_DEPT_TRANSF_CC qui contiendra les 
+*>*		   départements source et de destination des cc pour lesquels 
+*>*		   il faut transférer les cours
+*>*		  -Ajout de la procédure IDENT_DEPT_TRANSF qui vérifie si le cours 
+*>*		   est dans la table cours_dept_transf et ajoute le département à 
+*>*		   la liste des départements (TAB_DEPT_TRANSF_CC) à transférés 
+*>*		   s'il y à lieu
+
+IDENT_DEPT_TRANSF.		
+	SET IND_3 TO 1.
+	SEARCH  TAB_COURS_TRANSF VARYING IND_3 
+	WHEN T_SIGLE_TRANSF (IND_3) = f_sigle_cours and f_no_session <= T_NO_SESSION_MAX (IND_3)
+		set IND_4 TO 1
+		SEARCH  TAB_DEPT_TRANSF_CC VARYING IND_4 
+		at end 
+		display "LE TABLEAU DES DÉPARTEMENT À TRANSFÉRER POUR UN CC N'EST PLUS ASSEZ GRAND"
+		display "DÉPARTEMENT À TRANSFÉRER IGNORÉ : " f_no_dept " POUR LE CC : " f_no_emp
+		go to IDENT_DEPT_TRANSF_EXIT
+		WHEN T_DEPT_TRANS_SOURCE (IND_4) = T_DEPT_COURS (IND_3) and  T_DEPT_TRANS_DEST (IND_4) = T_DEPT_TRANSF (IND_3) and T_NO_EMP (IND_4) = f_no_emp
+			go to IDENT_DEPT_TRANSF_EXIT
+		WHEN T_DEPT_TRANS_SOURCE (IND_4) = " "
+			string f_no_emp delimited by spaces 
+into T_NO_EMP (IND_4)
+			string T_DEPT_COURS (IND_3) delimited by spaces 
+into T_DEPT_TRANS_SOURCE (IND_4)
+			string T_DEPT_TRANSF (IND_3) delimited by spaces 
+into T_DEPT_TRANS_DEST (IND_4)
+			string T_NO_SESSION_MAX (IND_3) delimited by spaces 
+into T_NO_SESSION_MAX_TRANS (IND_4)
+*>*			display "DÉPARTEMENT À TRANSFÉRER : " T_DEPT_TRANS_SOURCE (IND_4) " DANS " T_DEPT_TRANS_DEST (IND_4) " POUR LE CC : " f_no_emp
+			go to IDENT_DEPT_TRANSF_EXIT.		
+
+IDENT_DEPT_TRANSF_EXIT. EXIT.
+
+*>*Ajoute tous les cours à transférer dans le fichier ftransfert.dat
+*>*		  -Ajout de la création et de la définition de la structure du 
+*>*		   fichier ftransfert.dat qui servira à stocker les transferts 
+*>*		   de département
+*>*		  -Ajout de la procédure TRAITE_DEPT_TRANSF qui ajoute tous les cours 
+*>*		   à transférer dans le fichier ftransfert.dat
+TRAITE_DEPT_TRANSF.
+
+	read fmsess at end move spaces to f_flag_fin.
+	set IND_4 TO 1.
+
+	PERFORM UNTIL T_DEPT_TRANS_DEST (IND_4) = " "
+
+		if T_DEPT_TRANS_SOURCE (IND_4) = FMSES-NO-DEPT and T_NO_EMP (IND_4) = FMSES-MAT and FMSES-SESSION <= T_NO_SESSION_MAX_TRANS (IND_4)
+		then
+*>*			Display "Comparaison de " FMSES-MAT "->" T_NO_EMP (IND_4) " " FMSES-NO-DEPT "->" T_DEPT_TRANS_SOURCE (IND_4)
+*>*			display FMSES-MAT " COURS TRANSFÉRÉ  : " FMSES-SIGLE " DU DEPT : " FMSES-NO-DEPT " TRANSFERT AU DEPT. : " T_DEPT_TRANS_DEST (IND_4)
+			move rec-fmses to rec-ftransfert
+			move T_DEPT_TRANS_DEST (IND_4) to FTRANSFERT-NO-DEPT
+			move "O" to FTRANSFERT-TRANSFERT
+			write rec-ftransfert
+			move spaces to rec_fdoub
+			move T_NO_EMP (IND_4) to fdoub_mat
+			write rec_fdoub invalid key move "N" to f_flag_fin
+		end-if
+		set IND_4 UP BY 1
+	END-PERFORM.
+	
+TRAITE_DEPT_TRANSF_EXIT. EXIT.
+
+*>*2011-03-24 (ST) Fin modif

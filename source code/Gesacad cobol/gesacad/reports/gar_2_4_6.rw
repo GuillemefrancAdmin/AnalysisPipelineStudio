@@ -1,0 +1,97 @@
+   /* 
+      GAR_2_4_6 - LISTE DES CHARGÉS DE COURS  OU  SUPERVISEURS DE STAGES
+		  QUI ENSEIGNENT à plus d'un département 
+		  à partir de la table A_UN_PNT ou A_UN_PNT_SUP
+
+      Paramètre: TAB_1  -----> 	nom de la table DE POINTAGE  
+				(A_UN_PNT ou A_UN_PNT_SUP)
+		TT_1	----->  nom de table de travail
+		TT_2	----->  nom de table de travail
+		TT_3	----->  nom de table de travail
+      ===========================================================================
+   */
+
+.name 	GAR_2_4_6
+.output gar_2_4_6.lis
+.pl 61
+.rm 132
+
+.setup
+   set lockmode session where readlock=nolock;
+
+   create table $tt_1  as
+	select distinct no_emp from $tab_1;
+
+   create table $tt_2  as
+	select  t.no_emp,cpt_1= count(a.no_emp) 
+	from $tab_1 a, $tt_1 t
+	where a.no_emp = t.no_emp
+	group by t.no_emp;
+
+   create table $tt_3  as
+	select  distinct a.no_emp,a.no_dept
+	from $tab_1 a, $tt_2 t
+	where a.no_emp = t.no_emp  and  t.cpt_1 > 1 ;
+
+
+.cleanup
+   drop table $tt_1, $tt_2 , $tt_3;
+
+
+.query
+       select t.no_emp,e.nom_emp,e.prenom_emp,t.no_dept,d.desc_dept
+          from $tt_3 t, employe e, departement d
+          where  t.no_emp = e.no_emp   and
+		 t.no_dept = d.no_dept
+
+
+.sort nom_emp, prenom_emp, NO_EMP, desc_dept
+.formfeeds
+
+.header	REPORT
+	.newpage 
+
+.header	PAGE
+	.nl   	.pr "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+		.rt .pr "PAGE:" ,page_number(f3)
+	.NL	.PR "(GAR_2_4_6)"
+
+	.if $tab_1 = "a_un_pnt_sup"
+	.then
+		.ce .pr  "LISTE DES SUPERVISEURS DE STAGES QUI ENSEIGNENT "
+		     "À PLUS D'UN DÉPARTEMENT "
+	.else
+		.ce .pr  "LISTE DES CHARGÉS DE COURS QUI ENSEIGNENT "
+		     "À PLUS D'UN DÉPARTEMENT "
+	.endif
+
+	.rt .pr current_date(d'03/02/1901')
+	.nl 3 
+	.U .t 1 .pr "NOM" 
+		.t 33 .pr "MATR"
+		.t 53 .pr "DÉPARTEMENT"
+	.NOU
+	.nl 2
+
+
+.head no_emp
+	.nl
+	.t 1 .pr nom_emp (C0) " " prenom_emp (C0)
+	.t 33 .pr no_emp
+
+
+.detail
+	.t 53 .pr desc_dept (C31)
+	.nl
+
+
+.foot report
+	.nl 5
+
+	.if $tab_1 = "a_un_pnt_sup"
+	.then
+		.pr "Nombre de superviseurs de stages: " countu(no_emp)
+	.else
+		.pr "Nombre de chargé(e)s de cours: " countu(no_emp)
+	.endif
+

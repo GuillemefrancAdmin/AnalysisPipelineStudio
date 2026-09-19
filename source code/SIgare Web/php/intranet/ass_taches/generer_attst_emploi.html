@@ -1,0 +1,912 @@
+<?
+/***********************************************************************************************************************
+
+  Système : Sigare
+
+
+  @Date: 2008/07/19 17:01:26
+  @author Martin Desmeules
+  @copyright Service de l'informatique UQAC 2008
+
+
+
+  Description: permet de génerer une attestation d'emploi pour un chargé de cours
+               ou un superviseur de stage
+
+  Modifications:
+
+  2010-03-31 S.L. Ajout des codes d'enseignement 7 et 4 dans la recherche de supervise
+  DS2015-04-01 : Il avait un problème de cache avec IE, il ouvrait toujours le même document puisque le nom du fichier était construit avec le session_id qui était toujours le même
+  			  Donc j'ai plutôt ajouté un uniqid() et aussi j'ai changé la méthode d'ouverture du document PDF(partie JavaScript) afin de régler le problème au complet!
+
+
+************************************************************************************************************************/
+
+/******************************************************************
+		Initialisation des paramètres initiaux de la page
+******************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//titre
+$titrePage = "Géneration d'une attestation pour un chargé de cours ou un superviseur ";
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//lien version imprimable
+$page = "";
+
+//Déclaration de variables globales pour la page
+
+
+// Variables nécessaire pour la gestion des erreurs
+$sMsgErreur = "";
+$sChampsErreur = "";
+$bPageValide = True;
+
+
+
+$sPrenomEmploye = "";
+$sNomEmploye = "";
+$sMatricule = "";
+$sParametre = "";
+$sTrimestre = "";
+
+
+
+
+/******************************************************
+	Initilialisation de la page pour la première fois
+*******************************************************/
+
+
+//récupération des valeurs du formulaire de critères de recherche
+if (isset($_POST['sMatricule']))
+{
+	$sMatricule=$_POST['sMatricule'];
+}
+if (isset($_POST['sTrimestre']))
+{
+	$sTrimestre=$_POST['sTrimestre'];
+}
+
+//* Ajouter Tout de suite le nom du fichier qui sera généré
+$uid = uniqid(); //DS2015-04-01 Ajout d'un identifiant unique
+$sNomFichPDF = "../Fichiers/". $_SESSION["xyc"]. "_" .$uid  . "_". 'AttstEmploi.pdf';
+AjouterParam("FichierPDF=".$sNomFichPDF);
+
+if (ValiderPage() == true)
+{
+	GenererLettreAttstPDF();
+}
+
+
+/************************************************************************
+*************************************************************************
+
+BLOC DE FONCTIONS
+
+************************************************************************
+************************************************************************/
+
+
+/***********************************************************************
+* ValiderPage
+*
+* Desc : Effectue l'ensemble des validation de la page
+************************************************************************/
+
+function ValiderPage()
+{
+	global $sMatricule;
+	global $bPageValide;
+
+
+	$bPageValide = true;
+	if (empty($sMatricule)== False)
+	{
+		if (strlen($sMatricule)!= 6)
+		{
+			AjouterMessageErreur("sMatricule", "Le numéro de matricule doit être 6 de longs");
+
+		}
+		// Va vérifier si l'employé est dans la banque
+		elseif (VerifierEmployeExistant($sMatricule) == false)
+		{
+			AjouterMessageErreur("sMatricule", "Ce numéro de matricule ne correspond pas à un employé de l’UQAC, car il n'existe pas dans la banque SIGARE");
+		}
+		// Vérifie si l'employé était bien un chargé de cours ou un superviseur de stage
+		elseif (VerifierEmployeChargeDecours($sMatricule) == 0
+				&& VerifierEmployeSuperviseur($sMatricule) == 0 )
+		{
+			$oEmploye = new Employe();
+			$oEmploye->LireInfoEmploye($sMatricule);
+
+			AjouterMessageErreur("sMatricule", $oEmploye->prenom_emp . " " . $oEmploye->nom_emp .
+								 " n’a pas été de chargé de cours ou superviseur de stages ");
+		}
+	}
+	else
+	{
+		return False;
+	}
+	//Vérifie s'il y a une erreur dans la page et retourne le résultat
+	// s'il n'y a pas d'erreur ça retourne true pour indiquer qu'il
+	// n'y a pas d'erreur
+
+	return $bPageValide;
+
+
+}
+
+/***********************************************************************
+* AjouterMessageErreur
+*
+* Desc : Ajoute les messages d'erreur dans la liste des message d'erreurs
+************************************************************************/
+
+function AjouterMessageErreur($sNomChamp, $sChaine)
+{
+	global $sMsgErreur;
+	global $bPageValide;
+	global $sChampsErreur;
+
+
+	$bPageValide = False;
+	if (empty($sMsgErreur)==True)
+	{
+		$sMsgErreur = "<li>" . $sChaine;
+	}
+	else
+	{
+		$sMsgErreur = $sMsgErreur . "<li>" . $sChaine . "<br>";
+	}
+
+	$sChampsErreur .= " <script language=\"javascript\">
+		          document.formattst." .$sNomChamp . ".style.backgroundColor='yellow';
+		           </script>";
+
+}
+
+
+/***********************************************************************
+* AfiicheErreur
+*
+* Desc : Affichage des messages d'erreur dans le haut de la page erreurs
+************************************************************************/
+function AfficherErreur()
+{
+	global $sMsgErreur;
+	global $bPageValide;
+	if ($bPageValide == False)
+	{
+
+		//affichage des messages d'erreur s'il y en a
+		$erreur = true;
+
+	 	?>
+		<table cellpadding="3" cellspacing="0" width="100%">
+			<tr>
+				<td colspan="2">
+
+					<table border="0" bgcolor="#FFFFAE" width="100%"	>
+						<tr>
+							<td width = 50px">
+							<img src="../images/ErreurBulle.gif">
+							</td>
+						</tr>
+						<tr>
+							<td >
+
+							</td>
+							<td>
+							 <font color="#000000" size="2" ><?= $sMsgErreur?></font>
+							</td>
+							<td>
+
+							</td>
+						</tr>
+					</table>
+				</td>
+			</tr>
+		</Table>
+		<?
+
+		$_SESSION["Attst_Erreur"]="False";
+	}
+
+}
+
+
+/***********************************************************************
+* AfiicheChampsErreur
+*
+* Desc : Met en jaune les champs en erreurs
+************************************************************************/
+function AfficheChampsErreur()
+{
+	global $sChampsErreur;
+
+ 	echo $sChampsErreur;
+
+
+}
+/***********************************************************************
+* AjouterParam
+*
+* Desc : Permet d'ajouter un paramètre dans le QueryString
+*
+************************************************************************/
+
+function AjouterParam($sChaine)
+{
+
+
+global $sParametre;
+if (empty($sParametre)==True)
+	{
+		$sParametre = "?" . $sChaine;
+	}
+	else
+	{
+		$sParametre = $sParametre . "&" . $sChaine;
+	}
+
+}
+
+/***********************************************************************
+* ObtenirParametre
+*
+* Desc : Permet d'obtenir un paramètre de la table parametres_traitements
+*
+*
+************************************************************************/
+
+function ObtenirParametre($CleduParametre)
+{
+global $sigare;
+
+	$sql="select valeur_param
+			from parametres_traitement where code_tit_param = '$CleduParametre'";
+
+	$sigare->executeSql($sql);
+	if($sigare->recordSuivant())
+		return $sigare->Record["valeur_param"];
+	else
+		{
+		echo "<br> <br> Paramètre introuvable ! : " . $CleduParametre ;
+		die();
+		}
+//return $CleduParametre;
+}
+
+
+/***********************************************************************
+* VerifierEmployeExistant
+*
+* Desc : Verifie si l'employe est bien existant dans la banque SIGARE
+*        La vérification s'effectue dans la table employe
+************************************************************************/
+function VerifierEmployeExistant($sMatricule)
+{
+global $sigare;
+
+
+
+$sql="select no_emp
+		from employe where no_emp = '$sMatricule'";
+
+$sigare->executeSql($sql);
+if($sigare->recordSuivant())
+	return true;
+
+return false;
+
+}
+
+/***********************************************************************
+* VerifierEmployeChargeDeCours
+*
+* Desc : Verifie dans la banque SIGARE si l'employé a été chargé de cours
+*        pour au moins un cours et retourne le nombre de cours
+************************************************************************/
+function VerifierEmployeChargeDeCours($sMatricule)
+{
+global $sigare;
+
+$sql="Select count(*) as nombre
+        from  donne d
+        where  d.no_emp = '$sMatricule'  and
+               d.sigle_cours not in
+               (select sigle_act_cc from activites_cc a where sigle_act_cc not like '%INTEGR' and  sigle_act_cc not like '%PERFEC')
+				and (d.code_ens = '4' or d.code_ens = '5' or d.code_ens = '7')";
+
+
+$sigare->executeSql($sql);
+if($sigare->recordSuivant())
+	return $sigare->Record["nombre"];
+else
+	exit("<br><br> il ya un problème avec la requête : VerifierEmployeChargeDeCours ");
+
+return 0;
+}
+
+/***********************************************************************
+* VerifierEmployeSuperviseur
+*
+* Desc : Verifie dans la banque SIGARE si l'employé a été Superviseur
+*        pour au moins un cours
+************************************************************************/
+function VerifierEmployeSuperviseur($sMatricule)
+{
+global $sigare;
+
+
+$sql="Select count(*) as nombre
+        from  supervise s
+        where  s.no_emp = '$sMatricule'
+             and s.code_ens = '9' and
+			 s.sigle_cours not in
+             (select sigle_act_ss from activites_ss a where sigle_act_ss not like '%INTEGRS')";
+
+
+$sigare->executeSql($sql);
+if($sigare->recordSuivant())
+	return $sigare->Record["nombre"];
+else
+	die("<br><br> il ya un problème avec la requête : VerifierEmployeSuperviseur ");
+
+
+
+
+return 0;
+
+}
+
+/***********************************************************************
+* Classe Employe
+*
+* Desc : Cette classe permet d'aller lire les informations sur un employé
+*        et de stocker ces informations
+************************************************************************/
+
+class Employe
+{
+   // invalid member declarations:
+   var $no_emp;
+   var $nom_emp;
+   var $prenom_emp;
+   var $sexe_emp;
+
+
+   // Cette méthode permet d'aller lire les informations sur un employe
+   function LireInfoEmploye($sMatricule)
+   {
+    global $sigare;
+	$sql="Select  no_emp, nom_emp, prenom_emp, sexe_emp
+	        from  employe e
+        where  e.no_emp = '$sMatricule'";
+
+	$sigare->executeSql($sql);
+	if($sigare->recordSuivant())
+		{
+		$this->no_emp = $sigare->Record["no_emp"];
+        $this->nom_emp = $sigare->Record["nom_emp"];
+        $this->prenom_emp = $sigare->Record["prenom_emp"];
+        $this->sexe_emp = $sigare->Record["sexe_emp"];
+        }
+    else
+		die("<br><br> L''employe n''est pas retrouvé dans la banque! : LireInfoEmploye ");
+
+
+   }
+
+}
+
+
+/***********************************************************************
+* fonction CouperTitreCours
+*
+* Desc : Cette fonction permet de couper un titre en deux
+* 		 afin de permettre de l'afficher correctement
+* 		 elle retourne la partie demandé
+************************************************************************/
+function CouperTitreCours($sTitre, $iPartie)
+{
+//On part du caractère 40 et on cherche un espace ou on peut couper
+
+$i = 38;
+if (strlen($sTitre) > 38)
+{
+	while(strcmp(substr($sTitre,$i,1)," ") != 0 && $i > 0)
+	{
+		$i--;
+	}
+	if ($iPartie == 1)
+		return trim(substr($sTitre, 0, $i));
+	else
+		return trim(substr($sTitre, $i));
+
+}
+else
+	if ($iPartie ==1) return $sTitre;
+	else return "";
+
+}
+
+
+/***********************************************************************
+* GenererLettreAttstPDF
+*
+* Desc : C'est cette fonction qui va déposer la lettre PDF dans un
+*        répertoire et qui va être ouvert en lecture
+************************************************************************/
+function GenererLettreAttstPDF()
+{
+	/* pour générer un fichier en format PDF on utilisera la classe FPDF */
+
+	GLOBAL $fpdf;
+	require($fpdf);
+	global $sNomFichPDF;
+	global $sMatricule;
+	global $sigare;
+	global $sTrimestre;
+
+	//Initialisation des variables
+	$table_trimestre = array ("Hiver","Été","Automne");
+	$AfficheClauseReserve = false;
+
+
+	$pdf=new FPDF('P','mm',"Letter" );
+	$pdf->setMargins(30,45,30);
+	$pdf->Open();
+
+
+	$pdf->SetAutoPageBreak(true, 20);
+	//*********************
+	//*********************
+	//Entête de la page
+	$pdf->AddPage();
+	$pdf->SetFont('arial','B',10);
+
+	$pdf->Ln(10);
+	$pdf->Cell(0,0, "ATTESTATION D'EMPLOI", 0,1,'C');
+
+	//*********************
+	//Affichage de la date
+	$pdf->ln(15);
+	//On va chercher la date qui est affichable
+	$pdf->SetFont('arial','',10);
+	$table_mois = array ("janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre");
+
+	$moisAff=$table_mois[date("n")-1];
+	$LaDate = date('j') . ' ' . $moisAff . ' ' . date('Y');
+	$pdf->Cell(0,0,'Le '. $LaDate, 0,1,'L');
+
+	//**********************
+	//le madame monsieur
+	$pdf->ln(9);
+	$pdf->SetFont('arial','',10);
+	$pdf->Cell(0,4, "Madame,", 0,1,'L');
+	$pdf->Cell(0,4, "Monsieur,", 0,1,'L');
+
+
+
+	//******************************************************
+	//La construction de la phrase d'attestation
+	$pdf->ln(7);
+	$oEmploye = new Employe();
+	$oEmploye->LireInfoEmploye($sMatricule);
+
+	//Déterminer le titre à mettre selon le code de sexe
+	if (strcmp($oEmploye->sexe_emp, "M") == 0)
+		$sTitre = "Monsieur";
+	else
+		$sTitre = "Madame";
+
+	// On va lire le nombre de cours et de supervision de stages
+	//
+	$iNbChargedeCours = VerifierEmployeChargeDeCours($sMatricule);
+	$iNbSuperviseur = VerifierEmployeSuperviseur($sMatricule);
+
+
+	if ($iNbChargedeCours > 0 )
+	    {
+		$sTypeEmploye = "chargé de cours";
+		//Vérifier s'il faut mettre ça au pluriel en regardant s'il a été
+		//chargé de cours pour plus d'un cours ou qu'il a des supervision de stages en plus
+		if ($iNbChargedeCours > 1 || $iNbSuperviseur > 0)
+			$sTypeCours = "les cours suivants";
+		else
+			$sTypeCours = "le cours suivant";
+		}
+	else
+		{
+		$sTypeEmploye = "superviseur de stage";
+		// Vérifier s'il faut mettre ça au pluriels
+		if ($iNbSuperviseur > 1)
+			$sTypeCours = "les activités suivantes";
+		else
+			$sTypeCours = "l'activité suivante";
+		}
+
+	$Chaine = "La présente atteste que " . $sTitre . " " . trim($oEmploye->prenom_emp) .
+			  " " . trim($oEmploye->nom_emp) . " a donné, à titre de " . $sTypeEmploye .
+			  " à l’Université du Québec à Chicoutimi, " . $sTypeCours . " :";
+
+	$pdf->MultiCell(0,4, $Chaine, 0,1,'L');
+	$pdf->ln(10);
+
+	//******************************************************
+	//* Requête pour aller obtenir les cours dans la banque
+	//******************************************************
+
+	$sql="Select 
+       		d.no_session, d.sigle_cours, d.grp_cours,  (CASE WHEN c.tit_long_crs IS null THEN act.titre_act_cc ELSE c.tit_long_crs END) AS tit_long_crs , nb_hrs = (45 * (d.pourc_charg + d.pourc_tache)),  t.date_debut_1, t.date_fin_1,(SELECT COUNT(no_cont) FROM donne WHERE no_emp = '$sMatricule' AND no_session = '" . $sTrimestre . "') AS nb
+				from 
+				       donne d
+				       LEFT JOIN cours c ON
+				       	c.sigle_cours = d.sigle_cours
+				       LEFT JOIN activites_cc act ON
+				       	act.sigle_act_cc = d.sigle_cours				       					       
+				       LEFT JOIN contrat t ON 
+				             t.no_cont = d.no_cont
+				             and t.no_emp = d.no_emp
+				             and t.sigle_cours = d.sigle_cours
+				             and t.grp_cours = d.grp_cours
+				             and t.no_session = d.no_session
+				where  
+				       d.no_emp = '$sMatricule'  and
+				    d.sigle_cours not in
+				    (
+				       select sigle_act_cc from activites_cc a where a.sigle_act_cc not like '%INTEGR' and  sigle_act_cc not like '%PERFEC'
+				    )
+				    and (d.code_ens = '4' or d.code_ens = '5' or d.code_ens = '7') 
+				     and
+				    (45 * (d.pourc_charg + d.pourc_tache)) > 0
+				union       		  
+				 Select 
+				 	d.no_session, d.sigle_cours, d.grp_cours, (CASE WHEN c.tit_long_crs IS null THEN act.titre_act_cc ELSE c.tit_long_crs END) AS tit_long_crs, nb_hrs = (45 * d.pourc_superv), t.date_debut_1, t.date_fin_1, (SELECT COUNT(no_cont) FROM supervise WHERE no_emp = '$sMatricule' AND no_session = '" . $sTrimestre . "') AS nb
+				 From 	supervise D
+				 		LEFT JOIN cours c ON
+				       	c.sigle_cours = d.sigle_cours
+				        LEFT JOIN activites_cc act ON
+				       	act.sigle_act_cc = d.sigle_cours
+				 		LEFT JOIN contrat t ON
+				 			 t.no_cont = d.no_cont
+				             and t.no_emp = d.no_emp
+				             and t.sigle_cours = d.sigle_cours
+				             and t.grp_cours = d.grp_cours
+				             and t.no_session = d.no_session
+				       	where d.sigle_cours not in
+				               (select sigle_act_ss from activites_ss a where a.sigle_act_ss not like '%INTEGRS')
+						     and d.no_emp = '$sMatricule' and d.code_ens='9'
+				         	  and (45 * d.pourc_superv) > 0
+				       		  order by d.no_session, d.sigle_cours, d.grp_cours    	       		  
+				       		 ";
+
+	$sigare->executeSql($sql);
+	if($sigare->recordSuivant()==False)
+		die ("<br> <br> Problème d'accès dans la banque ! : " . $CleduParametre);
+
+
+	// Création du corps de la lettre
+	$PositionY = 1000;
+	$bPremiereBoucle = True;
+	$AncienSession = 0;
+	$TrimestreEnCours = 0;
+	$TrimestreMiseForme = "";
+	$NbRecord = 1;
+	
+	
+	do
+	{
+		//Vérifie pour le changement de page et remettre une entête
+		if ($pdf->GetY() > 240 || $bPremiereBoucle == True)
+		{
+			if ($bPremiereBoucle == false)
+				$pdf->AddPage();
+			//vérifie au changement de page si on met l'entete du tableau des cours données ou des cours actuels
+			if ($TrimestreEnCours == 0)
+				{
+					$pdf->SetFont('arial','BU',10);
+					$pdf->Cell(35,4,"Trimestre", 0,0,'L');
+					$pdf->Cell(38,4,"Sigle", 0,0,'L');
+					$pdf->Cell(53,4,"Titre", 0,0,'L');
+					$pdf->Cell(0,4,"Nb hrs", 0,1,'L');
+					$pdf->Ln(4);
+					$AncienSession = 0;
+					$bPremiereBoucle = False;
+				}
+			else
+				{
+					$pdf->SetFont('arial','BU',10);
+					$pdf->Cell(45,4,"Sigle", 0,0,'L');
+					$pdf->Cell(38,4,"Titre", 0,0,'L');
+					$pdf->Cell(20,4,"Nb hrs", 0,0,'L');
+					$pdf->Cell(25,4,"Début", 0,0,'L');
+					$pdf->Cell(25,4,"Fin", 0,0,'L');
+					$pdf->Ln(10);  
+					$pdf->SetFont('arial','',10);
+				}	
+		}
+		//Prend le nombre de cours au trimestre actuel.
+		if ($NbRecord < $sigare->Record["nb"])
+			{
+			$NbRecord = $sigare->Record["nb"];
+		}
+			
+		$pdf->SetFont('arial','',10);
+		
+		//Aller chercher le numéro de trismestre
+		$NumeroTrimestre = substr($sigare->Record["no_session"],4,1);
+	
+		//On vérifie si le trimestre est celui actuel
+		if ($sTrimestre == $sigare->Record["no_session"])	
+			{
+				//premier cour du trimestre actuel
+				if ($TrimestreEnCours == 0)
+					{
+						$pdf->ln(10);
+					//S'il y a plus qu'un cours au trimestre actuel on met au pluriel	
+					if ($NbRecord > 1)
+						$sTypeCours = "les cours suivants";
+					else
+						$sTypeCours = "le cours suivant";
+						
+						$TrimestreMiseForme = $table_trimestre[$NumeroTrimestre -1] . " " . substr($sigare->Record["no_session"],0,4);
+						$Chaine = "Pour le trimestre " . $TrimestreMiseForme . " "  . $sTitre . " " .  trim($oEmploye->prenom_emp) .
+					  " " . trim($oEmploye->nom_emp) . " donne " . $sTypeCours . " :" ;	
+					  $pdf->Cell(0,4, $Chaine, 0,1,'L');
+					  $pdf->Ln(4);
+					  $pdf->SetFont('arial','BU',10);
+						$pdf->Cell(45,4,"Sigle", 0,0,'L');
+						$pdf->Cell(38,4,"Titre", 0,0,'L');
+						$pdf->Cell(20,4,"Nb hrs", 0,0,'L');
+						$pdf->Cell(25,4,"Début", 0,0,'L');
+						$pdf->Cell(25,4,"Fin", 0,0,'L');
+						$pdf->Ln(10);  
+						$pdf->SetFont('arial','',10);
+						$pdf->Cell(25,4,$sigare->Record["sigle_cours"] . "-" . $sigare->Record["grp_cours"], 0,0,'L');
+						//Le titre du cours
+						$pdf->Cell(61,4, CouperTitreCours($sigare->Record["tit_long_crs"],1), 0,0,'L');
+						//Le nombre d'heure
+						$pdf->Cell(13,4,round($sigare->Record["nb_hrs"]), 0,0,'L');	  
+							//Date de début du contrat
+						$pdf->Cell(25,4,substr($sigare->Record["date_debut_1"],0,10), 0,0,'L');
+						//Date de fin du contrat
+						$pdf->Cell(0,4,substr($sigare->Record["date_fin_1"],0,10), 0,1,'L');
+						// On fait la deuxième ligne parce que le titre de cours ne rentre pas sur une ligne
+					if (strlen($sigare->Record["tit_long_crs"]) > 38)
+							{		
+								$pdf->Cell(25,4, " ",0,0,'L');
+								$pdf->Cell(25,4,CouperTitreCours($sigare->Record["tit_long_crs"],2) ,0,1 ,'L');
+							}
+		
+					  $TrimestreEnCours = 1;
+					}
+				else
+				{
+						$pdf->Cell(25,4,$sigare->Record["sigle_cours"] . "-" . $sigare->Record["grp_cours"], 0,0,'L');
+						//Le titre du cours
+						$pdf->Cell(61,4, CouperTitreCours($sigare->Record["tit_long_crs"],1), 0,0,'L');
+						//Le nombre d'heure
+						$pdf->Cell(13,4,round($sigare->Record["nb_hrs"]), 0,0,'L');	  
+							//Date de début du contrat
+						$pdf->Cell(25,4,substr($sigare->Record["date_debut_1"],0,10), 0,0,'L');
+						//Date de fin du contrat
+						$pdf->Cell(0,4,substr($sigare->Record["date_fin_1"],0,10), 0,1,'L');
+						// On fait la deuxième ligne parce que le titre de cours ne rentre pas sur une ligne
+						if (strlen($sigare->Record["tit_long_crs"]) > 38)
+							{		
+								$pdf->Cell(25,4, " ",0,0,'L');
+								$pdf->Cell(25,4,CouperTitreCours($sigare->Record["tit_long_crs"],2) ,0,1 ,'L');
+							}
+				}	
+			}
+			//condition qui permet d'éviter d'inscrire les cours si la session est a venir
+			
+		else if ($sTrimestre > $sigare->Record["no_session"])
+			{
+					// On vérifie si la session change car on ne veut pas répeter le numéro de session sur chaque ligne
+				if ($AncienSession != $sigare->Record["no_session"])
+					{
+						$pdf->ln(4);
+						//Prendre le numéro et le convertir en texte
+						$pdf->Cell(30,4,$table_trimestre[$NumeroTrimestre -1]. " " . substr($sigare->Record["no_session"],0,4) , 0,0,'L');
+					}
+				else
+					$pdf->Cell(30,4, " " , 0,0,'L');
+		
+					
+		
+				$AncienSession = $sigare->Record["no_session"];
+				//Le sigle du cours
+				$pdf->Cell(25,4,$sigare->Record["sigle_cours"] . "-" . $sigare->Record["grp_cours"], 0,0,'L');
+				//Le titre du cours
+				$pdf->Cell(75,4, CouperTitreCours($sigare->Record["tit_long_crs"],1), 0,0,'L');
+				//Le nombre d'heure
+				$pdf->Cell(6,4,round($sigare->Record["nb_hrs"]), 0,0,'L');
+				//Si le cours a été donnée lorsque l'enseignant avait un statut d'étudiant(code_ens= 7
+				//on affiche un astérisque -Clause de réserve (9.02 b)
+				if ($sigare->Record["code_ens"] == '7')
+				{
+					$pdf->Cell(2,4,'*', 0,1,'L');
+					$AfficheClauseReserve = true;
+				}
+				else
+					$pdf->Cell(2,4,' ',  0,1,'L');
+		
+				// On fait la deuxième ligne parce que le titre de cours ne rentre pas sur une ligne
+		
+				if (strlen($sigare->Record["tit_long_crs"]) > 38)
+				{
+		
+					$pdf->Cell(55,4, " ",0,0,'L');
+					$pdf->Cell(75,4,CouperTitreCours($sigare->Record["tit_long_crs"],2) ,0,1 ,'L');
+				}
+			}
+
+	} while ($sigare->recordSuivant());
+
+	//Si un cours a été donnée lorsque l'enseignant était étudiant(code d'enseignement = 7)
+	//il faut afficher la clause de réserve 9.02 b
+	if ($AfficheClauseReserve ==True)
+	{
+		$pdf->ln(12);
+		$pdf->SetFont('arial','',7);
+		$pdf->Cell(0,0,"* Clause de réserve (9.02 b).", 0,1,'L');
+	}
+
+
+	// Espace signature
+	if ($pdf->GetY() >  225)
+		$pdf->AddPage();
+	elseif ($pdf->GetY() < 150)
+		$pdf->setY(175);
+	else
+		$pdf->setY(225);
+
+	$pdf->SetFont('arial','',10);
+	$pdf->Cell(0,0,"EN FOI DE QUOI, j'ai signé,", 0,1,'L');
+	$pdf->ln(18);
+	$pdf->Cell(0,4,"Décanat des affaires départementales", 0,1,'L');
+
+
+
+	// La génération du PDF dans un fichier
+	$pdf->Output($sNomFichPDF);
+
+
+
+
+}
+/**********************************************
+* JAVASCRIPT pour ouvrir le fichier PDF
+* Il faut faire une récupération
+* du nom du fichier dans l'URL
+**********************************************/
+?>
+
+<SCRIPT LANGUAGE="javascript">
+
+//DS2015-04-01 Mettre en commentaire ci-bas + ajout du code suivant la mise en commentaire
+
+//var qsParm = new Array();
+//function qs()
+//{
+//	var query = window.location.search.substring(1);
+//	var parms = query.split('&');
+//	for (var i=0; i<parms.length; i++)
+//	{
+//		var pos = parms[i].indexOf('=');
+//		if (pos > 0)
+//		{
+//			var key = parms[i].substring(0,pos);
+//			var val = parms[i].substring(pos+1);
+//			qsParm[key] = val;
+//		}
+//	}
+//}
+
+
+
+//qs();
+
+
+var valeurMatricule = <?="'".$sMatricule."'";?>;
+
+if (valeurMatricule != "")
+{
+	<?
+	echo "window.open('".$sNomFichPDF."')";
+	?>
+}
+
+
+
+
+</SCRIPT>
+
+<?
+/************************************************************************
+*************************************************************************
+
+AFFICHAGE DE LA PAGE
+
+************************************************************************
+************************************************************************/
+
+?>
+
+<center>
+<h2>Génération d'une attestation d'emploi pour un chargé de cours ou
+un superviseur de stage</h2>
+</br>
+</br>
+
+<?
+// Ce Bloc sert à afficher les erreurs dans le haut de la page
+AfficherErreur();
+?>
+
+<form name="formattst" action="generer_attst_emploi.html<?= $sParametre?>"  method="post" >
+
+<table cellpadding="3" cellspacing="0"  border="0" width="100%">
+
+	<table cellpadding="3" cellspacing="0" width="100%">
+		<tr>
+		</br></br>
+		</tr>
+		<tr>
+			<td width="25%" style="padding-left:25px;" >
+				<b>Matricule de l'employ&eacute; :</b>
+			</td>
+
+			<td style="padding-left:5px;" width="60px" >
+				<input type="text" name="sMatricule" maxlength=6 value="<?= $sMatricule?>" ><font color='#d61800'></font>
+			</td>			
+		</tr>
+		<tr>
+			<td width="25%" style="padding-left:25px;" >
+				<b>Trimestre actif :</b>
+			</td>
+			<td style="padding-left:5px;" width="60px" >
+				<input type="text" name="sTrimestre" maxlength=5 value="<?= $sTrimestre?>" ><font color='#d61800'></font>
+			</td>
+			<td style="padding-left:10px;">
+				<input type="submit" name="cmdGenerer" align="left" value="G&eacute;n&eacute;rer l'attestation" >
+			</td>
+		</tr>
+	</table>
+</table>
+
+
+</form>
+
+<?
+//Ce bloc sert à afficher les erreurs
+AfficheChampsErreur();
+?>

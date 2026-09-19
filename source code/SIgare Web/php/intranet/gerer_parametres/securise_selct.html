@@ -1,0 +1,271 @@
+<?
+/***********************************************************************************************************************
+
+  Système : Sigare
+
+
+  @Date: 2008/07/19 17:01:26
+  @author Martin Desmeules
+  @copyright Service de l'informatique UQAC 2008
+
+
+
+  Description: Cette page permet de sélectionner une page et un code-identifiant d'un utilisateur ou d'un groupe
+  d'utilisateur afin de modifier les paramètres de sécruté relié à cet utilisateur
+
+  Modifications:
+
+
+
+************************************************************************************************************************/
+
+/******************************************************************
+		Initialisation des paramètres initiaux de la page
+******************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+// Inclure le fichier de gestion des erreurs
+include("../include/gestion_erreur.inc");
+
+
+// Inclure le fichier de gestion de la sécurité
+include("../include/securite_page.inc");
+
+
+//titre
+$titrePage = "Gérer les paramètres de sécurités d'une page PHP";
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+
+//lien version imprimable
+$page = "";
+
+//Déclaration de variables globales pour la page
+
+/******************************************************
+	Initilialisation de la page pour la première fois
+*******************************************************/
+//récupération des valeurs du formulaire de critères de recherche
+//Définir dans une constante l'adresse de la page
+
+
+
+$sProfilUtilisateur = LireCategorieUsager($_SESSION["matricule"]) ;
+
+
+//Si le profil est autre que DBA
+if ($sProfilUtilisateur!="DBA")
+ 	{
+	echo"<b>Vous n'avez pas le profil de sécurité nécessaire pour utiliser cette application.
+		 <br><br> Veuillez contacter l'administrateur du système.</b>";
+	die();
+	}
+
+
+//Fait une vérification dans la sécurité si l'utilisateur a bien accès a cette
+//page, le nom du champ n'a pas vraiment d'importance, on veut juste savoir
+// Si la catégorie d'employé est définit
+
+
+
+/***********************************************************************
+* fonction VerifierSessionExiste
+*
+* Desc : Vérifie dans la banque de données si la session existe
+************************************************************************/
+function VerifierSessionExiste($sNoSession)
+{
+	global $sigare;
+
+	echo "no Session : " . $sNoSession;
+	$sql ="select s.no_session
+				from sessions s
+				where s.no_session = $sNoSession";
+
+
+	$sigare->executeSql($sql);
+	if($sigare->recordSuivant())
+		return true;
+	else
+		return false;
+
+}
+
+/***********************************************************************
+* fonction LireCategorie
+*
+* Desc : Cette fonction permet de generer le tableau contenant les
+* trimestres récents
+************************************************************************/
+function LireCategorieUsager($sMatricule)
+{
+	global $sigare;
+
+	$sMatriculeMin=strtolower($sMatricule);
+	$sql ="select t.co_categ
+				from tmvusgcateg t
+				where t.code_usager = '$sMatriculeMin'";
+
+
+	$sigare->executeSql($sql);
+	if($sigare->recordSuivant())
+		return $sigare->Record["co_categ"];
+	else
+		die("<br><br> il ya un problème avec la requête : LireCategorieUsager ");
+
+}
+
+
+
+/***********************************************************************
+* fonction GenererTableauPage
+*
+* Desc : Cette fonction permet de generer le tableau contenant les
+* pages à afficher
+************************************************************************/
+
+function GenererTableauPages()
+{
+
+	//Aller lire les sessions de l'année suivante
+	//de l'année courante et de l'année précédente
+	//
+
+	global $sigare;
+	//Domaine de valeur pour le code identification de l'usager
+	$valeurcodetypeidnusager = array("U"=>"Compte d'usager", "C"=>"Catégorie d'usager", "P"=>"Profil de l'usager");
+
+
+	$sql ="select s.adresse_page, co_idn_usager, code_type_idn_usager
+				from secur_page s
+				order by s.adresse_page, co_idn_usager ASC";
+
+
+	$sigare->executeSql($sql);
+
+	while ($sigare->recordSuivant())
+		{
+
+		?>
+		<tr>
+	   		<td <?if ($AncienneAdresse != ""  && $AncienneAdresse != $sigare->Record["adresse_page"]) echo 'class="bhmoyen"'; ?>><font face="Arial, Helvetica, sans-serif" ><a href="<? echo "securise_editer.html?adresse_page=".$sigare->Record["adresse_page"]."&co_idn_usager=".$sigare->Record["co_idn_usager"]; ?>"> <? echo $sigare->Record["adresse_page"]; ?></font></td>
+			<td <?if ($AncienneAdresse != ""  && $AncienneAdresse != $sigare->Record["adresse_page"]) echo 'class="bhmoyen"'; ?>><font face="Arial, Helvetica, sans-serif" > <? echo $sigare->Record["co_idn_usager"] ; ?></font></td>
+			<td <?if ($AncienneAdresse != ""  && $AncienneAdresse != $sigare->Record["adresse_page"]) echo 'class="bhmoyen"'; ?>><font face="Arial, Helvetica, sans-serif" > <? echo $valeurcodetypeidnusager[$sigare->Record["code_type_idn_usager"]] ; ?></font></td>
+			<td <?if ($AncienneAdresse != ""  && $AncienneAdresse != $sigare->Record["adresse_page"]) echo 'class="bhmoyen"'; ?>><input type="button"  name="cmdSupprimer"   align="left" value="Supprimer"  onclick="self.location.href='<? echo "securise_sup_page.html?adresse_page=".
+			   	$sigare->Record["adresse_page"]."&co_idn_usager=".$sigare->Record["co_idn_usager"]; ?>'"> </td>
+
+	   	</tr>
+		 <?
+		 $AncienneAdresse = $sigare->Record["adresse_page"];
+		}
+
+}
+
+
+/************************************************************************
+*************************************************************************
+
+AFFICHAGE DE LA PAGE
+
+************************************************************************
+************************************************************************/
+
+?>
+
+ <link rel="StyleSheet" type="text/css" href="<?=$url_app . "css/commun.css";?>">
+
+<center>
+<h2>G&eacute;rer la s&eacute;curit&eacute; des formulaires HTML</h2>
+</br>
+</br>
+
+<?
+// Ce Bloc sert à afficher les erreurs dans le haut de la page
+AfficherErreur();
+?>
+
+<form name="formselct" action="securise_selct.html<?= $sParametre?>"  method="post" >
+
+<table cellpadding="3" cellspacing="0"  border="1" width="100%">
+		<tr>
+			<td>
+			<table cellpadding="3" cellspacing="0" width="100%" border="1">
+				<tr>
+				<b> Pages poss&eacute;dant de la s&eacute;curit&eacute;</b><br>
+				<td bgcolor="#7b99cb"><font face="Arial, Helvetica, sans-serif"> <? echo "Adresse de la page      "; ?></font></td>
+				<td bgcolor="#7b99cb"><font face="Arial, Helvetica, sans-serif"> <? echo "Code Identifiant usager "; ?></font></td>
+				<td bgcolor="#7b99cb"><font face="Arial, Helvetica, sans-serif"> <? echo "Code Type identifiant usager "; ?></font></td>
+				<td bgcolor="#7b99cb"></td>
+				<?
+				GenererTableauPages();
+				?>
+			</tr>
+			</table>
+			</td>
+		</tr>
+		<tr>
+			<table cellpadding="3" cellspacing="0" width="100%" border="0">
+				<tr>
+					<td width="50%">
+
+						<input type="button"  name="cmdAnnuler" align="left" value="Quitter" onclick="self.location.href='gererparam_selct.html'">
+					</td>
+					<td>
+
+						<input type="button" name="cmdAjouter" align="right" value="Ajouter une page" onclick="self.location.href='securise_editer.html'" >
+					</td>
+				</tr>
+			</table>	
+		</tr>
+
+</table>
+
+
+</form>
+
+<?
+//Ce bloc sert à mettre les erreurs en évidences
+AfficheChampsErreur();
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

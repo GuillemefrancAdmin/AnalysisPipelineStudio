@@ -1,0 +1,393 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. gap_2_4_5 initial.
+*>*********************************************************************
+*>* Modifications :
+*>*
+*>* 2005-09-15 (F.T.) Modifier le mot session par trimestre
+*>*  01-04-2004 (A.D.) : Ajout de la possibilité d'envoyer le rapport en
+*>*                      format PDF via le courrier électronique.
+*>*
+*>*  25-09-2001 (F.T) Problème avec nom de table temporaire trop long 
+*>*       (dbmsinfo('_bintim'). J'extrais les 8 derniers caractères du '_bintim'
+*>*
+*>*********************************************************************
+*>*
+*>*  Programme qui permet de soumettre la liste GAR_2_4_5
+*>*       Liste des c.c. ayant contracte une charge de cours a la session...
+*>*  les variables:
+*>*	la session d ete
+*>*	f_no_session	--> numero de session
+*>*
+*>*********************************************************************
+ENVIRONMENT DIVISION.
+INPUT-OUTPUT SECTION.
+FILE-CONTROL.
+	select prodin assign to EXTERNAL DISK "/ln/__ENV__/sources/gac_2_4_5.com" line sequential.
+
+	select prod assign to EXTERNAL DISK "prod.com" line sequential
+		file status is prod_err.
+
+DATA DIVISION.
+FILE SECTION.
+	FD  PRODIN.
+	01  prod_in.
+	    02 deb_rec		pic xx.
+	    02 no_insertion	pic xxx.
+	    02 filler		pic x(75).
+
+	FD  PROD.
+	01  prod_out	pic x(100).
+
+WORKING-STORAGE SECTION.
+## DECLARE
+## 01 NO_MESS pic 9999 usage comp.
+## 01 finprog pic 9 value 0.
+## 01 finboucle pic 9 value 0.
+## 01 operation pic s9(9) usage is comp value 0.
+## 01 poubelle pic x(20) value spaces.
+## 01 f_code_usager pic x(12).
+## 01 f_desc_rapport pic x(45) value spaces.
+## 01 f_nom_rapport pic x(20) value spaces.
+## 01 f_smail pic x(50) value spaces.
+## 01 f_smail_envoyeur pic x(50) value spaces.
+## 01 f_no_session pic xxxxx value spaces.
+
+## 01 iiobjname pic x(32) value spaces.
+## 01 nom_table_1 pic x(32) value spaces.
+## 01 nom_rapport pic x(15) value spaces.
+
+## 01 rcount pic s9(9) comp value 0.
+## 01 reponse pic x value spaces.
+
+## 01 mess pic x(80).
+
+	77  prod_err	pic xx value "00".
+
+	01 flag_fin_prodin	pic xxx	value 'non'.
+	   88   fin_prodin		value 'oui'.
+
+	01 w_no_session.
+		02 w_no_sess1 pic xxxx.
+		02 w_no_sess2 pic x.
+	01 w_sess_ete pic xxxxx.
+## include "/ln/__ENV__/sources/includes/cobol/global_working_storage.cbl".
+
+
+PROCEDURE DIVISION.
+
+
+
+DECLARATIVES.
+100-prod-probleme section.
+    use after standard error procedure on prod.
+END DECLARATIVES.
+
+TIMESTAMP SECTION.
+	CALL "SYSTEM" USING "/ln/current/bin/system/timestamp.sh gap_2_4_5.qcb".
+END-TIMESTAMP.
+
+ 
+
+000_depart section.
+000_debut.
+
+##  include "/ln/__ENV__/sources/includes/cobol/global_procedure_division.cbl".
+		perform 40_lecture thru 40_exit.
+		close prod.
+
+	exit program.
+
+
+00_prompt.
+	move SPACES to poubelle.
+	CALL "prompt_message" USING "mes_qes_162", BY REFERENCE poubelle.
+
+
+
+
+40_LECTURE.
+	open input prod.
+	if prod_err = '00'
+	then	
+		perform 00_prompt until poubelle (1:1) = 'c' or 'n' or 'C' or 'N'
+		close prod
+
+		if poubelle (1:1) = 'c' or 'C'
+			open extend prod
+		else
+			open output prod
+		end-if
+	else
+		close prod
+		open output prod
+	end-if.
+
+	move 0 to finboucle.
+	perform 50_cc_ou_sup thru 50_exit until finboucle = 1.
+
+	move 0 to finboucle.
+	perform 45_valid_session thru 45_exit until finboucle = 1.
+
+	move spaces to nom_table_1  iiobjname
+
+##      retrieve (iiobjname= right(squeeze(dbmsinfo('_bintim')) ,8))
+
+	if reponse = 'C'
+	then 
+		move "gar_2_4_5" to nom_rapport
+		open input prodin
+		perform 100_traite_prodin thru 100_exit until fin_prodin
+		close prodin
+
+	else
+		move "gar_2_4_5a" to nom_rapport
+		string  'tt_t_' delimited by size
+			iiobjname delimited by ' ' 
+'_1' delimited by size
+			into nom_table_1
+
+		move spaces to prod_out
+		string "$report " delimited by size
+        vnode delimited by spaces 
+" - " delimited by size
+        into prod_out
+	  write prod_out
+		move spaces to prod_out
+    string
+			nom_rapport delimited by spaces 
+" (tt_1=""" delimited by size
+			nom_table_1 delimited by spaces 
+""",sessions=""" delimited by size
+			f_no_session delimited by size 
+""")" delimited by size
+			into prod_out   write prod_out
+
+		perform 49_prompt thru 49_exit  until 
+			poubelle (1:1) = 'v' or 'p' or 'V' or 'P'
+		move spaces to prod_out
+
+
+		if poubelle (1:1) = 'V'  or  'v'     
+		then
+			string  "$ rename  " delimited by size
+				nom_rapport delimited by spaces 
+".lis  "  delimited by size
+				nom_rapport delimited by spaces 
+".vax "  delimited by size
+				into prod_out    write prod_out
+
+			move spaces to prod_out
+			string "$ shell filemanager -c -t lpr2pdf -b -i -s "
+				delimited by size
+				nom_rapport delimited by spaces 
+".vax " delimited by size
+				into prod_out     write prod_out
+
+		else
+
+*>* Envoi en format PDF
+		move 0 to finboucle
+		perform 55_envoi_pdf thru 55_envoi_pdf_exit until finboucle = 1
+
+	end-if.
+
+	call "gerepile" using "depile" poubelle poubelle.
+
+	move 66 to no_mess.
+	call "imprime_message_cbl" using no_mess.
+40_EXIT.	EXIT.
+
+
+45_VALID_SESSION.
+##		prompt 
+##		(">> Trimestre svp ? ",f_no_session).
+
+		if f_no_session is not numeric   then
+			move 110  to no_mess
+			call "imprime_message_cbl" using no_mess
+			go to 45_exit.
+
+##		retrieve (rcount=count (sessions.no_session
+##			where sessions.no_session= f_no_session))
+
+		if rcount = 0  then
+			move 109  to no_mess
+			call "imprime_message_cbl" using no_mess
+			go to 45_exit.
+
+		move spaces to mess.
+		string	 ">> Trimestre : " delimited by size
+			f_no_session delimited by size 
+".  Est-ce exact (o/n) ? " delimited by size
+			into mess.
+##		  prompt (mess, poubelle)
+		  if poubelle(1:1) = "n" or "N"  then
+			go to 45_exit.
+		move 1 to finboucle.
+45_EXIT.     EXIT.
+
+
+49_PROMPT.
+	move SPACES to poubelle.
+	CALL "prompt_message" USING "mes_qes_193", BY REFERENCE poubelle.
+49_EXIT.     EXIT.
+
+51_PROMPT_EMAIL.
+##              retrieve (f_code_usager=DBMSINFO("username"))
+
+##              retrieve (f_smail_envoyeur = tmvusager.adresse_email)
+##                               where tmvusager.code_usager = f_code_usager
+
+        move spaces to f_smail.
+	move SPACES to f_smail.
+	CALL "prompt_message" USING "mes_qes_192", BY REFERENCE f_smail.
+51_EXIT.     EXIT.
+
+
+100_traite_prodin.
+	perform 300_lire_rec.
+	perform 200_copy_rec until deb_rec = "/*" or fin_prodin.
+	if fin_prodin go to 100_exit.
+
+	move spaces to prod_out.
+
+	evaluate no_insertion
+		when "001" perform 500_insertion_001
+		when "002" perform 500_insertion_002
+		when "008" perform 500_insertion_008
+		when other perform 500_other
+	end-evaluate.
+
+	perform 300_lire_rec with test after until deb_rec = "/*" or fin_prodin.
+100_exit.   exit.
+
+
+200_copy_rec.
+	write prod_out from prod_in.
+	perform 300_lire_rec.
+
+300_lire_rec.
+	move spaces to prod_in.
+	read prodin
+	  at end   move 'oui' to flag_fin_prodin.
+
+
+500_insertion_001.
+	string  "a.no_session <= """ delimited by size
+		f_no_session delimited by size 
+""" and " delimited by size
+		into prod_out   write prod_out.
+
+
+500_insertion_002.
+	string  "and  d.no_session = """ delimited by size
+		f_no_session delimited by size 
+""" " delimited by size
+		into prod_out   	write prod_out.
+
+
+
+500_insertion_008.
+		string "$report " delimited by size
+        vnode delimited by spaces 
+" - " delimited by size
+        into prod_out.
+	  write prod_out.
+		move spaces to prod_out.
+    string "gar_2_4_5 (sessions=""" delimited by size
+	   	f_no_session delimited by size 
+""")" delimited by size 
+		  into prod_out.
+	  write prod_out.
+
+	perform 49_prompt thru 49_exit 
+		until poubelle (1:1) = 'v' or 'p' or 'V' or 'P'.
+	move spaces to prod_out.
+
+	if poubelle (1:1) = 'V'  or  'v'     
+	then
+		string  "$ rename  " delimited by size
+			nom_rapport delimited by spaces 
+".lis  "  delimited by size
+			nom_rapport delimited by spaces 
+".vax "  delimited by size
+			into prod_out    write prod_out
+
+		move spaces to prod_out
+		string "$ shell filemanager -c -t lpr2pdf -b -i -s "
+			delimited by size
+			nom_rapport delimited by spaces 
+".vax " delimited by size
+			into prod_out     write prod_out
+
+	else
+
+*>* Envoi en format PDF
+		move 0 to finboucle
+		perform 55_envoi_pdf thru 55_envoi_pdf_exit until finboucle = 1
+	end-if.
+
+	move spaces to prod_out
+	string  "$ purge/keep=4 " delimited by size
+		nom_rapport delimited by spaces 
+".* "  delimited by size
+		into prod_out    write prod_out.
+
+
+
+500_other.
+	move 152  to no_mess
+	call "imprime_message_cbl" using no_mess
+	move 'oui' to flag_fin_prodin.
+
+
+
+50_CC_OU_SUP.
+	move SPACES to reponse.
+	CALL "prompt_message" USING "mes_qes_187", BY REFERENCE reponse.
+## 	retrieve (reponse = UPPERCASE(reponse))
+
+	if reponse not =  'C' and "c" and "S" and "s"
+	then
+		move 224 to no_mess
+		call "imprime_message_cbl" using no_mess
+		go to 50_exit
+	end-if.
+
+	move 1 to finboucle.
+50_EXIT.     EXIT.
+
+
+55_ENVOI_PDF.
+                perform 51_prompt_email thru 51_exit
+                if f_smail = SPACES    
+                then
+                        move f_smail_envoyeur to f_smail 
+                end-if
+
+                if reponse = "C"
+			move "Liste des chargés de cours qui enseignent"
+                                to f_desc_rapport
+	 		move "GAR_2_4_5" to f_nom_rapport
+                else
+			move "Liste des superviseurs de stage qui enseignent"
+				to f_desc_rapport
+	 		move "GAR_2_4_5A" to f_nom_rapport
+                end-if
+
+		move spaces to prod_out
+		string "$ SHELL filemanager -c -t mac2pdf -s -i -b " delimited by size
+		f_nom_rapport delimited by spaces 
+".lis" delimited by size
+		into prod_out   
+		write prod_out
+
+		move spaces to prod_out
+		string  "$ purge/keep=4 " delimited by size
+			nom_rapport delimited by spaces 
+".* "  delimited by size
+			into prod_out    write prod_out
+
+	MOVE 1 TO FINBOUCLE.
+
+55_ENVOI_PDF_EXIT.	EXIT.

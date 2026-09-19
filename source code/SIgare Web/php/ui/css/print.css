@@ -1,0 +1,18 @@
+
+body{margin:0;padding:0;background-color:white;}
+
+a{text-decoration: none;color:black;font-size: 11px}
+a:link { text-decoration: none;color:black;font-size: 11px}
+a:active { text-decoration: none;color:black;font-size: 11px }
+a:hover { text-decoration: none;color:black;font-size: 11px }
+a:visited { text-decoration: none;color:black;font-size: 11px}
+
+select{border:0;background-color:#FFF;}
+input{border:0;background-color:#FFF;}
+
+#entete{display:none;}
+#pied{display:none;}
+
+#partie_gauche {display:none;}
+
+.noprint{display:none;}

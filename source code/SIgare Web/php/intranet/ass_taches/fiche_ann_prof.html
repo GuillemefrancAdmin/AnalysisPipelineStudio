@@ -1,0 +1,518 @@
+<?
+/*********************************************************************************
+ 	Cette page permet d'afficher le bilan annuel d'un professeur par trimestre.
+	
+	Auteur: S.L.
+	
+	modifié le: 
+	
+	23-07-03 N.P. standardisation
+	15-06-05 S.L. Identifier les tâches anticipées et récupérées dans la même année.
+	26-04-06 S.L. Tenir compte des code_ens = '7' pour les charges de cours.
+	20-07-06 S.L. Ajout de colonnes pour donner le détail des tâches normales et d'appoint
+					et correction de petits bugs.
+	02-02-07 S.L. Bug avec la récupération d'encadrement en tâche normale
+	11-05-10 S.L. Ajout des utilisations de la banque d'encadrements en fonds de recherche et en		
+			fonds de développement.
+
+	
+*********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+$titrePage="Fiche annuelle d'un enseignant";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header3);
+
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+
+/* 	On va chercher le nom et prénom du prof	*/
+$sql = "select no_emp,nom_emp,prenom_emp from employe  
+	where no_emp = '". $_REQUEST["noEmp"]."'";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant() ) {
+	$noEmp = $sigare->Record["no_emp"];
+	$nomEmp = $sigare->Record["nom_emp"];
+	$prenomEmp = $sigare->Record["prenom_emp"];
+};
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+/* On définit l'année à partir du trimestre paramètre */
+if(isset($_REQUEST["session"])) {
+	if (substr($_REQUEST["session"],4,5) == '2' or substr($_REQUEST["session"],4,5) == '3') 
+		$annee = substr($_REQUEST["session"],0,4);
+	else
+		$annee = substr($_REQUEST["session"],0,4)-1;
+}
+$sesDebut=$annee."2";
+$sesFin=($annee+1)."1";		
+echo '
+	<table width="100%">
+	  <tr>
+	    <td><B>Fiche annuelle de '."$noEmp $prenomEmp $nomEmp</B> pour l'ann&eacute;e $annee-"
+	.($annee+1)."</td>";
+echo '	    
+	  </tr>
+	</table>
+	<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+	  <TR>
+	    <TH rowspan=2>TRIMESTRE</TH>
+	    <TH ALIGN="CENTER" colspan=5>T&Acirc;CHES NORMALES</TH>
+	    <TH ALIGN="CENTER" rowspan=2>ANTI-<br>CIP&Eacute;ES</TH>
+	    <TH ALIGN="CENTER" rowspan=2>ANTICIP&Eacute;ES<br>(utilis&eacute;es <br>m&ecirc;me ann&eacute;e)</TH>
+	    <TH ALIGN="CENTER" colspan=4>APPOINT</TH>
+	     <TH ALIGN="CENTER" rowspan=2>T&acirc;ches vers&eacute;es <br> en FDR</TH>
+	    <TH ALIGN="CENTER" rowspan=2>R&Eacute;CU-<br>P&Eacute;R&Eacute;ES</TH>
+	    <TH ALIGN="CENTER" colspan=3>UTILISATION BANQUE ENC.</TH>
+	    <TH ALIGN="CENTER" rowspan=2>TOTAL</TH>
+	  </TR>
+	  <TR>
+	    <TH ALIGN="CENTER">Données</TH>
+	    <TH ALIGN="CENTER">Banque<br>Antic.</TH>
+	    <TH ALIGN="CENTER">Déga-<br>gements</TH>
+	    <TH ALIGN="CENTER">Banque-<br>encad.</TH>
+	    <TH ALIGN="CENTER">Total</TH>
+	    <TH ALIGN="CENTER">Données</TH>
+	    <TH ALIGN="CENTER">Banque<br>Antic.</TH>
+	    <TH ALIGN="CENTER">Banque-<br>encad.</TH>
+	    <TH ALIGN="CENTER">Total</TH>
+	    <TH ALIGN="CENTER">FDR</TH>
+	    <TH ALIGN="CENTER">FPD</TH>
+		<TH ALIGN="CENTER">Clause 23.15</TH>
+	  </TR>
+	  ';
+$ind = 0;
+
+
+/* 	Création d'une table qui contiendra toute l'information nécessaire */
+
+/* 	Valeurs de IND_TRI
+
+	1	=	tâche normale donnée
+	2	=	tâche normale prise dans la banque d'anticipation
+	3	=	dégagement
+	4	=	tâche normale prise à même la banque d'encadrement
+	6	=	tâche anticipée
+	7	= 	tâche anticipée utilisée dans la même année
+	8	=	tâche d'appoint donnée
+	9	=	tâche d'appoint prise dans la banque d'anticipation
+	10	=	tâche d'appoint prise dans la banque d'encadrement
+	12 = tâches versées en fonds de recherche
+	13	=	tâche récupérée pour rembourser une dette de tâche
+	14	=	banque d'encadrement utilisée pour fonds de recherche
+	15	=	banque d'encadrement utilisée pour fonds de développement
+	16	=	banque d'encadrement utilisée pour Clause 23.15
+	
+*/
+
+/*	On insère les tâches assignées mais non officialisées	*/
+$sql = "declare global temporary table session.t3 as
+	 select t.no_dept,t.no_session,session_tri=t.no_session,t.sigle_cours,
+	 t.grp_cours,nb_tache,ses_ant_rep,code_ens,nb_superv,flag_off,fact_ratio_s,
+	ind_tri=0,
+	desc_degage='                                                            ',
+	no_emp='$noEmp',cdperm='            ',nom_etud='                              ',
+	prenom_etud='                    ',code_prog='    ',code_encadrement=' ',
+	type_encadrement=' ',source=' ',no_session_recup='     ',float4(0.0) as pourc_tache
+	 from entree_taches_prof t, offre_crs_gr o
+	 where ((t.no_session between '$sesDebut' and  '$sesFin') or
+	 	(ses_ant_rep between '$sesDebut' and '$sesFin' 
+	 	and (code_ens in ('1','2','3'))))
+	 and no_emp = '$noEmp' and flag_off != '2'
+	 and t.no_session = o.no_session and
+	 t.sigle_cours = o.sigle_cours and
+	 t.grp_cours = o.grp_cours
+	 on commit preserve rows
+     	with norecovery";
+$sigare->executeSql($sql);
+
+
+/*	les contrats non officialisés	*/
+$sql = "insert into session.t3 
+	select c.no_dept,c.no_session,session_tri=c.no_session,c.sigle_cours,c.grp_cours,
+	nb_tache=c.pourc_tache,ses_ant_rep='',c.code_ens,nb_superv=c.nb_etudiants,
+	flag_off='2',fact_ratio_s,ind_tri=0,
+	desc_degage='                                                            ',
+	no_emp='$noEmp',cdperm='            ',nom_etud='                              ',
+	prenom_etud='                    ',code_prog='    ',code_encadrement=' ',
+	type_encadrement=' ',source=' ',no_session_recup='     ',float4(0.0) as pourc_tache
+	 from contrat c, offre_crs_gr o where c.no_emp = '$noEmp'
+	 and c.no_session between '$sesDebut' and '$sesFin' 
+	 and c.phase in ('P','V') and code_ens not in ('4','5','7','9')
+	 and o.no_session = c.no_session and o.sigle_cours = c.sigle_cours and
+	 o.grp_cours = c.grp_cours";
+$sigare->executeSql($sql);
+
+
+/* 	les tâches régulières	*/
+$sql = "insert into session.t3 
+	select d.no_dept,d.no_session,session_tri=d.no_session,d.sigle_cours,d.grp_cours,
+	nb_tache=d.pourc_tache+d.pourc_charg,ses_ant_rep,code_ens,nb_superv=0.0,
+	flag_off='3',fatc_ratio_s=0.0,ind_tri=0,
+	desc_degage='                                                            ', 
+	no_emp='$noEmp',cdperm='            ',nom_etud='                              ',
+	prenom_etud='                    ',code_prog='    ',code_encadrement=' ',
+	type_encadrement=' ',source=' ',no_session_recup='     ',float4(0.0) as pourc_tache
+	from donne d  
+	where ((d.no_session between '$sesDebut' and  '$sesFin') or
+	 	(ses_ant_rep between '$sesDebut' and '$sesFin' and
+	 	code_ens in ('1','2','3'))) and code_ens not in ('4','5','7','9')
+	 and d.no_emp = '$noEmp' ";
+$sigare->executeSql($sql);
+
+/*	Les supervisions	*/
+$sql = "insert into session.t3
+	select d.no_dept,d.no_session,session_tri=d.no_session,d.sigle_cours,d.grp_cours,
+	nb_tache=pourc_superv,ses_ant_rep,code_ens,nb_superv,
+	flag_off='4',fact_ratio_s,ind_tri=0,
+	desc_degage='                                                            ',
+	no_emp='$noEmp',cdperm='            ',nom_etud='                              ',
+	prenom_etud='                    ',code_prog='    ',code_encadrement=' ',
+	type_encadrement=' ',source=' ',no_session_recup='     ',float4(0.0) as pourc_tache
+	from supervise d, offre_crs_gr o 
+	where ((d.no_session between '$sesDebut' and '$sesFin') or
+	 	((ses_ant_rep between '$sesDebut' and '$sesFin') and
+	 	code_ens in ('1','2','3'))) and code_ens not in ('4','5','7','9')
+	 and d.no_emp = '$noEmp' and o.no_session = d.no_session and
+	 o.sigle_cours = d.sigle_cours and o.grp_cours = d.grp_cours";
+$sigare->executeSql($sql);
+
+/*	Les dégagements officialisés	*/
+$sql = "insert into session.t3
+	select no_dept='".$_REQUEST["noDept"]."',no_session,session_tri=no_session,sigle_cours=e.code_degage,
+	grp_cours=' ',nb_tache=nb_degage,ses_ant_rep=' ',code_ens=' ',nb_superv=0.0,
+	flag_off='5',fact_ratio_s=0.0,ind_tri=3,desc_degage,
+	no_emp='$noEmp',cdperm='            ',nom_etud='                              ',
+	prenom_etud='                    ',code_prog='    ',code_encadrement=' ',
+	type_encadrement=' ',source=' ',no_session_recup='     ',float4(0.0) as pourc_tache
+	from est_degage e, degagement d
+	where no_session between '$sesDebut' and '$sesFin' 
+	and no_emp = '$noEmp' and e.code_degage= d.code_degage";
+$sigare->executeSql($sql);
+
+/*	Les dégagements non officialisés	*/
+$sql =	"insert into session.t3
+	select no_dept='".$_REQUEST["noDept"]."',no_session,session_tri=no_session,sigle_cours=e.code_degage,
+	grp_cours=' ',nb_tache=nb_degage,ses_ant_rep=' ',code_ens=' ',nb_superv=0.0,
+	flag_off='0',fact_ratio_s=0.0,ind_tri=3,desc_degage,
+	no_emp='$noEmp',cdperm='            ',nom_etud='                              ',
+	prenom_etud='                    ',code_prog='    ',code_encadrement=' ',
+	type_encadrement=' ',source=' ',no_session_recup='     ',float4(0.0) as pourc_tache
+	from entree_degage_prof e,degagement d
+	where no_session between '$sesDebut' and '$sesFin'
+	and no_emp = '$noEmp' and flag_off != '2' and e.code_degage = d.code_degage";
+$sigare->executeSql($sql);
+
+
+/*	Les récupérations d'encadrements en tâches normales	*/
+$sql =	"insert into session.t3
+	select no_dept='".$_REQUEST["noDept"]."',no_session,session_tri=no_session,sigle_cours='recupe',
+	grp_cours=' ',nb_tache=pourc_recup,ses_ant_rep=no_session_recup,code_ens='1',nb_superv=0.0,
+	flag_off,fact_ratio_s=0.0,ind_tri=4,desc_degage=' ',
+	no_emp,cdperm,nom_etud,
+	prenom_etud,code_prog,code_encadrement,
+	type_encadrement,source,no_session_recup,pourc_tache
+	from entree_encadrement e
+	where no_session_recup between '$sesDebut' and '$sesFin' 
+	and no_emp = '$noEmp' and code_ens = '1'";
+$sigare->executeSql($sql);
+
+/*	Les récupérations d'encadrements en tâches d'appoint	*/
+$sql =	"insert into session.t3
+	select no_dept='".$_REQUEST["noDept"]."',no_session,session_tri=no_session,sigle_cours='recupe',
+	grp_cours=' ',nb_tache=pourc_recup,ses_ant_rep=no_session_recup,code_ens='3',nb_superv=0.0,
+	flag_off,fact_ratio_s=0.0,ind_tri=10,desc_degage=' ',
+	no_emp,cdperm,nom_etud,
+	prenom_etud,code_prog,code_encadrement,
+	type_encadrement,source,no_session_recup,pourc_tache
+	from entree_encadrement e
+	where no_session_recup between '$sesDebut' and '$sesFin' 
+	and no_emp = '$noEmp' and code_ens = '3'";
+$sigare->executeSql($sql);
+
+/*	Les récupérations d'encadrements en fonds de recherche	*/
+$sql =	"insert into session.t3
+	select no_dept='".$_REQUEST["noDept"]."',no_session,session_tri=no_session,sigle_cours='recupe',
+	grp_cours=' ',nb_tache=pourc_recup,ses_ant_rep=no_session_recup,code_ens='3',nb_superv=0.0,
+	flag_off,fact_ratio_s=0.0,ind_tri=14,desc_degage=' ',
+	no_emp,cdperm,nom_etud,
+	prenom_etud,code_prog,code_encadrement,
+	type_encadrement,source,no_session_recup,pourc_tache
+	from entree_encadrement e
+	where no_session_recup between '$sesDebut' and '$sesFin' 
+	and no_emp = '$noEmp' and code_ens = 'R'";
+$sigare->executeSql($sql);
+/*	Les récupérations d'encadrements en fonds de développement	*/
+$sql =	"insert into session.t3
+	select no_dept='".$_REQUEST["noDept"]."',no_session,session_tri=no_session,sigle_cours='recupe',
+	grp_cours=' ',nb_tache=pourc_recup,ses_ant_rep=no_session_recup,code_ens='3',nb_superv=0.0,
+	flag_off,fact_ratio_s=0.0,ind_tri=15,desc_degage=' ',
+	no_emp,cdperm,nom_etud,
+	prenom_etud,code_prog,code_encadrement,
+	type_encadrement,source,no_session_recup,pourc_tache
+	from entree_encadrement e
+	where no_session_recup between '$sesDebut' and '$sesFin' 
+	and no_emp = '$noEmp' and code_ens = '7'";
+$sigare->executeSql($sql);
+
+/*	Les récupérations d'encadrements en clause 23.15	*/
+$sql =	"insert into session.t3
+	select no_dept='".$_REQUEST["noDept"]."',no_session,session_tri=no_session,sigle_cours='recupe',
+	grp_cours=' ',nb_tache=pourc_recup,ses_ant_rep=no_session_recup,code_ens='3',nb_superv=0.0,
+	flag_off,fact_ratio_s=0.0,ind_tri=16,desc_degage=' ',
+	no_emp,cdperm,nom_etud,
+	prenom_etud,code_prog,code_encadrement,
+	type_encadrement,source,no_session_recup,pourc_tache
+	from entree_encadrement e
+	where no_session_recup between '$sesDebut' and '$sesFin' 
+	and no_emp = '$noEmp' and code_ens = 'L'";
+$sigare->executeSql($sql);
+
+/*  On ajoute les tâches anticipées récupérées dans la même année */
+$sql =	"insert into session.t3
+	select no_dept,no_session,session_tri=no_session,sigle_cours,
+	grp_cours,nb_tache,ses_ant_rep=' ',code_ens='B',nb_superv,
+	flag_off,fact_ratio_s,ind_tri=7,desc_degage,
+	no_emp,cdperm,nom_etud,
+	prenom_etud,code_prog,code_encadrement,
+	type_encadrement,source,no_session_recup,pourc_tache
+	from session.t3
+	where code_ens in ('1','2','3') and ses_ant_rep != ' '
+	and no_session between '$sesDebut' and '$sesFin' and
+	ses_ant_rep between '$sesDebut' and '$sesFin'";
+$sigare->executeSql($sql);
+
+/*	On calcule l'équivalent tâche pour les supervisions	*/
+$sql = "update session.t3 set nb_tache=nb_superv*fact_ratio_s 
+	where fact_ratio_s != 0.0";
+$sigare->executeSql($sql);
+	
+
+/*	tâches normales	données */
+$sql = "update	session.t3 set ind_tri=1 
+	where code_ens in ('1','2') 
+	and ses_ant_rep = ' '";
+$sigare->executeSql($sql);
+
+/*	tâches normales	prise dans la banque d'anticipation  */
+$sql = "update	session.t3 set ind_tri=2 
+	where code_ens in ('1','2') 
+	and ses_ant_rep != ' ' and sigle_cours != 'recupe'";
+$sigare->executeSql($sql);
+
+/*	tâches anticipées	*/
+//$sql = "update	session.$t3 set ind_tri='5' 
+//	where (code_ens = 'B' and ses_ant_rep = ' ' and ind_tri=' ') or
+//			(code_ens in ('1','2','3') and ses_ant_rep != ' ' and
+//			ses_ant_rep > '$sesFin') and ind_tri != '3'";
+$sql = "update	session.t3 set ind_tri=6 
+	where ((code_ens = 'B' and ses_ant_rep = ' ' ) or
+			(code_ens in ('1','2','3') and ses_ant_rep != ' ' and
+			ses_ant_rep > '$sesFin')) and ind_tri != 7";
+$sigare->executeSql($sql);
+
+
+/* 	tâches d'appoint données	*/
+$sql = "update	session.t3 set ind_tri= 8 
+	where code_ens = '3' and ses_ant_rep = ' ' ";
+$sigare->executeSql($sql);
+
+/* 	tâches d'appoint prises dans la banque d'anticipation	*/
+$sql = "update	session.t3 set ind_tri= 9 
+	where code_ens = '3' and 
+	ses_ant_rep != ' ' and ses_ant_rep <= '$sesFin'
+	and sigle_cours != 'recupe'";
+$sigare->executeSql($sql);
+
+/*	ind_tri=12a => tâches versées en fonds de recherche	*/
+$sql = "update	session.t3 set ind_tri= 12
+	where code_ens = 'R' and ses_ant_rep = ' ' and sigle_cours!='recupe'";
+$sigare->executeSql($sql);
+
+/*	tâches récupérées	*/
+$sql = "update	session.t3 set ind_tri= 13 
+	where code_ens = 'C' ";
+$sigare->executeSql($sql);
+
+
+/*	session_tri contiendra la session à traiter	*/
+$sql = "update	session.t3 set session_tri=ses_ant_rep 
+	where ses_ant_rep != ' ' and ses_ant_rep >= '$sesDebut' and
+	ses_ant_rep <= '$sesFin' and code_ens != 'C'";
+$sigare->executeSql($sql);
+
+$ssTot=0.0;
+$grdTot=0.0;
+$triAvant='';
+$trimAvant='';
+$compteSes=1;
+$totSes=0;
+$totNorm=0;
+$totApp=0;
+
+/* 	On imprime le total des activités par trimestre et type de tâche	*/
+$sql = " select session_tri,ind_tri,tot_tache=sum(nb_tache)
+	 from session.t3
+	where session_tri between '$sesDebut' and '$sesFin'
+	 group by session_tri,ind_tri";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$trimestre = $sigare->Record["session_tri"];
+	$indTri = $sigare->Record["ind_tri"];
+	$nbTache = number_format($sigare->Record["tot_tache"],3);
+	if ($trimestre != $trimAvant) {	/* changement de trimestre	*/
+		if ($trimAvant != '') {
+			for ($i=$compteSes; $i < 17 ;$i++) {
+				if ($i == 5) 
+					echo "<TD>".number_format($totNorm,2)."</TD>";
+				elseif ($i == 11) 
+					echo "<TD>".number_format($totApp,2)."</TD>";
+				else 
+					echo '<TD>&nbsp;</TD>';
+			};
+			echo '
+	    <TD align=center>'.number_format($totSes,2).'</TD>
+	  </TR>';
+		}
+		echo '
+	  <TR>
+	    <TD><B>'.(($trimestre != $_REQUEST["session"])?"<A href=\"javascript:fenetre('officialise_prof.html?session=$trimestre&type=bilan&noEmp=$noEmp');\">".$saisons[strpos($sequence,substr($trimestre,4,5))]."</A>":$saisons[strpos($sequence,substr($trimestre,4,5))]).'</B></TD>
+		  ';
+		  $trimAvant=$trimestre;
+		  $compteSes=1;
+		  $totSes=0;
+		  $totNorm=0;
+		  $totApp=0;
+	};
+
+	for ($i=$compteSes; $i < 17 and $i != $indTri;$i++) {
+		if ($i == 5) 
+			echo "<TD>".number_format($totNorm,2)."</TD>";
+		elseif ($i == 11) 
+			echo "<TD>".number_format($totApp,2)."</TD>";
+		else 
+			echo '<TD>&nbsp;</TD>';
+		$compteSes++;
+	};
+	echo '
+	    <TD align=center>'.number_format($nbTache,2).'</TD>
+	    ';
+	$compteSes++;
+	if ($indTri != 7) $totSes +=$nbTache;
+	if ($indTri < 5) $totNorm +=$nbTache;
+	if ($indTri > 7 and $indTri < 11) $totApp += $nbTache;
+};
+for ($i=$compteSes; $i < 17 ;$i++) {
+	if ($i == 5) 
+		echo "<TD>".number_format($totNorm,2)."</TD>";
+	elseif ($i == 11) 
+		echo "<TD>".number_format($totApp,2)."</TD>";
+	else 
+		echo '<TD>&nbsp;</TD>';
+};
+echo '
+	    <TD align=center>'.number_format($totSes,2).'</TD>
+	  </tr>
+	  <TR>
+	    <TD align=right><B>Total</B></TD>';
+
+$triAvant='1';
+$totSes=0;
+$totNorm=0;
+$totApp=0;
+
+/*	On imprime le total de l'année */
+$sql = "select ind_tri,grd_tot=sum(nb_tache) 
+	from session.t3 
+	where session_tri between '$sesDebut' and '$sesFin'
+	group by ind_tri"; 
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$indTri = $sigare->Record["ind_tri"];
+	$nbTache = number_format($sigare->Record["grd_tot"],2);
+
+	for ($i=$triAvant; $i <17 and $i != $indTri;$i++) {
+		if ($i == 5) 
+			echo "<TD>".number_format($totNorm,2)."</TD>";
+		elseif ($i == 11) 
+			echo "<TD>".number_format($totApp,2)."</TD>";
+		else 
+			echo '<TD>&nbsp;</TD>';
+			$triAvant++;
+	};
+	echo '
+	    <TD align=center>'.number_format($nbTache,2).'</TD>
+	    ';
+	$triAvant++;
+	if ($indTri != 7)$totSes +=$nbTache;
+	if ($indTri < 5) $totNorm +=$nbTache;
+	if ($indTri > 7 and $indTri < 11) $totApp += $nbTache;
+};
+for ($i=$triAvant; $i <17 ;$i++) {
+	if ($i == 5) 
+		echo "<TD>".number_format($totNorm,2)."</TD>";
+	elseif ($i == 11) 
+		echo "<TD>".number_format($totApp,2)."</TD>";
+	else 
+		echo '<TD>&nbsp;</TD>';
+};
+echo '
+	    <TD align=center>'.number_format($totSes,2).'</TD>
+	  </tr>';
+
+echo '   
+	</TABLE>
+	';
+?>
+<ul>Note: 
+	<li>Les tâches anticipées et utilisées en tâches normales ou d'appoint dans la même année, 
+	ne sont pas calculées dans le total trimestriel ni dans le total annuel</li>
+	<li>FDR: Utilisation de la banque d'encadrement en fonds de recherche</li>
+	<li>FPD: Utilisation de la banque d'encadrement payée en donation</li>
+</ul>
+<?	
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//enlever le menu
+$chaine = ob_get_contents();
+$chaine = eregi_replace("°([^¬]*)¬","",$chaine);
+ob_end_clean();
+echo $chaine;
+
+// Impression de l'output
+ob_end_flush();
+?>

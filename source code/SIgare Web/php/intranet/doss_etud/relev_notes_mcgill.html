@@ -1,0 +1,775 @@
+<?
+
+/************************************************************************************
+Paramètres initiaux
+*************************************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+//Ne pas revalider la cache
+header("Expires: Mon, 26 Jul 1997 05:00:00 GMT");             // Date du passé
+header("Last-Modified: " . gmdate("D, d M Y H:i:s") . " GMT"); // toujours modifié
+header("Cache-Control: no-cache, must-revalidate");           // HTTP/1.1
+header("Pragma: no-cache");                                   // HTTP/1.0
+session_cache_limiter("private, must-revalidate");
+
+session_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+/*
+// Vérification du login
+if (!isset($_SESSION["xyc"])){
+	header("Location:". $erreur_login);
+	exit;
+};
+*/
+
+
+//BD
+$besoinSigare=1;
+
+$titrePage="";
+
+//vérifie si la page est une version imprimable et l'affiche
+//include ($verif_imp);
+
+$pageAImprimer=true;
+$page = 'relev_notes_mcgill.html?version=imp';
+
+// Inclure les fichiers importants avant le header
+include($header3);
+
+
+include($ouvre_base);
+$xyc = $_REQUEST["cdperm"];
+$prog = $_REQUEST["prog"];
+
+
+
+/************************************************************************************
+Affichage de la page
+*************************************************************************************/
+
+?>
+
+
+
+<style>
+	table, td
+ {
+ border: 0px solid black;
+ text-align:left;
+ }
+ th.alignleft
+ {
+ 	border: 0px solid black;
+ 	text-align:left;
+ 	font-size: 1.4em;
+ }
+ td.cell_align_left
+ 	{
+ 		text-align:left;
+ 	}
+td.aligncenter
+	{
+		text-align:center;
+	}
+ td#cell_session
+ 	{
+ 		vertical-align: bottom; 
+		height: 40px;
+		font-size:1.08em;
+		font-weight:bold;
+ 	}
+ td#cell_regime
+ 	{
+ 		vertical-align: top; 
+		height: 20px;
+		font-size:0.9em;
+		font-weight:bold;
+ 	}
+ td#entete_totaux
+ 	{
+ 		vertical-align: middle; 
+		height: 40px;
+		font-size:1.03em;
+		font-weight:bold;
+ 	}
+
+ td#cell_cheminement
+ 	{
+ 		vertical-align: bottom; 
+		height: 20px;
+		font-size:0.9em;
+		font-weight:bold;
+ 	}
+
+
+ td#cell_exemp_titre
+ 	{
+ 		text-decoration:underline;
+ 		vertical-align: top; 
+		font-size:0.9em;
+		font-weight:bold; 		
+ 	}
+
+ td#cell_exemp_skip
+ 	{
+		height: 20px;
+ 	}
+ span#span_remarque
+ 	{
+ 		font-style:italic;
+ 		font-size:0.8em;
+ 	}
+ </style>
+
+
+
+
+<TABLE WIDTH="85%" >
+  <TR >
+    <TD class='aligncenter'  WIDTH="100%">
+    	     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l'enseignement
+	 	le <B><? echo $aujourdhui ?></B>			
+	     </FONT>
+    </TD>
+  </TR>
+  <tr>
+<?
+/*	Les noms et prénoms de l'étudiant */
+$sql= "select nom_etud,prenom_etud from etudiant 
+     	where cdperm = uppercase ('$xyc')";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+     	$nomEtud = trim($sigare->Record["nom_etud"]);
+     	$prenomEtud = trim($sigare->Record["prenom_etud"]);
+}
+
+/*	Le nom du programme */     
+$sql= "select nom_long_pro from programme p, est_admis a 
+     	where cdperm = uppercase('$cdperm') and
+		a.code_prog = '$prog' and no_session = '$sess' and
+		a.ind_etat_prog in  ('I','B') and a.code_prog = p.code_prog and
+		a.no_version_prog = p.no_version_prog";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+    	$nom_long_pro = $sigare->Record["nom_long_pro"];
+     	echo "<td align=left>Relev&eacute; de notes de <b>$prenomEtud $nomEtud ($cdperm)</b> pour le  programme: </td></tr><tr><td align=left><b>" . $nom_long_pro . " (" . $prog . ")</b></td>\n";
+}
+
+
+?>
+  </tr>
+
+
+			
+<?
+/********************************************
+Début des requetes base de données
+********************************************/
+
+
+
+//Requete pour aller chercher la liste de cours ou l'etudiant est inscrit
+$sql="SELECT ei.sigle_cours,ei.no_session, cu.titre_cours,cu.nb_credits
+			FROM est_inscrit AS ei, cours_universel AS cu
+			WHERE cu.sigle_cours=ei.sigle_cours 
+			AND ei.cdperm='".strtoupper($xyc)."'
+			AND ei.code_prog='" . $prog . "'
+			AND ( ei.sta_ins='N' OR ei.sta_ins='A') 
+            AND cu.code_instit = '978003'
+			ORDER BY no_session";
+$sigare->executeSql($sql);
+$idx_eic=0;
+while ($sigare->recordSuivant()) 
+	{
+		$tab_est_inscrit_cours[$idx_eic]["sigle_cours"] = $sigare->Record["sigle_cours"];	
+		$tab_est_inscrit_cours[$idx_eic]["no_session"] = $sigare->Record["no_session"];
+		$tab_est_inscrit_cours[$idx_eic]["titre_cours"] = $sigare->Record["titre_cours"];
+		$tab_est_inscrit_cours[$idx_eic]["nb_credits"] = $sigare->Record["nb_credits"];
+		$idx_eic++;
+	}
+
+
+
+//Requete pour les examens non-supplémentaires dans la table est-inscrit mcgill
+$sql="SELECT eim.cdperm,eim.no_session,eim.no_seq, eim.resultat_crs, eim.sigle_cours,eim.grp_cours,  cu.nb_credits
+			FROM est_inscrit_mcgill AS eim,cours_universel AS cu
+			WHERE eim.sigle_cours=cu.sigle_cours
+			AND eim.cdperm='".strtoupper($xyc)."'
+			AND eim.code_prog='" . $prog 
+			// AND eim.examen_suppl <> 'O' retirer billet #00051787 
+			. "'
+			ORDER BY eim.no_session, eim.sigle_cours";
+
+$idx_ei_mcg=0;
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) 
+	{
+		$tab_est_inscrit_mcgill[$idx_ei_mcg]["cdperm"] = $sigare->Record["cdperm"];	
+		$tab_est_inscrit_mcgill[$idx_ei_mcg]["no_session"] = $sigare->Record["no_session"];
+		$tab_est_inscrit_mcgill[$idx_ei_mcg]["no_seq"] = $sigare->Record["no_seq"];
+		$tab_est_inscrit_mcgill[$idx_ei_mcg]["sigle_cours"] = $sigare->Record["sigle_cours"];
+		$tab_est_inscrit_mcgill[$idx_ei_mcg]["resultat_crs"] = $sigare->Record["resultat_crs"];
+		$tab_est_inscrit_mcgill[$idx_ei_mcg]["nb_credits"] = $sigare->Record["nb_credits"];
+		$tab_est_inscrit_mcgill[$idx_ei_mcg]["grp_cours"] = $sigare->Record["grp_cours"];
+		$idx_ei_mcg++;
+	}
+
+//requete validation transfert et exemptions
+
+$sql="SELECT ae.no_session, 
+			       ae.sigle_cours,
+			       ins.nom_instit,
+			       cu.tit_long_crs,
+			       cu.nb_credits
+			FROM a_exemption AS ae,
+			     cours_universel AS cu,
+			     institution AS ins
+			WHERE cdperm='".strtoupper($xyc)."'
+			AND ae.code_prog='" . $prog . "'
+			AND ins.code_instit=ae.code_instit
+			AND cu.sigle_cours=ae.sigle_cours
+			AND cu.code_instit = ins.code_instit
+			UNION
+			SELECT av.no_session, 
+			       av.sigle_cours,
+			       ins.nom_instit,
+			       cu.tit_long_crs,
+			       cu.nb_credits
+			FROM a_validation AS av,
+			     cours_universel AS cu,
+			     institution AS ins
+			WHERE cdperm='".strtoupper($xyc)."'
+			AND av.code_prog='" . $prog . "'
+			AND ins.code_instit=av.code_instit
+			AND cu.sigle_cours=av.sigle_cours
+			AND cu.code_instit = ins.code_instit
+			UNION
+			SELECT at.no_session, 
+			       at.sigle_cours,
+			       ins.nom_instit,
+			       cu.tit_long_crs,
+			       cu.nb_credits
+			FROM a_transfert AS at,
+			     cours_universel AS cu,
+			     institution AS ins
+			WHERE cdperm='".strtoupper($xyc)."'
+			AND at.code_prog='" . $prog . "'
+			AND ins.code_instit=at.code_instit
+			AND cu.sigle_cours=at.sigle_cours
+			AND cu.code_instit = ins.code_instit";
+			
+			
+$sigare->executeSql($sql);
+$idx=0;
+
+
+while ($sigare->recordSuivant()) 
+	{
+		$tab_credits_exemptions[$idx]["sigle_cours"] = $sigare->Record["sigle_cours"];	
+		$tab_credits_exemptions[$idx]["no_session"] = $sigare->Record["no_session"];	
+		$tab_credits_exemptions[$idx]["nom_instit"] = $sigare->Record["nom_instit"];	
+		$tab_credits_exemptions[$idx]["titre_cours"] = $sigare->Record["tit_long_crs"];	
+		$tab_credits_exemptions[$idx]["nb_credits"] = $sigare->Record["nb_credits"];	
+		$idx++;
+	}
+
+    
+        //requete les integrations de credit
+
+$sql="SELECT desc_cred_integ, nb_cred_integ, no_ref_cred, no_session
+			FROM a_integ_cred
+			WHERE cdperm='".strtoupper($xyc)."'
+			AND code_prog='" . $prog . "'";
+$sigare->executeSql($sql);
+$idx=0;
+    
+while ($sigare->recordSuivant()) 
+	{
+		$tab_credits_integ[$idx]["no_session"] = $sigare->Record["no_session"];	
+		$tab_credits_integ[$idx]["nb_cred_integ"] = $sigare->Record["nb_cred_integ"];	
+		$tab_credits_integ[$idx]["no_ref_cred"] = $sigare->Record["no_ref_cred"];	
+		$tab_credits_integ[$idx]["desc_cred_integ"] = $sigare->Record["desc_cred_integ"];	
+		$idx++;
+	}
+    
+
+    
+    
+    /********************************************
+Fin des requetes base de données
+********************************************/
+
+
+
+
+
+
+
+/********************************************
+Début de l'affichage du relevé
+********************************************/
+print "<TR><TH width=8% class='alignleft'>Code</TH>
+					 <TH width=8% class='alignleft'></TH>
+					 <TH width=12% class='alignleft'>Titre</TH>
+					 <TH width=8% class='alignleft'></TH>
+					 <TH width=12% class='alignleft'>Cr.</TH>
+					 <TH width=10% class='alignleft'>Résul.</TH>
+					 <TH width=10% class='alignleft'>Rem.</TH>
+					 <TH width=10% class='alignleft'>Cr.Acq.</TH>
+					 <TH width=10% class='alignleft'>Moy.Grp</TH>
+				</TR>";
+
+$moy_trim=0;
+$moy_cumul=0;
+$idx_exam_supp=0;
+$tmp_session='00000';
+
+for ($index=0;$index < $idx_eic;$index += 1)
+	{
+		if ($tmp_session == $tab_est_inscrit_cours[$index]["no_session"])
+			{
+				print "<TR><TD colspan=2>" . $tab_est_inscrit_cours[$index]["sigle_cours"] . "</TD>
+							<TD colspan=2>" . $tab_est_inscrit_cours[$index]["titre_cours"] . "</TD>
+							<TD>" . number_format($tab_est_inscrit_cours[$index]["nb_credits"],0) . "</TD>";
+				print_resultat_cours ($tab_est_inscrit_cours[$index]["sigle_cours"],$tab_est_inscrit_cours[$index]["no_session"],$tab_est_inscrit_mcgill);
+				print "</TR>";
+
+			}
+		else
+			{
+				//au début de lexecution
+				if ($tmp_session!='00000') 
+					{
+						print_moy_totaux($tmp_session,false);
+					}
+				print_session($tab_est_inscrit_cours[$index]["no_session"],false);
+				print "<TR><TD colspan=2>" . $tab_est_inscrit_cours[$index]["sigle_cours"] . "</TD>
+							<TD colspan=2>" . $tab_est_inscrit_cours[$index]["titre_cours"] . "</TD>
+							<TD>" .number_format($tab_est_inscrit_cours[$index]["nb_credits"],0) . "</TD>";
+				print_resultat_cours ($tab_est_inscrit_cours[$index]["sigle_cours"],$tab_est_inscrit_cours[$index]["no_session"],$tab_est_inscrit_mcgill);
+				print "</TR>";
+			}
+		$tmp_session = $tab_est_inscrit_cours[$index]["no_session"];	
+	}
+		print_moy_totaux($tmp_session,false);
+
+print "</TABLE>";
+
+
+
+
+/********************************************
+Fin de l'affichage de relevé
+********************************************/
+
+
+
+
+
+
+
+
+
+
+
+
+
+/********************************************
+Début des functions
+********************************************/
+
+
+
+function print_resultat_cours ($sigle_cours, $no_sess, $tab_to_print)
+	{
+		$find=0;
+		for ($index=0;$index < count($tab_to_print) ; $index += 1)
+			{
+				if ($tab_to_print[$index]["no_session"] == $no_sess AND $tab_to_print[$index]["sigle_cours"] == $sigle_cours)
+					{
+						$find=1;
+						switch ($tab_to_print[$index]["resultat_crs"])
+							{
+									case "D":	
+													print 	 "<TD>" . $tab_to_print[$index]["resultat_crs"]. "</TD>";
+													print "<TD>[A]</TD>";
+													print  "<TD></TD>";
+													print "<TD>" .  get_moyenne_groupe ($tab_to_print[$index]["sigle_cours"],$tab_to_print[$index]["grp_cours"],$tab_to_print[$index]["no_session"]) . "</TD>";		
+													break;
+									case "L":	
+													print 	 "<TD>" . $tab_to_print[$index]["resultat_crs"]. "</TD>";
+													print "<TD></TD>";
+													if ($index+1 > count($tab_to_print))
+															print  "<TD></TD>";
+													else
+														{
+															if ($tab_to_print[$index+1]["no_seq"]==2)
+																{
+																	if (accorde_credit($tab_to_print[$index+1]["resultat_crs"]))
+																		print  "<TD>" . $tab_to_print[$index]["nb_credits"] . "</TD>";
+																	else
+																		print  "<TD></TD>";
+																	print "<TD>" .  get_moyenne_groupe ($tab_to_print[$index]["sigle_cours"],$tab_to_print[$index]["grp_cours"],$tab_to_print[$index]["no_session"]) . "</TD>";		
+																	print "</TR><TR><TD></TD>
+																				 <TD></TD>
+																				 <TD></TD>
+																				 <TD>" . $tab_to_print[$index+1]["resultat_crs"] . "</TD>";
+																	//afficher colonne remarks
+																	if ($tab_to_print[$index+1]["resultat_crs"]=='D')
+																		print "<TD>[A]</TD>";
+																	else
+																		print "<TD></TD>";
+																	//fin afficher colonne remarks
+																	//si c'est un resultat reporté
+																	print  "<TD></TD>";
+																	$index++;
+																}
+															else
+																print  "<TD></TD>";
+														}
+													break;
+
+									default:
+													print  "<TD>" . $tab_to_print[$index]["resultat_crs"]. "</TD>";
+													print "<TD></TD>";
+													print  "<TD>" . $tab_to_print[$index]["nb_credits"] . "</TD>";
+													print "<TD>" .  get_moyenne_groupe ($tab_to_print[$index]["sigle_cours"],$tab_to_print[$index]["grp_cours"],$tab_to_print[$index]["no_session"]) . "</TD>";		
+													break;
+							}
+						break;
+					}
+			}
+		if ($find==0)
+			{
+				print 	 "<TD>à venir</TD>";
+			}
+	}
+
+
+
+
+function get_moyenne_groupe($par_sigle_cours, $par_grp_cours,$par_no_sess)
+	{
+		global $sigare;
+		$sql="SELECT SUM(CASE resultat_crs 
+											WHEN 'A' THEN '4'
+											WHEN 'A-' THEN '3.7'
+											WHEN 'B+' THEN '3.3'
+											WHEN 'B' THEN '3'
+											WHEN 'B-' THEN '2.7'
+											WHEN 'C+' THEN '2.3'
+											WHEN 'C' THEN '2'
+											WHEN 'D' THEN '1'
+											WHEN 'F' THEN '0'
+										 END) AS resultat_converti,
+									COUNT(sigle_cours) AS nbr_etu
+					FROM est_inscrit_mcgill as eim
+					WHERE eim.grp_cours='" . $par_grp_cours . "'
+					AND eim.sigle_cours='" . $par_sigle_cours . "'
+					AND eim.no_session='" . $par_no_sess . "'
+					AND eim.resultat_crs IN ('A','A-','B+','B','B-','C+','C','D','F')";
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+		if ($sigare->Record["nbr_etu"] == 0)
+			$moy_numerique = 0;
+		else
+			$moy_numerique = number_format($sigare->Record["resultat_converti"] / $sigare->Record["nbr_etu"],2) ;
+		
+		switch ($moy_numerique)
+			{
+				case ($moy_numerique==4):
+					return "A";
+					break;
+				case ($moy_numerique >= 3.7 AND $moy_numerique < 4):
+					return "A-";
+					break;
+				case ($moy_numerique >= 3.3 AND $moy_numerique < 3.7):
+					return "B+";
+					break;
+				case ($moy_numerique >= 3 AND $moy_numerique < 3.3):
+					return "B";
+					break;
+				case ($moy_numerique >= 2.7 AND $moy_numerique < 3):
+					return "B-";
+					break;
+				case ($moy_numerique >= 2.3 AND $moy_numerique < 2.7):
+					return "C+";
+					break;
+				case ($moy_numerique >= 2 AND $moy_numerique < 2.3):
+					return "C";
+					break;
+				case ($moy_numerique >= 1 AND $moy_numerique < 2):
+					return "D";
+					break;
+				case ($moy_numerique < 1):
+					return "F";
+					break;
+			}
+		
+	}
+
+function accorde_credit ($note)
+	{
+		if ($note=='A' OR	$note=='A-' OR $note=='B+' OR	$note=='B' OR	$note=='B-' OR $note=='C+' OR	$note=='C')
+			return 1;
+		else
+			return 0;
+	}
+
+function print_moy_totaux ($no_sess, $totaux_supp_flag)
+	{
+		global $sigare;
+		global $xyc,$prog,$points_cumul,$credit_att_cumul,$credit_acquis_cumul,$tab_credits_exemptions,$tab_credits_integ ;
+		
+		print "<TR>
+							<TD></TD>
+							<TD></TD>
+							<TD></TD>
+							<TD></TD>
+							<TD></TD>
+
+							<TD id='entete_totaux'>Cr.Ins.</TD>
+							<TD id='entete_totaux'>Cr.Acq.</TD>
+							<TD id='entete_totaux'>Moy.Pond.</TD>
+							<TD id='entete_totaux'>Points</TD></TR>";
+		print "<TR><TD>Moy.Trim.</TD>";
+		//requete pour aller chercher le nombre de points
+		$sql="SELECT som_cipi as points, som_ci as credit_attribue, som_ci_reussis as credit_acquis
+			FROM moyenne_trim_mcgill AS mtg
+			WHERE mtg.no_session='" . $no_sess . "'
+			AND mtg.cdperm = '".strtoupper($xyc)."'
+			AND mtg.code_prog='" . $prog . "'";
+		$sigare->executeSql($sql);
+		if ($sigare->recordSuivant())
+			{
+				$nbr_pts_exam  = $sigare->Record["points"];
+				$credit_att  = $sigare->Record["credit_attribue"];
+				$credit_acquis  = $sigare->Record["credit_acquis"];  
+                $credit_exemp_session=0;
+				$credit_exemp_session_total=0;
+				for ($index=0;$index < count($tab_credits_exemptions) ; $index += 1)
+					{
+						if ($tab_credits_exemptions[$index]["no_session"]==$no_sess)
+								$credit_exemp_session += $tab_credits_exemptions[$index]["nb_credits"];
+						if ($tab_credits_exemptions[$index]["no_session"] <= $no_sess)
+								$credit_exemp_session_total += $tab_credits_exemptions[$index]["nb_credits"];
+					}
+
+                
+                    
+                    
+                $credit_integ_session_total=0;
+				for ($index=0;$index < count($tab_credits_integ) ; $index += 1)
+					{
+                        //correction d'un bug les intégrations de crédits comptent dans le total de crédits de l'étudiant. Ca ne depend pas de la session
+						//if ($tab_credits_integ[$index]["no_session"] == $no_sess)
+								$credit_integ_session_total += $tab_credits_integ[$index]["nb_cred_integ"];
+					}
+                    
+						$points_cumul += $nbr_pts_exam;
+						$credit_att_cumul += $credit_att;
+						$credit_acquis_cumul += $credit_acquis;
+						//La moyenne trimestrielle est calculé en allant chercher le nombre de points du trimestre - le nombre de points acquis lors
+						// d'examen supplémentaire  divisé par le nombre de credit acquis
+						//substr(number_format sert a empecher l'arrondissement de la note.
+						//On arrondit pas a l'université McGill. C'est le mal ?????
+						if ($credit_att == 0)
+							print "<TD>0.00</TD>";
+						else
+							print "<TD>" . substr(number_format($nbr_pts_exam / $credit_att,3,'.',''),0,4) . "</TD>";
+						print "<TD>Cr. Exemp:</TD><TD class='cell_align_left'>" . number_format($credit_exemp_session,2) . "</TD>";
+						print "<TD>Tot. Trim.</TD>";
+						print "<TD>" .number_format ($credit_att ,2) . "</TD>";
+						print "<TD>" .number_format ($credit_acquis ,2) . "</TD>";
+						print "<TD>" .number_format ($credit_att ,2) . "</TD>";
+						print "<TD>" .number_format ($nbr_pts_exam ,2) . "</TD>";
+						print "</TR>";
+						//substr(number_format sert a empecher l'arrondissement de la note.
+						//On arrondit pas a l'université McGill. C'est le mal ?????
+						print "<TR><TD>Moy.Cum. </TD><TD>" .  substr(number_format($points_cumul / $credit_att_cumul,3,'.',''),0,4) . "</TD>";
+						print "<TD>Tot. Crédits:</TD><TD>" . number_format($credit_exemp_session_total + $credit_integ_session_total + $credit_acquis_cumul,2) . "</TD>";
+						print "<TD>Tot. Cum.</TD>";
+						print "<TD>" .number_format ($credit_att_cumul,2) . "</TD>";
+						print "<TD>" .number_format ($credit_acquis_cumul,2) . "</TD>";
+						print "<TD>" .number_format ($credit_att_cumul,2) . "</TD>";
+						print "<TD>" . number_format ($points_cumul,2) . "</TD>";
+
+				print "</TR>";
+				print_cheminement($no_sess);
+			}
+		//aucun résultats
+		else
+			{
+				print "<TD></TD>
+							 <TD>Cr. Exemp:</TD><TD class='cell_align_left'></TD>
+				       <TD>Tot. Trim.</TD>
+				 			 <TD></TD>
+							 <TD></TD>
+							 <TD></TD>
+							 <TD></TD>
+							 </TR>
+							 <TR><TD>Moy.Cum.</TD>
+							 <TD></TD>
+							 	<TD>Tot. Crédits:</TD><TD></TD>
+							 <TD>Tot. Cum.</TD>
+							 <TD></TD>
+							 <TD></TD>
+							 <TD></TD>
+							 <TD></TD>
+							 </TR>";
+				print_cheminement($no_sess);		
+			}
+	}
+
+
+ 
+
+function print_session ($no_sess,$supp)
+	{
+		global $tab_credits_exemptions,$tab_credits_integ;
+		switch (substr($no_sess,4,1)) 
+			{
+		    case "1":	if ($supp==false)
+		        				print "<TR><TD id='cell_session' colspan=2>" . "Hiver " . substr($no_sess,0,4) . "</TD></TR>";
+		        			else
+		        				print "<TR><TD id='cell_session' colspan=2>" . "Hiver " . substr($no_sess,0,4) . "- supplémentaire</TD>";
+					        break;
+		    case "2": if ($supp==false)
+		        				print "<TR><TD id='cell_session' colspan=2>" . "Été " . substr($no_sess,0,4) . "</TD></TR>";
+		        			else
+		        				print "<TR><TD id='cell_session' colspan=2>" . "Été " . substr($no_sess,0,4) . "- supplémentaire</TD>";
+		       				break;
+		    case "3": if ($supp==false)
+		        				print "<TR><TD id='cell_session' colspan=2>" . "Automne " . substr($no_sess,0,4) . "</TD></TR>";
+		        			else
+		        				print "<TR><TD id='cell_session' colspan=2>" . "Automne " . substr($no_sess,0,4) . " supp.</TD>";
+		        			break;
+       }
+
+        if ($supp==false) print_regime_annee ($no_sess);
+        //Si il y a des exemptions
+        if (count($tab_credits_exemptions)>0 AND $supp==false) print_credits_exemptions($no_sess);
+        if (count($tab_credits_integ)>0 AND $supp==false) print_credits_integration($no_sess);
+
+	}
+
+
+function print_credits_exemptions($no_sess)
+	{
+		global $tab_credits_exemptions;
+		$titre=0;
+		for ($index=0;$index < count($tab_credits_exemptions) ; $index += 1)
+			{
+				if ($tab_credits_exemptions[$index]["no_session"]==$no_sess)
+					{
+						if ($titre==0)
+							{
+								print "<TR><TD colspan=4 id='cell_exemp_titre'>Crédits/Exemptions</TD></TR>";
+								$titre=1;
+							}
+						print "<TR><TD colspan=4 id='cell_exemp'>De: " . $tab_credits_exemptions[$index]["nom_instit"] . "</TD></TR>";
+						print "<TR>";
+						print "<TD colspan=2 id='cell_exemp'>" . $tab_credits_exemptions[$index]["sigle_cours"] . "</TD>";
+						print "<TD colspan=2 id='cell_exemp'>" . $tab_credits_exemptions[$index]["titre_cours"] . "</TD>";
+						print "<TD id='cell_exemp'>" . number_format($tab_credits_exemptions[$index]["nb_credits"],0) . "</TD>";
+						print "</TR>";
+					}
+			}
+			print "<TR><TD id='cell_exemp_skip' colpsan=5></TD></TR>";
+	}
+
+
+function print_credits_integration($no_sess)
+	{
+		global $tab_credits_integ;
+		$titre=0;
+		for ($index=0;$index < count($tab_credits_integ) ; $index += 1)
+			{
+				if ($tab_credits_integ[$index]["no_session"]==$no_sess)
+					{
+						if ($titre==0)
+							{
+								print "<TR><TD colspan=4 id='cell_exemp_titre'>Intégration de crédits</TD></TR>";
+								$titre=1;
+							}
+						print "<TR><TD colspan=4 id='cell_exemp'>" . $tab_credits_integ[$index]["desc_cred_integ"] . "</TD>";
+                        print "<TD>" . number_format($tab_credits_integ[$index]["nb_cred_integ"],0). "</TD></TR>";
+					}
+			}
+			print "<TR><TD id='cell_exemp_skip' colpsan=5></TD></TR>";
+	}
+    
+
+
+function print_cheminement ($no_sess)
+	{
+		global $sigare, $xyc, $prog;
+		$sql="SELECT dcm.description 
+					FROM cheminement_mcgill AS cm, desc_cheminement_mcgill AS dcm
+					WHERE cm.code_cheminement=dcm.code_cheminement
+					AND cm.cdperm='". strtoupper($xyc) . "'
+					AND cm.no_session='" . $no_sess . "'
+					AND cm.code_prog=" . $prog;
+					
+		$sigare->executeSql($sql);
+		if ($sigare->recordSuivant())
+			print "<TR><TD colspan=4 id='cell_cheminement'>Cheminement: " . $sigare->Record["description"] . "</TD></TR>";
+		else
+		 	print "<TR><TD colspan=4 id='cell_cheminement'>Cheminement: Non-évalué</TD></TR>";
+
+	}
+ 
+function print_regime_annee ($no_sess)
+	{
+		global $sigare, $xyc, $prog;
+		$sql="SELECT reg.desc_reg 
+					FROM bilan_sess_prog AS bsp, regime AS reg
+					WHERE reg.code_reg = bsp.regime_global
+					AND bsp.no_session=" . $no_sess . "
+					AND bsp.code_prog=" . $prog . "
+					AND bsp.cdperm='". strtoupper($xyc) . "'";
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+		print "<TR><TD colspan=4 id='cell_regime'>" . $sigare->Record["desc_reg"];
+		$sql="SELECT cam.annee_chem
+					FROM chem_annee_mcgill AS cam
+					WHERE cam.no_session<='" . $no_sess . "'
+					AND cam.code_prog='" . $prog . "'
+					AND cam.cdperm='". strtoupper($xyc) . "'";
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+		print " Année " . $sigare->Record["annee_chem"] . "</TD></TR>";
+		
+	}
+	
+
+/********************************************
+Fin des fonctions
+********************************************/
+
+
+
+
+// Fermeture des bases de données
+include($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+$chaineParam = $chaineDebut.$chaineParam;
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+?>

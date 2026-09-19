@@ -1,0 +1,489 @@
+<?
+/***********************************************************************************************************************
+
+  Système : Sigare
+
+
+  @Date: 2008/03/26
+  @author Martin Desmeules
+  @copyright Service de l'informatique UQAC 2008
+
+
+
+  Description: Permet de consulter les paramètres sous la forme d'une liste
+
+  Modifications:
+  
+  2020-04-15 K.T Ajour du paramètre pour le paiement en ligne sur le dossier étudiant (Active/Inactif) (C2-43289)
+  2010-02-16 S.L. Ajout des paramètres: MONT_RECU_ADM_WEB et SOLDE_RET_FIN_INS
+
+
+************************************************************************************************************************/
+
+/******************************************************************
+		Initialisation des paramètres initiaux de la page
+******************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+// Inclure le fichier de gestion des erreurs
+include("../include/gestion_erreur.inc");
+
+/* Inclure le fichier des fonction communes de gestion des paramètres
+	  Fonctions : 	LireCategorieUsager
+ 					ValiderDate
+					VerifierSiModif
+					isDate
+					DateNumHTML
+					DateNumBD
+					ConvertitEnDateChampHTML
+					ConvertitEnDateChampBD
+*/
+include("gererparam_commun.inc");
+
+// Inclure le fichier de gestion de la sécurité
+include("../include/securite_page.inc");
+
+//titre
+$titrePage = "Gérer les paramètres des trimestres";
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//lien version imprimable
+$page = "";
+
+//Déclaration de variables globales pour la page
+
+
+//Déclaration de variables globales pour la page
+$table_session = array ("Hiver","Été","Automne");
+
+
+//Initialiser la liste déroulante contenant les 10 derniers trimestres et choisir
+//
+
+echo'creerListeDeroulante : ';
+
+
+if (isset($_POST['SessionCourante']))
+   $SessionCourante=$_POST['SessionCourante'];
+else
+	{
+
+	// Initialiser les trimestre quand il ne contient pas encore de valeure
+	$IntervalleTrimestreDebut = date('Y')-3  . 1 ;
+	$sql ="select no_session,  date_deb_trim,
+		 date_fin_trim
+		from sessions
+		where no_session >= $IntervalleTrimestreDebut
+		order by no_session DESC";
+
+	$sigare->executeSql($sql);
+	$cmptRangee = 1;
+	while($sigare->recordSuivant() && $cmptRangee <=10)
+		{
+		//Vérifier si c'est la session courante et on s'assure aussi que l'année est bien la bonne
+		$DatePlus10 = (date("Y-m-d", mktime(0, 0, 0, date("m"),   date("d")+10,   date("Y"))));
+		
+		if (($DatePlus10 >= $sigare->Record["date_deb_trim"] and date("Y-m-d") <= $sigare->Record["date_fin_trim"]) and
+		     date("Y") == substr($sigare->Record["no_session"],0,4))
+			  {
+			  //Choisir ce trimestre comme le trimestre courant
+			  $SessionCourante =$sigare->Record["no_session"];
+	    	  // Conserver les valeures dans un tableau
+			  }
+		$cmptRangee++;
+		}
+	}
+
+
+echo "Session Courante : " . $SessionCourante;
+// Aller lire les informations sur la session
+$sql="select session_officielle, date_vers_sigare, dat_val_manitou,
+      dern_ses_fermee, mont_bas_soldes, mont_etat_compte,
+      mont_penal_cheq_ret, mont_penal_insc_tard, mont_penal_vers_tard,
+      mont_recu_adm, mont_recu_adm_web, no_vers_sigare, ses_fin_cour, session_aff_hor,
+      session_localis, solde_max_rembours, solde_penal_vers_tard,
+      solde_rembours, solde_ret_fin_dos, solde_ret_fin_ins , temps_limite, temps_limite_cumuls,
+      temps_limite_lock, temps_limite_long, temps_limite_supp,paie_en_ligne_etu_web
+	from parametres_divers";
+
+
+
+$sigare->executeSql($sql);
+if(!$sigare->recordSuivant())
+	{
+	echo "<br> <br> Problème avec la requête parametre divers !" ;
+	die();
+	}
+
+
+
+/* Affectation des valeurs de la table vers les champs */
+
+
+//Conserver la valeur initiale des champs de la page
+//ça sert à faire une vérification si les champs sont modifié afin de pas faire de validation inutile
+//qui nuirait à l'utilisateur
+$Tableau_Valeure['session_officielle'] = ConvertitEnTrimestreLong($sigare->Record["session_officielle"]);
+$Tableau_Valeure['date_vers_sigare'] = $sigare->Record["date_vers_sigare"];
+$Tableau_Valeure['dat_val_manitou'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["dat_val_manitou"]));
+$Tableau_Valeure['dern_ses_fermee'] = ConvertitEnTrimestreLong($sigare->Record["dern_ses_fermee"]);
+$Tableau_Valeure['mont_bas_soldes'] = $sigare->Record["mont_bas_soldes"];
+$Tableau_Valeure['mont_etat_compte'] = $sigare->Record["mont_etat_compte"];
+$Tableau_Valeure['mont_penal_cheq_ret'] = $sigare->Record["mont_penal_cheq_ret"];
+$Tableau_Valeure['mont_penal_insc_tard'] = $sigare->Record["mont_penal_insc_tard"];
+$Tableau_Valeure['mont_penal_vers_tard'] = $sigare->Record["mont_penal_vers_tard"];
+$Tableau_Valeure['mont_recu_adm'] = $sigare->Record["mont_recu_adm"];
+$Tableau_Valeure['mont_recu_adm_web'] = $sigare->Record["mont_recu_adm_web"];
+$Tableau_Valeure['no_vers_sigare'] = $sigare->Record["no_vers_sigare"];
+$Tableau_Valeure['ses_fin_cour'] = ConvertitEnTrimestreLong($sigare->Record["ses_fin_cour"]);
+$Tableau_Valeure['session_aff_hor'] =  ConvertitEnTrimestreLong($sigare->Record["session_aff_hor"]);
+$Tableau_Valeure['solde_max_rembours'] = $sigare->Record["solde_max_rembours"];
+$Tableau_Valeure['solde_penal_vers_tard'] = $sigare->Record["solde_penal_vers_tard"];
+$Tableau_Valeure['solde_rembours'] = $sigare->Record["solde_rembours"];
+$Tableau_Valeure['solde_ret_fin_dos'] = $sigare->Record["solde_ret_fin_dos"];
+$Tableau_Valeure['solde_ret_fin_ins'] = $sigare->Record["solde_ret_fin_ins"];
+$Tableau_Valeure['temps_limite'] = $sigare->Record["temps_limite"];
+$Tableau_Valeure['temps_limite_cumuls'] = $sigare->Record["temps_limite_cumuls"];
+$Tableau_Valeure['temps_limite_lock'] = $sigare->Record["temps_limite_lock"];
+$Tableau_Valeure['temps_limite_long'] = $sigare->Record["temps_limite_long"];
+$Tableau_Valeure['temps_limite_supp'] = $sigare->Record["temps_limite_supp"];
+$Tableau_Valeure['session_localis'] = $sigare->Record["session_localis"];
+$Tableau_Valeure['paie_en_ligne_etu_web'] = $sigare->Record["paie_en_ligne_etu_web"];
+
+//Conservation du tableau dans la session
+
+//Conservation du tableau dans la session
+$_SESSION['Tableau_Valeure'] = $Tableau_Valeure;
+
+/******************************************************
+	Initilialisation de la page pour la première fois
+*******************************************************/
+if (isset($_POST["affichageinitial"]) == false)
+	{
+	//On va lire le trimestre dans le URL
+	$sNoTrimestre=$_GET['trimestre'];
+
+	//Vérifier si on est en mode consultation
+	//On vérifie avec la date de fin du trimestre et l'année courrante est différente du trimestre en modif
+	//Je veux pas que cette condition ne permette pas de modifier un trimestre que l'on serait en train de copier d'un autre
+
+	//Le mode consultaton n'est plus disponible pour le moment
+	/*/if (date("Y-m-d") > $sigare->Record["date_fin_trim"] and date("Y") > substr($sNoTrimestre,0,4))
+  		{
+  		$ModeConsultation = true;
+  		} */
+	}
+
+//Définir dans une constante l'adresse de la page
+define("ADRESSEPAGE", "sigare/gerer_parametres/gererparam_consulter.html");
+
+/******************************************************
+	Initilialisation de la page pour la première fois
+*******************************************************/
+
+//Déclaration de variables globales pour la page
+$table_session = array ("Hiver","Été","Automne");
+
+//Affectation du code d'identification de l'usager
+$co_idn_usager = LireCategorieUsager($_SESSION["matricule"]);
+
+
+
+if (isset($_POST["affichageinitial"]))
+	{
+	if (ValiderPage() == true)
+		{
+		SauvegarderTrimestre();
+		$MessageSauvegarde = True;
+		}
+	}
+
+/************************************************************************
+
+/***********************************************************************
+* ValiderPage
+*
+* Desc : Effectue l'ensemble des validation de la page
+************************************************************************/
+
+function ValiderPage()
+{
+
+	//Vérifie s'il y a une erreur dans la page et retourne le résultat
+	// s'il n'y a pas d'erreur ça retourne true pour indiquer qu'il
+	// n'y a pas d'erreur
+
+	return $bPageValide;
+}
+
+
+/************************************************************************
+*************************************************************************
+
+AFFICHAGE DE LA PAGE
+
+************************************************************************
+************************************************************************/
+
+?>
+
+ <link rel="StyleSheet" type="text/css" href="<?=$url_app . "css/commun.css";?>">
+<script language="javascript">
+//variables image pour le calendrier
+var ImageURL = '<?=$url_img;?>calendar.jpg';
+var NextURL = '<?=$url_img;?>next.gif';
+var PrevURL = '<?=$url_img;?>prev.gif';
+</script>
+
+<center>
+<!-- <h2> Param&egrave;tres du trimestre <? echo $table_session[substr($SessionCourante, 4,1)-1] ." " . substr($SessionCourante, 0,4) ;?> </h2> -->
+
+</br>
+</br>
+
+<?
+
+// Ce Bloc sert à afficher les erreurs dans le haut de la page
+AfficherErreur();
+
+?>
+
+<form name="gererparam_consulter" action="gererparam_consulter.html<?= $sParametre?>"  method="post" >
+
+
+
+<table cellpadding="3" cellspacing="0"   width="70%" id='tdDateDebDem' >
+		<TR>
+			<TD colspan=2>
+			<input type="hidden" name="affichageinitial" value="1">
+			</TD>
+		</TR>	
+	
+	
+		<! ---------------------------------------------------
+
+		OFFRE DE COURS GROUPE OFFICIELLE
+
+		------------------------------------------------->
+		<tr >
+			<td  colspan=3 class="grandgras">
+				Offre cours-groupe officielle trimestrielle
+			</td>
+		</tr>
+		<tr class="fondbp" >
+			<td  width="75%"   class="libelle changementvaleure bg" colspan=2>
+				Trimestre de la derni&egrave;re officialisation de l'offre de cours
+			</td>
+			<td class="changementvaleure bd cellulevaleure">
+				<? echo $Tableau_Valeure["session_officielle"];  ?>
+			</td>
+		</tr>
+
+		<! ---------------------------------------------------
+
+		FINANCIERS
+
+		------------------------------------------------->
+		<tr >
+			<td  colspan=3 class="grandgras">
+				Financiers
+			</td>
+		</tr>
+		<! ---- FINANCIER PROVENANT DE PARAMETRES_DIVERS -->
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bb bg " colspan=2>
+				 Trimestre financier courant
+			</td>
+
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["ses_fin_cour"];  ?>
+			</td>
+		</tr>
+		<tr class="libelle changementvaleure bg bb">
+			<td class="libelle changementvaleure bb bg " colspan=2>
+				 Dernier trimestre fermé
+			</td>
+
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure['dern_ses_fermee'];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Montant(maximum) param&egrave;tres de d&eacute;faut pour la production de bas solde
+			</td>
+
+			<td class="changementvaleure   bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["mont_bas_soldes"];  ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Montant(minimum) param&egrave;tres de d&eacute;faut pour la production des &eacute;tats de comtpes
+			</td>
+
+			<td class="changementvaleure   bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["mont_etat_compte"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg " colspan=2>
+				  Montant de la p&eacute;nalit&eacute; dans le cas de ch&egrave;que retourn&eacute;s (code de transaction 081)
+			</td>
+
+			<td class="changementvaleure   bd bb cellulevaleure ">
+				<? echo $Tableau_Valeure["mont_penal_cheq_ret"];  ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bb bg " colspan=2>
+				  Montant de la p&eacute;nalit&eacute; dans le cas des inscriptions tardives(code de transaction 082)
+			</td>
+
+			<td class="changementvaleure   bd cellulevaleure">
+				<? echo $Tableau_Valeure["mont_penal_insc_tard"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				  Montant de la p&eacute;nalit&eacute; dans le cas d'un versement en retard(code de transaction 08F,08X,089)
+			</td>
+
+			<td class="changementvaleure   bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["mont_penal_vers_tard"];  ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Solde minimum param&egrave;tres pour le remboursement
+			</td>
+
+			<td class = "changementvaleure bb bd cellulevaleure" >
+				<? echo $Tableau_Valeure['solde_rembours'];?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Solde maximum param&egrave;tre pour les remboursements
+			</td>
+
+			<td class = "changementvaleure bb bd cellulevaleure" >
+				<? echo $Tableau_Valeure['solde_max_rembours'];?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Solde minimum param&egrave;tre pour g&eacute;n&eacute;ration de la table des p&eacute;nalit&eacute;s pour versement tardif(1er vers.,2i&egrave;me vers. ou Solde d&ucirc;)
+			</td>
+
+			<td class = "changementvaleure bb bd cellulevaleure" >
+				<? echo $Tableau_Valeure['solde_penal_vers_tard'];?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Solde minimum pour retenir un relev&eacute; de notes (aer_8_3_6_8)
+			</td>
+
+			<td class = "changementvaleure bb bd cellulevaleure" >
+				<? echo $Tableau_Valeure['solde_ret_fin_dos'];?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Solde minimum pour la retenue d'une inscription par le SRF
+			</td>
+
+			<td class = "changementvaleure bb bd cellulevaleure" >
+				<? echo $Tableau_Valeure['solde_ret_fin_ins'];?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				Montant de base de re&ccedil;u d'admission
+			</td>
+
+			<td class = "changementvaleure bb bd cellulevaleure" >
+				<? echo $Tableau_Valeure['mont_recu_adm'];?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				Montant de base de re&ccedil;u d'admission WEB
+			</td>
+
+			<td class = "changementvaleure bb bd cellulevaleure" >
+				<? echo $Tableau_Valeure['mont_recu_adm_web'];?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				Activation du paiement en ligne web (A)ctif / (I)nactif
+			</td>
+
+			<td class = "changementvaleure bb bd cellulevaleure" >
+				<? echo $Tableau_Valeure['paie_en_ligne_etu_web'];?>
+			</td>
+		</tr>
+
+		<tr>
+			<td class ="pasbordure" colspan =3>
+				<br><br>
+			</td>
+		</tr>
+		<tr>
+			<td class ="pasbordure">
+					<input type="button"  name="Quitter" align="left" value="Retourner au menu SIGARE" onclick="self.location.href='../fenetre_princ.html'">
+			</td class ="pasbordure">
+		</tr>
+
+</table>
+
+
+</form>
+
+<?
+//Ce bloc sert à afficher les erreurs
+AfficheChampsErreur();
+
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

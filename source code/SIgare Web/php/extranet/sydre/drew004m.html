@@ -1,0 +1,521 @@
+<?php
+/***********************************************************************************************************************
+	
+  Sigare
+  Service de l'informatique UQAC 2005
+ 
+  Fichier:     sydre/drew004m.html                                                                                                                                
+  Description: enregistrement des données du formulaire résultats d'évaluation (drew004.html)
+
+  Modification:
+	
+  24 juillet 2003 N.P. standardisation
+  03 octobre 2003 N.P. Enregistrement dans la BD de la liste de diffusion des cotes
+  décembre 2003 N.P. ajout de la procédure d,enregistrement des cases à cocher pour les étudiants en difficulté   
+  02 avril 2004 M.B. on fait l'update d'abord, si marche pas ($sigare->Row <= 0) alors insert
+
+************************************************************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fonctions
+include ($fonctions_dre);
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Résultats d'appréciation";
+
+// Page courante
+$page = 'drew004.html';
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "";
+
+// Adresse pour actualiser la page
+$url_actualise = "drew004.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+			  	 "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de;
+
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+
+//Redirection si $acces = 1	                      *
+if ($_SESSION["acces"] == 1){
+	include ($ferme_base);
+	Header("Location: " . $url_actualise);
+	exit;
+}
+
+// Variable boolean définissant si il y a eu une modification a la BD ou non
+global $Modification;
+$Modification = false;
+
+/*****************************************************************************************
+	Récupérer l'information sur les étudiants en difficulté
+*****************************************************************************************/
+
+// Recherche de la liste officiel des étudiants
+$etudiants = req_etud($session1, $sigle, $groupe, $_SESSION["matricule"], false);
+
+//Recherche de l'information de l'étudiant
+$etudiants = req_info_etud($etudiants);
+
+// Recherche de tous les étudiants en difficulté
+$etud_difficult = req_etud_diff($session1, $sigle, $groupe);
+
+// ********************************************************************************
+// *						Enregistrement des données  	          		      *
+// ********************************************************************************
+
+while (list($cle,$valeur) = each($_REQUEST)) {
+//	echo $cle . ':' . $valeur . '<br>';
+	if (substr($cle,0,11) == 'owa_cd_perm') 
+	{
+		$cdperm = $valeur;
+		$t_cdperm[$cdperm] = $cdperm;
+	} 
+	elseif (substr($cle,0,22) == 'owa_cd_exclure_moy_anc')
+	{
+		$t_cd_exclure_moy_anc[$cdperm] = $valeur;
+	}
+	elseif (substr($cle,0,18) == 'owa_cd_exclure_moy') 
+	{
+		$t_cd_exclure_moy[$cdperm] = $valeur;
+	}
+	elseif (substr($cle,0,8) == 'owa_mode') 
+	{
+		$owa_mode = $valeur;
+	}
+	elseif (substr($cle,0,21) == 'owa_affiche_programme') 
+	{
+		$owa_affiche_programme = $valeur;
+	}
+	elseif (substr($cle,0,15) == 'owa_affiche_nom') 
+	{
+		$owa_affiche_nom = $valeur;
+	}
+	elseif (substr($cle,0,26) == 'owa_affiche_notes_non_pond') 
+	{
+		$owa_affiche_notes_non_pond = $valeur;
+	}
+	elseif (substr($cle,0,19) == 'owa_affiche_abandon') 
+	{
+		$owa_affiche_abandon = $valeur;
+	}
+	if (substr($cle,0,14) == 'owa_no_colonne') 
+	{
+		$no_colonne = $valeur;
+		$t_no_colonne[$no_colonne] = $no_colonne;
+	} 
+	if (substr($cle,0,17) == 'owa_diffusion_anc') 
+	{
+		$t_diffusion_anc[$no_colonne] = $valeur;
+	} 
+	if (substr($cle,0,17) == 'owa_diffusion_new') 
+	{
+		$t_diffusion_new[$no_colonne] = $valeur;
+	}
+	if (substr($cle,0,22) == 'owa_diffusion_cote_anc') 
+	{
+		$owa_diffusion_cote_anc = $valeur;
+	} 
+	if (substr($cle,0,22) == 'owa_diffusion_cote_new') 
+	{
+		$owa_diffusion_cote_new = $valeur;
+	}
+	if (substr($cle,0,18) == 'owa_difficulte_ens') 
+	{
+		$t_difficulte_ens[$cdperm] = $valeur;
+		if ($valeur == 'O')
+			$flag_diff = true;
+	}
+};
+
+switch ( $owa_mode )
+{
+  case '1':
+
+     for (reset($t_cdperm); $cdperm = key($t_cdperm); next($t_cdperm))
+     {
+	//echo $cdperm . ':' . $t_cd_exclure_moy_anc[$cdperm] . ':' . $t_cd_exclure_moy[$cdperm] . '<br>';
+	
+	//enregistrement des étudiants en difficulté ciblé par l'enseignant
+	if (isset($t_difficulte_ens[$cdperm]) && !$superviseR && $responsableR)
+	{
+		//réinitialiser les variables
+		$en_diff = '';
+		$en_diff_anc = '';
+		
+		if ($flag_diff && !isset($etud_difficult[$cdperm]))
+		{	
+			$difficulte = ($t_difficulte_ens[$cdperm] == 'O' ? 'O' : ' ');
+			
+			if ($difficulte == 'O')
+				$en_diff = 'O';
+				
+			$sql = "insert into dre_en_difficulte ".
+				   "(no_session, sigle_cours, grp_cours, cdperm, no_emp, ind_syst, ind_ens, moyenne_a_date) ".
+				   "values ('". $session1 ."', '". $sigle ."', '". $groupe ."', '". $cdperm ."', '". $_SESSION["matricule"] ."', ".
+				   "'N', '". $difficulte ."', 0)";
+			
+			//echo $sql . "<br>";
+			$sigare->executeSql($sql);
+			
+			$Modification = true;
+		}
+		elseif(isset($etud_difficult[$cdperm]) && $t_difficulte_ens[$cdperm] != "NC")
+		{
+			$ind_ens = $etud_difficult[$cdperm]["ind_ens"];
+			$ind_syst = $etud_difficult[$cdperm]["ind_syst"];
+			$cocher = $t_difficulte_ens[$cdperm];
+			
+			//echo $cdperm . " - " . $cocher . "<br>";
+			
+			if($ind_syst == 'O')
+			{
+				switch ($ind_ens)
+				{
+					case 'O':	$difficulte = ($cocher == 'O'? 'O' : 'N');break;
+					case 'N':	$difficulte = ($cocher == 'O'? ' ' : 'N');break;
+					default:	$difficulte = ($cocher == 'O'? ' ' : 'N');break;
+				}
+			}
+			else
+			{
+				switch ($ind_ens)
+				{
+					case 'O':	$difficulte = ($cocher == 'O'? 'O' : ' ');break;
+					case 'N':	$difficulte = ($cocher == 'O'? 'O' : 'N');break;
+					default:	$difficulte = ($cocher == 'O'? 'O' : ' ');break;
+				}
+			}
+			
+			if ($ind_ens != $difficulte)
+			{	
+				//vérification avec le nouveau calcul si l'étudiant est en difficulté
+				if(($ind_syst == "O" && ($difficulte == " " || $difficulte == "O")) || ($ind_syst == "N" && $difficulte == "O"))
+				       	$en_diff = 'O';
+						
+				//vérification avec le vieux calcul si l'étudiant est en difficulté
+				if(($ind_syst == "O" && ($ind_ens == " " || $ind_ens == "O")) || ($ind_syst == "N" && $ind_ens == "O"))
+				       	$en_diff_anc = 'O';	
+					
+				$sql = "update dre_en_difficulte ". 
+				   	"set ind_ens = '" .$difficulte. "' ".
+				  	 "where no_session = '" .$session1. "' ".
+				  	 "and sigle_cours = '" .$sigle. "' ".
+				  	 "and grp_cours = '" .$groupe. "' ".
+				  	 "and cdperm = '" .$cdperm . "' ".
+				  	 "and no_emp = '" .$_SESSION["matricule"]."'";
+			 	
+			 	//echo $sql . "<br>";
+				$sigare->executeSql($sql);
+				
+				$Modification = true;
+			}			
+		}
+		
+		//vérification des étudiants qui deviennent en danger ou ne le sont plus pour le popup
+		if ($en_diff != $en_diff_anc)
+		{		
+			if ($en_diff == 'O')
+				$popup_en_diff .= "<tr><td width='50%'><b>". $cdperm ."</b></td><td width='50%'>". $etudiants[$cdperm]["nom"] .",&nbsp;". $etudiants[$cdperm]["prenom"] . "</td></tr>";
+			else
+				$popup_pas_diff .= "<tr><td width='50%'><b>". $cdperm ."</b></td><td width='50%'>". $etudiants[$cdperm]["nom"] .",&nbsp;". $etudiants[$cdperm]["prenom"] . "</td></tr>";
+		}
+	}
+
+	if ($t_cd_exclure_moy[$cdperm] == $cdperm)
+    	{
+    	/* donc cd_exclure_moy est coché */
+
+		/* Modif. 2004-04-02 mb : on fait l'update d'abord, si marche pas ($sigare->Row <= 0) alors insert */
+		$sql = "update dre_info_etud 
+					set cd_exclure_moy = 'X'
+					where no_session = '" . $session1 . "'
+					and   sigle_cours = '" . $sigle . "'
+					and   grp_cours = '" . $groupe . "'
+					and   cdperm = '" . $cdperm . "'";
+//		echo ($sql .'<br>');
+		$sigare->executeSql($sql);
+		if ($sigare->Row <= 0)
+		{
+			$sql = "insert into dre_info_etud (
+				no_session,
+				sigle_cours,
+				grp_cours,
+				cdperm,
+				cd_exclure_moy)
+				values (
+				'" . $session1 . "',
+				'" . $sigle . "',
+				'" . $groupe . "',
+				'" . $cdperm . "',
+				'X')";
+//			echo ($sql .'<br>');
+			$sigare->executeSql($sql);
+		}
+		$Modification = true;
+     	} 
+     	else
+     	{
+    	/* donc cd_exclure_moy n'est pas coché */
+    	
+	   if ($t_cd_exclure_moy_anc[$cdperm] == 'X' )
+	   {
+		/* donc cd_exclure_moy était coché avant donc il y a occur. dans DRE_INFO_ETUD */
+		
+		$sql = "update dre_info_etud 
+					set cd_exclure_moy = ' '
+					where no_session = '" . $session1 . "'
+					and   sigle_cours = '" . $sigle . "'
+					and   grp_cours = '" . $groupe . "'
+					and   cdperm = '" . $cdperm . "'";
+//		echo ($sql .'<br>');
+		$sigare->executeSql($sql);
+		$Modification = true;
+		
+	   } 
+     	}	
+     };
+     
+     if ($travauxR)
+     {
+	     foreach ($t_no_colonne as $no_colonne=>$valeur)
+	     {
+	     	if ($t_diffusion_new[$no_colonne] != 'oui' && $t_diffusion_new[$no_colonne] != 'non' &&
+	     	    $t_diffusion_new[$no_colonne] != $t_diffusion_anc[$no_colonne])
+	     	{
+			$sql = "update dre_entete_col_notes 
+						set diffusion = '" . $t_diffusion_new[$no_colonne] . "'
+						where no_session = '" . $session1 . "'
+						and no_emp = '" .$_SESSION["matricule"]."' 
+						and   sigle_cours = '" . $sigle . "'
+						and   grp_cours = '" . $groupe . "'
+						and   no_colonne = '" . $no_colonne . "'";
+	//		echo ($sql .'<br>');
+	
+			$sigare->executeSql($sql);
+			$Modification = true;
+	
+		};
+	     };
+     }
+     
+     if ($owa_diffusion_cote_new != 'oui' && $owa_diffusion_cote_new != 'non' &&
+	 $owa_diffusion_cote_new != $owa_diffusion_cote_anc)
+	   	{
+			$sql = "update dre_param_actv 
+				set diffusion_cote = '" . $owa_diffusion_cote_new . "'
+				where no_session = '" . $session1 . "'
+				and   sigle_cours = '" . $sigle . "'
+				and   grp_cours = '" . $groupe . "'";
+	
+			$sigare->executeSql($sql);
+			$Modification = true;
+		};
+     
+     //Affichage s'il y a lieu du popup
+     if ($popup_en_diff != "" || $popup_pas_diff != "")
+     {
+		if ($popup_en_diff != "")
+			$popup .= "<br><b>Les étudiants suivants sont MAINTENANT en difficulté:</b><br><br><table align='center' width='100%'>" . $popup_en_diff . "</table>";
+		if ($popup_pas_diff != "")
+			$popup .= "<br><b>Les étudiants suivants NE SONT PLUS en difficulté:</b><br><br><table align='center' width='100%'>" . $popup_pas_diff . "</table>";
+		
+		$popup .= "<br><br><center><input type='button' value='Fermer' onclick='window.close();'></center>"; 
+		
+		?>
+		<script language='javascript'>
+		
+		var newWindow = window.open("",newWindow,"scrollbars=yes,height=250,width=400,top=200,left=300")
+		
+		if (newWindow != null){
+		
+			var contenu;
+			
+			contenu = "<html>"
+			contenu += "<head><title>Étudiants en difficulté</title></head>"
+			contenu += "<body BGCOLOR='#FDFBDE'>"
+			contenu += "<?echo $popup;?>"
+			contenu += "</body>"
+			contenu += "</html>"
+		}
+		
+		newWindow.document.write("");
+		newWindow.document.close();
+		newWindow.document.write(contenu);
+		newWindow.focus();
+		
+		</script>
+		<?
+     }
+        		
+     break;
+     
+  case '2':
+  
+     $sql_update_nom = " affiche_nom = 'N' ";
+     $sql_update_programme = " affiche_programme = 'N' ";
+     $sql_update_notes_non_pond = " affiche_notes_non_pond = 'N' ";
+     $sql_update_abandon = " affiche_abandon = 'N' ";
+
+     if ($owa_affiche_nom == 'O' || $owa_affiche_nom == 'N') $sql_update_nom = " affiche_nom = 'O' ";
+     if ($owa_affiche_programme == 'O' || $owa_affiche_programme == 'N') $sql_update_programme = " affiche_programme = 'O' ";
+     if ($owa_affiche_notes_non_pond == 'O' || $owa_affiche_notes_non_pond == 'N') $sql_update_notes_non_pond = " affiche_notes_non_pond = 'O' ";
+     if ($owa_affiche_abandon == 'O' || $owa_affiche_abandon == 'N' ) $sql_update_abandon = " affiche_abandon = 'O' ";
+ 
+     $sql = "update dre_param_actv set " . $sql_update_nom . ", " .
+					   $sql_update_programme . ", " .
+					   $sql_update_notes_non_pond . ", " .
+					   $sql_update_abandon . "
+					where no_session = '" . $session1 . "'
+					and   sigle_cours = '" . $sigle . "'
+					and   grp_cours = '" . $groupe . "'";
+     $sigare->executeSql($sql);
+     $Modification = true;
+
+     $url="drew004.html?session1=" . $session1 . "&sigle=" . $sigle . "&groupe=" . $groupe ;
+     include ($ferme_base);
+     header("Location: $url");
+     exit;
+//	echo $sql . '<br>';
+//	echo $url . '<br>';
+     break;
+     
+  case '3':
+     $sql = "delete from dre_info_etud 
+					where no_session = '" . $session1 . "'
+					and   sigle_cours = '" . $sigle . "'
+					and   grp_cours = '" . $groupe . "'
+					and   cd_exclure_moy != 'X'";
+					
+	if($superviseR){
+					$jumel_ens = " and cdperm in (select cdperm ".
+			     							"from jumel_etud_ens j ".
+				 							"where no_session = '$session1' and sigle_cours = '$sigle' ".
+				 							"and grp_cours = '$groupe' and no_emp = '". $_SESSION["matricule"] ."')";
+	}
+	else
+		$jumel_ens = "";
+					
+	$sql .= $jumel_ens;
+	
+     $sigare->executeSql($sql);
+     
+     
+     $Modification = true;
+
+     $sql = "update dre_info_etud 
+     					set   commentaire_personnel = ''
+					where no_session = '" . $session1 . "'
+					and   sigle_cours = '" . $sigle . "'
+					and   grp_cours = '" . $groupe . "'";
+	
+	if($superviseR && $type == 'enseignant'){
+			$jumel_ens = " and cdperm in (select cdperm ".
+			     							"from jumel_etud_ens j ".
+				 							"where no_session = '$session1' and sigle_cours = '$sigle' ".
+				 							"and grp_cours = '$groupe' and no_emp = '". $_SESSION["matricule"] ."')";
+	}
+	else
+		$jumel_ens = "";
+					
+	$sql .= $jumel_ens;
+     $sigare->executeSql($sql);
+    
+     	$Modification = true;
+
+     break;
+}  
+?>
+
+<!-- Affichage de la barre de titre -->
+<A NAME="top"></A>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+<div align="center"><FONT SIZE=+2><B><? echo $titrePage ?></B></font></div>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+
+<!-- Menu d'option -->
+<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+<TR>
+<?
+	// Si il y a un niveau supérieur
+    if ($Niveau_Sup != "")
+    {
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+    	<A HREF="<? echo $Niveau_Sup; ?>">
+    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+	    </A>
+    	&nbsp;&nbsp;
+	</TH>
+<?
+	}
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+        <A HREF="<? echo $url_actualise ?>">
+        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;
+  	</TH>
+</TR>
+</TABLE>
+
+<BR>
+<BR>
+<CENTER>
+<? 
+if ($Modification)
+	$erreur = 4;
+else
+	$erreur = 5;
+	
+include ($msg_erreur);
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+$_SESSION["acces"] = 1;
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

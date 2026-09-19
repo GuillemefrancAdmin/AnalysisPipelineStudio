@@ -1,0 +1,152 @@
+<?
+/************************************************************************************
+
+	Cette page est incluse dans la page liste_etud_chem.html quand il y a mise à
+	jour des recommandations pour diplômation.
+	
+	Auteur: S.L.
+	
+	modifié le: 
+	
+	14-07-03 N.P.
+	02-03-04 S.L.  Au lieu d'un mail par étudiant, envoyer un mail pour l'ensemble
+	20-05-04 S.L.  Modifier la façon d'aller chercher l'adresse électronique de l'usager
+	08-02-05 S.L.  Traitement de la remarque avec apostrophe
+	10-03-05 S.L.  Modification du courrier envoyé
+	20-09-05 S.L.  On ne met plus à jour le AXPCHC
+	28-04-09 S.L.  On traite les modification de majeure-mineure
+	
+************************************************************************************/
+
+/*	On va chercher l'adresse électronique de l'usager */
+$sql = "select adresse_email,nom_usager,alias_mail from tmvusager 
+		where code_usager = '" . strtolower($_SESSION["matricule"]) . "'";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$adresseEmail=$sigare->Record["adresse_email"];
+	$nomUsager=$sigare->Record["nom_usager"];
+	$aliasMail=$sigare->Record["alias_mail"];
+}
+if (trim($aliasMail) != 'sigare' and trim($aliasMail !='')) $adresseEmail="$aliasMail@uqac.ca";
+//$explication = "Bonjour,
+//		Voici le résultat de l'opération de diplômation effectuée par $nomUsager:\n\n\n";
+//$explicationM = "\n\nRecommandations du module:\n\n"; 
+//$explicationRO = "\n\nRecommandations du module non traitées par le bureau du registraire:\n\n"; 
+//$explicationRR = "\n\nRecommandations du module refusées par le bureau du registraire:\n\n"; 
+//$explicationRA = "\n\nRecommandations du module acceptées par le bureau du registraire:\n\n"; 
+
+$sigare->autocommit(false);
+
+/*	On balaie les variables de confirmation d'exclusion du formulaire */
+if (isset($_POST["hor"])) {
+	while(list($cle,$valeur)=each($_POST["hor"])) {
+	
+		if ($valeur[0] == 'O' || $valeur[0]=='on'){
+	/* Il y a exclusion */
+	
+	/*	On met à jour EST_ADMIS pour sanction_grad = '5' (avis d'exclusion) */
+			$sql = "update est_admis 
+				set sanction_grad = '5',
+				date_maj = 'now',
+				code_usager = '".strtolower($_SESSION["matricule"])."'
+				where cdperm = '$cdperm' 
+				and no_session = '$trimAdm' and
+				code_prog = '$codeProg'";
+			$sigare->executeSql($sql);
+	
+	/*	On met à jour BILAN_SESS_PROG  */
+			$sql = "update bilan_sess_prog_sl 
+				set sanction_grad = '5',
+				date_sanction='now',
+				date_maj = 'now',
+				code_usager = '".strtolower($_SESSION["matricule"])."',			
+				choix_exclusion_module = 'O',
+				date_excl_module= 'now',
+				usager_excl_module= '".strtolower($_SESSION["matricule"])."'
+				where cdperm = '$cdperm' 
+				and no_session = '$cle' and
+				code_prog = '$codeProg'";
+			$sigare->executeSql($sql);
+	
+	
+	/*********  Ici on enverra un courriel au registraire pour lui demander de passer ind_etat_prog de 'E' à 'E'
+		   On enverra un courriel à l'étudiant pour l'aviser qu'il est exclus 
+	************************************/
+	
+	/********  Il faudra peut-être vérifier s'il reste des trimestres antérieurs avec des 
+			sanctions non traitées 
+	**************************************************/
+		} elseif ($valeur[0] =="N") {
+	/* il y a report de l'exclusion */
+	
+	/*	On met à jour EST_ADMIS pour sanction_grad = '4' (report d'exclusion) */
+			$sql = "update est_admis 
+				set sanction_grad = '4',
+				date_maj = 'now',
+				code_usager = '".strtolower($_SESSION["matricule"])."'
+	 			where cdperm = '$cdperm' 
+				and no_session = '$trimAdm' and
+				code_prog = '$codeProg'";
+			$sigare->executeSql($sql);
+	
+	
+	/*	On met à jour BILAN_SESS_PROG  pour sanction_grad = '4' (report d'exclusion) */
+			$sql = "update bilan_sess_prog_sl 
+				set sanction_grad = '4',
+				date_sanction = 'now',
+				date_maj='now',
+				code_usager='".strtolower($_SESSION["matricule"])."',
+				choix_exclusion_module = 'N',
+				date_excl_module= 'now',
+				usager_excl_module= '".strtolower($_SESSION["matricule"])."'
+				where cdperm = '$cdperm' 
+				and no_session = '".$cle."' and
+				code_prog = '$codeProg'";
+			$sigare->executeSql($sql);
+	
+	/*	Si c'est un report, on enlève la remarque existante */
+			$sql = "delete from comment_report_excl
+				where cdperm = '$cdperm' 
+				and no_session = '".$cle."' and
+				code_prog = '$codeProg'";
+	
+			$sigare->executeSql($sql);
+	
+			$valeurAff=str_replace("'","''",stripslashes($valeur[1]));
+	/*	Et on insère une occurence dans COMMENT_REPORT_EXCL */
+			$sql = "insert into comment_report_excl values ('$cdperm','$codeProg','$cle','".$valeurAff."')";
+			$sigare->executeSql($sql);
+	
+	
+	/*	On enverra un courriel au bureau du registraire pour les aviser */
+	
+		}    
+	};
+};
+
+/*	On balaie les variables de date de suivi de l'avis du formulaire */
+if (isset($_POST["dateSuiv"])){
+	while(list($cle,$valeur)=each($_POST["dateSuiv"])) {
+	
+		if ($valeur[0]== "on"){
+	/* Il y a suivi de l'avis */
+	
+	/*	On met à jour BILAN_SESS_PROG   */
+			$sql = "update bilan_sess_prog_sl 
+				set date_suivi_avis_prelim = 'now'
+				where cdperm = '$cdperm' 
+				and no_session = '".$cle."' and
+				code_prog = '$codeProg'";
+			$sigare->executeSql($sql);
+		}
+	
+	}
+}
+//if ($explicationM != "\n\nRecommandations du module:\n\n")
+// 	$explication .= $explicationM;
+//else $explication .= $explicationRO .$explicationRR .$explicationRA;
+//$explication .= "\n	Merci!";
+//mail("sigare@uqac.ca","Recommandation de diplômation." ,$explication);
+//if ($mail_enabled)mail("$adresseEmail","Recommandation de diplômation.",$explication);
+
+?>

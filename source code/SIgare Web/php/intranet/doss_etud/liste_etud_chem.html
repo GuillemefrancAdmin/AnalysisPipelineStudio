@@ -1,0 +1,1365 @@
+<?php
+/************************************************************************************
+
+	Cette page permet d'afficher la liste des étudiants d'un programme ou le 
+	dossier d'un étudiant dans le but de visionner soit: le dossier d'admission
+	de l'étudiant, son cheminement académique, son relevé de notes ou son
+	horaire.
+	
+	Un fichier excel est créé et ce fichier contient toute l'information affichée à
+	l'écran.
+	
+	Cet écran permet aussi d'effectuer les recommandations pour diplomation par
+	le module et par le bureau du registraire. La variable ind_recom_dipl prend 
+	les valeurs suivantes: 	O = recommandé par le module, 
+				A = recommandé par le bureau du registraire, 
+				R = refus par le bureau du registraire.
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+//titre et lien de la page
+$titrePage="Liste des étudiants à un programme ou un module";
+
+/* Inclure les class pour créer un fichier Excel */
+require_once "../php_writeexcel/class.writeexcel_workbook.inc.php";
+require_once "../php_writeexcel/class.writeexcel_worksheet.inc.php";
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+/* le Service de formation continue, le service des finances le Hors-campus et le Service aux étudiants ne peuvent pas recommander */
+if (strpos('CHEF',strtoupper(substr($matricule,4,1)))== false )
+	$peutRecom=true;
+else 
+    $peutRecom=false;
+
+//Sélection des bases de données
+$besoinSigare=1;
+//$besoinAxpchcMysql=true;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//vérifier si l'utilisateur est autorisé à accéder les dossiers étudiant
+recupAcl("voir_doss_etud");
+
+/* Mathieu Landry 21-10-2013 
+ * Vérifier si l'utilisateur est autorisé à sanctionner un étudiant
+ */
+recupAcl('sanction_etud');
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+/*	par défaut le tri se fait par code permanent */
+if (!isset($_REQUEST["genre"])) $genre="adm"; else $genre = urldecode($_REQUEST["genre"]);
+if (!isset($_REQUEST["ordre"])) $ordre="cdperm"; else $ordre = urldecode($_REQUEST["ordre"]);
+if (!isset($_REQUEST["maj"])) $misaj="0"; else $misaj = urldecode($_REQUEST["maj"]);
+if (!isset($_REQUEST["cdperm"])) $cdperm=""; else $cdperm = urldecode($_REQUEST["cdperm"]);
+if (!isset($_REQUEST["codeProg"])) $codeProg=""; else $codeProg = urldecode($_REQUEST["codeProg"]);
+if (!isset($_REQUEST["module"])) $module=""; else $module = urldecode($_REQUEST["module"]);
+if (!isset($_REQUEST["majeure"])) $majeure=""; else $majeure = urldecode($_REQUEST["majeure"]);
+if (!isset($_REQUEST["min"])) $min=""; else $min = urldecode($_REQUEST["min"]);
+if (!isset($_REQUEST["sucept"])) $sucept=""; else $sucept = urldecode($_REQUEST["sucept"]);
+if (!isset($_REQUEST["amerin"])) $amerin=""; else $amerin = urldecode($_REQUEST["amerin"]);
+if (!isset($_REQUEST["internationnaux"])) $internationnaux=""; else $internationnaux = urldecode($_REQUEST["internationnaux"]);
+if (!isset($_REQUEST["recom"])) $recom=""; else $recom = urldecode($_REQUEST["recom"]);
+if (!isset($_REQUEST["liste_prog_permis"])) $liste_prog_permis=""; else $liste_prog_permis = urldecode($_REQUEST["liste_prog_permis"]);
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+
+/*	On identifie le fichier excel avec le code d'usager */
+$nomFich="../Fichiers/".$matricule."_".$maintenant.".xls";
+
+/*	L'enregistrement des recommandations se fait dans cette page en incluant
+	le fichier valide_recom_dipl.html . Le paramètre maj = 1 dans ce cas */
+if ($misaj=="1" and isset($_REQUEST["hor"])) include ('valide_recom_dipl.html');
+
+$p_cdperm = strtoupper($cdperm);
+
+/*	On va chercher le nom du programme */
+/*	On va chercher le nom du programme s'il y a lieu */
+$identCycle="";
+$flagCycle='';
+$queueCodeModule="";
+$queueCodeModule=substr($module,strpos(".",$module)+2);
+
+if ($codeProg != 'TOUS') {
+     $sql = " select nom_long_pro from programme where  code_prog  = '$codeProg'";
+} elseif (!ereg('\.',$module)) {
+	if ($module!='0')		
+		$sql = " select nom_long_pro=nom_long_module from modules where  code_module  = '$module'";
+	else {
+		$sql="";
+		$nomLongPro="Tous les programmes";
+		$identCycle="Premier cycle et cycles supérieurs";
+	}     	
+} elseif ( trim($queueCodeModule) == "" or trim($queueCodeModule) == "0" or trim($queueCodeModule) == "00") {
+	$sql = " select nom_long_pro=nom_long_dept from departement where no_dept = '".substr($module,0,1)."'";
+	if (strlen($module) == 2) {
+		$flagCycle="('1','2','3')";
+		$identCycle="Premier cycle et cycles supérieurs";
+	} elseif (strlen($module) == 3 ) {
+		$flagCycle="('1')";
+		$identCycle="Premier cycle";
+	} elseif (strlen($module) == 4) {
+		$flagCycle="('2','3')";
+		$identCycle="Cycles supérieurs";
+	}
+} else {
+     $sql = " select nom_long_pro=nom_long_module from modules where  code_module  = '$module'";     	
+}
+if ($sql != ""){
+	$sigare->executeSql($sql);     	
+	while ($sigare->recordSuivant()) {
+		$nomLongPro = $sigare->Record["nom_long_pro"];
+	};
+}
+// Pour debug du select print $sql;
+?>
+<script language="Javascript">
+    function popUp(url) 
+    {
+        sealWin=window.open(url,"win","toolbar=0,location=0,directories=0,status=1,menubar=1,scrollbars=1,resizable=1,width=1000,height=1000");
+        sealWin.focus();
+        self.name = "mainWin"; 
+    }
+    
+    // soumetForme permet d'appeler une partie du dossier de l'étudiant selon ce qui a été sélectionné dans le selectList
+    function soumetForme(url,etatProg,maj,flagModule,genre) {
+        // voir.html est un url générique que l'on va remplacer par l'url désiré 
+        // genre1=document.Form1.genre[document.Form1.genre.selectedIndex].value;
+
+        if (url.substr(0,5) == "avoir") {
+            switch (genre) {
+                case "adm": 
+                    page="dossier_adm.html?";
+                break;
+                case "relev":
+                    page = "relev_notes.html?";
+                break;
+                case "chem": 
+                    page = "cheminement_etud.html?";
+                break;
+                case "grille":
+                    page= "grille_horaire_etud.html?session=TRIMESTRE&";
+                break;
+                default:
+                    page="";
+                break;
+            }
+
+            if (( (( (genre=="relev" || genre=="chem") && (etatProg == "I" || etatProg == "B")) ||
+                        genre=="adm" ) && flagModule) ||  genre== "grille" || genre=="dossier")
+            {
+                re=/avoir.html\?/gi;
+                newurl=url.replace(re,page);
+                url = newurl + "&genre=" + genre + "&liste_prog_permis=" + document.Form1.liste_prog_permis.value;
+                popUp(url);
+            } else {
+                alert ("** Ce choix n\'est pas disponible pour cet étudiant**");
+            }
+        } else {
+            // Autrement on prend l'url tel quel -->
+            url = url +"&maj="+maj;
+            document.Form1.action=url;
+            document.Form1.submit();	
+            fenetreAttente();
+        }
+    }
+
+    function verifOk(url,indEtatProg,bigShot,maj,flagModule,genre) {
+        if (url.substr(0,5) == "avoir") {
+            soumetForme(url,indEtatProg,"0",flagModule,genre);	
+        } else {
+            soumetForme(url,indEtatProg,maj,flagModule,genre);	
+        };
+    }
+
+    function alerte(mess)
+    {
+        alert(mess);
+    }
+
+    function questionne(objet,rem)
+    {
+        indice=getIndex(objet);
+        if (document.Form1.elements[indice].value == "R") {
+            document.Form1.elements[indice+1].value=prompt("Remarque s.v.p.",rem);
+        }	
+    }
+    
+    function getIndex(what) {
+        for (var i=0;i<document.Form1.elements.length;i++)
+            if (what == document.Form1.elements[i])
+                return i;
+        return -1;
+    }
+
+    function blanchirChamp(cdperm) {
+        document.Form1.cdperm.value=cdperm;
+        document.Form1.operateur.value="";
+        document.Form1.operateur2.value="";
+        document.Form1.operateur3.value="";
+        document.Form1.nbCredR.value="";
+        document.Form1.trimAdm.value="";
+        document.Form1.trimDipl.value="";
+        document.Form1.majeure.value="";
+        document.Form1.min.value="";
+        document.Form1.module.value="";
+        <?php
+            if($_REQUEST["sucept"]== "on") echo 'document.Form1.sucept.value="off";';
+            if(strlen(trim($_REQUEST["recom"]))!=0) echo 'document.Form1.recom.value="";';
+        ?>
+    }
+</script>
+
+<?php
+$clauseAdm="";
+if ($_REQUEST["trimAdm"] == "")
+{    
+	$sql = "select session_aff_hor from  parametres_divers";
+	$sigare->executeSql($sql);     	
+	while ($sigare->recordSuivant()) {
+		$session_aff_hor= $sigare->Record["session_aff_hor"];
+	}
+    
+	if (substr($session_aff_hor,4) == "1")
+		$sess_moins1 = $session_aff_hor - 8;
+	else
+		$sess_moins1 = $session_aff_hor - 1;
+	
+	$loperateur2 =">=";
+} 
+else 
+{
+	$sess_moins1 = $_REQUEST["trimAdm"];
+	$loperateur2= $_REQUEST["operateur2"];
+	$clauseAdm=" and no_session $loperateur2 '$sess_moins1' ";
+}	
+
+$clauseDipl="";
+$clauseDipl2="";
+if ($_REQUEST["trimDipl"] != ""){    
+	$clauseDipl = " and b.no_session ". $_REQUEST["operateur3"] . " '".$_REQUEST["trimDipl"]."' ";
+	$clauseDipl2 = " and e.no_session <= '".$_REQUEST["trimDipl"]. "' ";
+}	
+
+$nb_etud=0;
+$cdperm_prec='';
+$nb_occ =0;
+$nb_lien=0;
+/*	On définit l'ordre de tri */
+switch ($ordre) {
+	case "cdperm": 
+		$tri="cdperm";
+		break;
+	case "prog": 
+		$tri="code_prog,cdperm";
+		break;
+	case "moye":
+		$tri= "moyenne_cum,cdperm";
+		break;
+	case "cred": 
+		$tri= "nb_cred_reussis,cdperm";
+		break;
+	case "sesa": 
+		$tri= "no_session,cdperm";
+		break;
+	case "nov": 
+     	$tri= "no_version_prog,cdperm";
+     	break;
+	case "maj": 
+     	$tri= "code_majeure,code_mineure,cdperm";
+     	break;
+	case "min": 
+     	$tri= "code_mineure,cdperm";
+     	break;
+	case "RECOM_REG": 
+     	$tri= "ind_recom_dipl,cdperm";
+     	break;
+    default:
+     	$tri= "cdperm";
+        break;
+}
+	
+/*	On constitue une partie du whereclause */
+if (strlen($p_cdperm) > 0) {
+	if (strlen($p_cdperm) < 12) {
+		$cond = " and a.cdperm like  '$p_cdperm". "%' and a.code_prog != '' ";
+	} else {
+		$cond = " and a.cdperm = '$p_cdperm' and a.code_prog != ''  ";
+	}
+} else {
+	if ($codeProg=="TOUS")
+		if ($module != '0' and $amerin != "on")
+			$cond = " and p.code_module_p like '".(($flagCycle != '')?substr($module,0,2)."%' and p.cycle_prog in $flagCycle ":"$module' ");
+		else 	
+			$cond= "";
+	else
+		$cond= " and a.code_prog = '$codeProg' ";;
+}
+
+if (trim($majeure)!= '') $condMaj=" and code_majeure = '$majeure' "; else $condMaj="";     	
+if (trim($min)!= '') $condMin=" and code_mineure = '$min' "; else $condMin="";     	
+
+$whereInter = ($internationnaux=="on")?" and e.sta_can_etud not in ('1','2','9') ":"";
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+
+$t1 = "tt_t_1" . $maintenant;
+$t2 = "tt_t_2" . $maintenant;
+$t3 = "tt_t_3" . $maintenant;
+
+$remarqueTemp = '                                                                                                    ';
+$remarqueTemp .= $remarqueTemp.$remarqueTemp.$remarqueTemp;
+
+
+/* On crée une table contenant l'information voulue pour les étudiants sélectionnés selon les critères passés en paramètre */
+/*  Mathieu Landry 21-10-2013 
+ *  Ajout de e.sanction_etud dans le select de la requete 
+ */
+$sql = "declare global temporary table session.$t1 as 
+            select a.cdperm,nom_etud,prenom_etud,no_session,nb_cred_reussis,
+                moyenne_cum,ind_etat_prog,a.code_prog,a.no_version_prog,
+                a.code_majeure,a.code_mineure,a.code_dcs,a.code_lieu,d.desc_dcs,
+                a.code_delai_dcs,	code_module_p,cycle_prog, type_ses='   ',
+                ind_recom_dipl,ind_mult_prog,remarque='$remarqueTemp',crs_result=0,e.sanction_etud ,p.nb_crd_prog,p.ind_prog_instit_attach,p.typ_dip 
+            from est_admis a, etudiant e, programme p, dcs d 
+            where  a.cdperm = e.cdperm and 
+                a.code_prog = p.code_prog and 
+                a.no_version_prog = p.no_version_prog and 
+                a.code_dcs = d.code_dcs and        
+                no_session !='' and 
+                code_majeure != '~' and 
+                code_mineure != '~' and 
+                code_lieu != '' and 
+                a.cohorte_deloc = ' ' and
+                ((ind_etat_prog in ('I','B') $clauseAdm) or 
+                (ind_etat_prog in ('O','M','N','R') and 
+                no_session $loperateur2 '$sess_moins1')) ".
+                (($_REQUEST["nbCredR"]!="")?" and 
+                nb_cred_reussis ".$_REQUEST["operateur"].$_REQUEST["nbCredR"]:"").
+                " $cond $condMaj $condMin $whereInter
+        on commit preserve rows
+        with norecovery";
+$sigare->executeSql($sql); 
+ 
+/* 	On crée une table contenant les majeures mineures des programmes concernés */
+$sql = "declare global temporary table session.tout_majmin as 
+            select * 
+            from majeure_mineure 
+			where code_concentr_off != ''
+        on commit preserve rows
+	    with norecovery";
+$sigare->executeSql($sql);     	
+
+/*	On remplace les trimestres de fin à blanc par '99999'	*/
+$sql = "update session.tout_majmin	
+		set no_session_fin = '99999'
+		where 
+            no_session_fin = '     '";
+$sigare->executeSql($sql);     	
+
+$sql = "declare global temporary table session.majmin as 
+            select distinct t1.code_prog,m.code_majeure,m.code_mineure,m.desc_majeure,
+                m.desc_mineure,m.code_concentr_off,m.no_session,m.no_session_fin
+            from session.$t1 t1, session.tout_majmin m
+            where 
+                t1.code_prog = m.code_prog and 
+                t1.no_session between m.no_session and m.no_session_fin
+	    on commit preserve rows
+	    with norecovery";
+$sigare->executeSql($sql);     	
+
+/*	
+	Mathieu Landry 23-05-2012 
+	Recherche de la derniere date de modification pour prévenir les conflits
+*/
+$sql = "declare global temporary table session.validerecom as 
+			select r.cdperm, r.code_prog, r.no_session, dern_maj=MAX(r.date_maj)
+			FROM recom_dipl r, session.$t1 t1
+			WHERE r.cdperm=t1.cdperm and r.code_prog=t1.code_prog and r.no_session=t1.no_session
+			GROUP BY r.cdperm, r.code_prog, r.no_session 
+        on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql); 
+
+/*
+ * On va créer un tableau javascript qui va contenir les programmes concernés avec leurs
+ * majeures-mineures
+*/
+?>
+
+<script language="Javascript">
+    tableauMajMin= new Array();
+    
+    <?php
+        $indiceTableau=0;
+        $sql = "select code_prog,code_majeure,code_mineure,desc_majeure,desc_mineure,
+                    c.code_concentr_off,desc_concentr_off,no_session,no_session_fin 
+                from session.majmin m, concentration_off c
+                where 
+                    m.code_concentr_off = c.code_concentr_off
+                order by code_prog,code_majeure,code_mineure,no_session";
+				
+        $sigare->executeSql($sql);     	
+        
+        while ($sigare->recordSuivant()) {
+            $concentration = $sigare->Record["desc_concentr_off"];
+            
+            if (ereg('ohorte',$sigare->Record["desc_majeure"]) or ereg('ohorte',$sigare->Record["desc_mineure"]))
+                $concentration = $sigare->Record["desc_concentr_off"].'('.
+                    
+			$sigare->Record["code_majeure"].$sigare->Record["code_mineure"].')';
+		
+            echo "tableauMajMin[".$indiceTableau.']=new Array("'.$sigare->Record["code_prog"].'","'.
+            $sigare->Record["code_majeure"].'","'.$sigare->Record["code_mineure"].'","'.
+            $sigare->Record["code_concentr_off"].'","'.$concentration.'","'.
+            $sigare->Record["no_session"].'","'	.$sigare->Record["no_session_fin"].'");'."\n";
+            $indiceTableau++;
+        }
+    ?>
+
+    // Mathieu Landry 2014-11-07
+    // Fonction permettant de vérifier la décision 001 avant une recommandation par les modules
+    // Requete #34357
+    function checkDecision(code_decision) 
+    {
+        if(code_decision != "001" && code_decision != "080") {
+            alert("Impossible de recommander cet étudiant, condition(s) d'admission non rencontrée(s).");
+            
+            return false;
+        }
+        
+        return true;
+    }
+    
+    function callprompt(nomDuChamp,pourconcentration)
+    {
+        if (pourconcentration != "1")
+            prompt2(nomDuChamp, 'My Prompt','<B>Choisissez la concentration s.v.p.</B>', 'myfunction',document.getElementById(nomDuChamp).checked,'');
+        else
+            prompt2(nomDuChamp, 'My Prompt','<B>Choisissez la concentration s.v.p.</B>', 'myfunction',true,pourconcentration);
+    }
+
+    var response = null 
+    function creeOption(prog,trim)
+    {
+        var chaine  = "";
+        for (k=0 ; k < tableauMajMin.length ; k++) {
+			if (tableauMajMin[k][0] == prog && parseInt(tableauMajMin[k][5]) <= parseInt(trim) && parseInt(tableauMajMin[k][6]) >= parseInt(trim))
+				chaine = chaine + '<option value = "' + tableauMajMin[k][1] + ";" + tableauMajMin[k][2] + '">' + tableauMajMin[k][4]+'</option>';
+        }
+        
+        return chaine;
+    }
+
+    function prompt2(nomDuChamp, prompttitle, message, sendto,checkedorno,pourconcentration) 
+    { 
+        var chaine1 = "";
+        var chaine = "";
+        var programme = "";
+        var trimestre = "";
+		variables = nomDuChamp.split(';');
+		programme = variables[1];
+		trimestre = variables[3];
+		
+		chaine = creeOption(programme,trimestre);
+		if (chaine != ""){
+			if (checkedorno) {
+				grandbox = document.createElement('div'); 
+				grandbox.setAttribute ('id' , 'grandfond'); 
+				document.getElementsByTagName('body')[0].appendChild(grandbox); 
+				promptbox = document.createElement('div'); 				
+				promptbox.setAttribute ('id' , 'prompt'); 
+				document.getElementsByTagName('body')[0].appendChild(promptbox); 
+				
+				chaine1 = "<table cellspacing='0' cellpadding='0' border='0' width='100%' class='promptbox'><tr><td></td></tr><tr><td>" + message + "<br></td></tr><tr><td align=center><select id='promptbox' onblur='this.focus()' class='promptbox'>";	
+				chaine1 = chaine1 + chaine;		
+						
+		        if (pourconcentration != 1)
+		        {
+					chaine1 = chaine1 + "</select></td></tr><tr><td align='center'><br>";
+					chaine1 = chaine1 + "<input type='button' value='OK' ";
+					chaine1 = chaine1 + "onClick=\"" + sendto + "('" + nomDuChamp + "',document.getElementById('promptbox').value); document.getElementById('grandfond').parentNode.removeChild(document.getElementById('grandfond'));document.getElementById('prompt').parentNode.removeChild(document.getElementById('prompt'));\">"; 
+		
+					chaine1 = chaine1 + "<input type='button' value='Cancel'";
+					chaine1 = chaine1 + " onClick=\"" + sendto + "('',''); document.getElementById('" + nomDuChamp + "').checked=false;document.getElementById('grandfond').parentNode.removeChild(document.getElementById('grandfond'));document.getElementById('prompt').parentNode.removeChild(document.getElementById('prompt'));\"></td></tr></table>" ;
+		        }
+		        else
+		        {
+					chaine1 = chaine1 + "</select></td></tr><tr><td align='center'><br>";
+                    chaine1 = chaine1 + "<input type='button' value='OK' ";
+                    chaine1 = chaine1 + "onClick=\"" + sendto + "('" + nomDuChamp + "',document.getElementById('promptbox').value); document.getElementById('grandfond').parentNode.removeChild(document.getElementById('grandfond'));document.getElementById('prompt').parentNode.removeChild(document.getElementById('prompt'));\">"; 
+
+                    chaine1 = chaine1 + "<input type='button' value='Cancel'";
+                    chaine1 = chaine1 + " onClick=\"" + sendto + "('',''); document.getElementById('grandfond').parentNode.removeChild(document.getElementById('grandfond'));document.getElementById('prompt').parentNode.removeChild(document.getElementById('prompt'));\"></td></tr></table>" ;
+                }
+                
+				document.getElementById('prompt').innerHTML = chaine1;
+				document.getElementById("promptbox").focus();
+			} 
+			else
+			{
+				detailNomDuChamp = nomDuChamp.split(';');
+				nomDuChamp1= "A;" + nomDuChamp ;
+				nomDuChamp2= "I;" + nomDuChamp ;
+				document.getElementById(nomDuChamp1).innerHTML = detailNomDuChamp[4];
+				document.getElementById(nomDuChamp2).innerHTML = detailNomDuChamp[5];
+			}
+		} 
+        else
+		{
+			if (pourconcentration == 1)
+				alert ("Cette concentration n'est pas modifiable");
+		}
+    }  
+
+    function myfunction(cle,value) 
+    { 
+        index = document.getElementById('promptbox');
+        descMineure = (document.getElementById('promptbox').options[index.selectedIndex].text);
+
+        if(value.length<=0)		
+            return false;
+        else
+            majmin=value.split(';');
+        
+        laCle = 'A;' + cle;
+        document.getElementById(laCle).innerHTML="<input type=\"hidden\" name=\"hor[" + laCle + "][0]\" value=\"" + majmin[0] + "\"><b>" + majmin[0] + "</b>";
+        laCle = 'I;' + cle;
+
+        hyperlien = "<A href=javascript:void(); onclick=\"callprompt('" + cle + "','1')\";" + " onmouseover=\"return overlib('concentration " + descMineure + "',LEFT)\"; onmouseout=\"return nd();\">" + majmin[1] + "</a>";
+        document.getElementById(laCle).innerHTML="<input type=\"hidden\" name=\"hor[" + laCle + "][0]\" value=\"" + majmin[1] + "\"><b>" + hyperlien + "</b>";
+    } 
+</script>
+
+<?php
+//Ajout de nb_crd_prog > 0 et ind_prog_instit_attach = null dans le where #38047
+/*	On identifie les étudiants susceptibles de diplômer */    
+$sql = "update session.$t1 t 
+        set type_ses = 'OUI' where t.nb_crd_prog > 0 and t.ind_prog_instit_attach is null and exists
+            (select * 
+            from bilan_sess_prog b 
+            where
+                t.typ_dip != '1.0' and
+                t.cdperm = b.cdperm and
+                t.code_prog = b.code_prog and
+                t.no_session <= b.no_session and
+                t.ind_etat_prog in ('I','B') and
+                b.type_ses in ('V','W') $clauseDipl)";
+
+                      		 
+$sigare->executeSql($sql);     	
+    
+/*	On incorpore la remarque à l'admission	*/
+$sql = "update session.$t1 t from remarques_adm a
+        set remarque = remarque_adm 
+        where 
+            t.cdperm = a.cdperm and
+            t.code_prog = a.code_prog and
+            t.no_session = a.no_session and
+            t.code_majeure = a.code_majeure and
+            t.code_mineure = a.code_mineure";
+     		 
+$sigare->executeSql($sql);     	
+$adresse='                                                            ';
+$adresse_perso='                                                                                                    '; //19-01-2012 D.S.
+
+/*	On prépare le select final en tenant compte des critères de sélection */
+$sql = "declare global temporary table session.$t2 as 
+		    select t1.*,adr_etud_0,adr_etud_1,adr_etud_2,adr_etud_3,
+                code_pos_etud,tel_res_etud,adr_elect_etud='$adresse',
+                code_categ_etud,desc_categ_etud = '                                        ',
+                sexe_etud, adr_elect_perso='$adresse_perso',
+				tel_bur_etud,tel_bur_ext_etud,tel_cell_etud		
+		    from session.$t1 t1,etudiant e 
+		    where 
+                t1.cdperm = e.cdperm "; 
+
+if (isset($_REQUEST["sucept"]) and $_REQUEST["sucept"]=="on")
+	$sql .= " and type_ses = 'OUI' "; 
+
+if (isset($amerin) and $amerin=="on")
+	$sql .= " and code_categ_etud like 'A%' "; 
+ 
+
+$sql .= (strlen(trim($recom))!=0)?" and ind_recom_dipl ". 
+        (($recom!= "O")?" = '".$recom."' ":
+        "in ('O','A','R')")
+		:"";
+
+$sql .= " on commit preserve rows
+		  with norecovery";
+$sigare->executeSql($sql);     	
+
+$sql="update session.$t2 t2 
+        from adresses_cour_etud a
+        set adr_elect_etud=a.adresse_cour
+		where
+            t2.cdperm = a.cdperm";
+$sigare->executeSql($sql);
+
+//19-01-2012 D.S.
+$sql="update session.$t2 t2 
+      from etudiant e
+		  set adr_elect_perso=e.adr_elect_etud
+		  where t2.cdperm = e.cdperm";
+$sigare->executeSql($sql);
+
+$sql="update session.$t2 t2 
+      from categ_etud a
+		  set desc_categ_etud=a.desc_categ_etud
+		  where 
+        t2.code_categ_etud = a.code_categ_etud";
+$sigare->executeSql($sql);
+
+/* On calcule le nombre de cours inscrits SS résultats */
+$sql = "declare global temporary table session.$t3 as 
+		    select e.cdperm,e.code_prog,nb_result=count(e.sigle_cours)
+		    from session.$t2 t2, est_inscrit e
+		    where 
+                e.resultat_crs in ('Z','R',' ','I') and
+                sta_ins in ('A','N') and
+                t2.cdperm = e.cdperm and
+                t2.code_prog = e.code_prog and
+                t2.no_session <= e.no_session and t2.ind_etat_prog <> 'R'
+                $clauseDipl2
+		    group by e.cdperm,e.code_prog
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);  
+
+$sql = "update session.$t2 t2 
+		from session.$t3 t3
+		set crs_result = t3.nb_result
+		where 
+            t2.cdperm = t3.cdperm and
+		    t2.code_prog = t3.code_prog
+			and t2.ind_etat_prog <> 'R'	
+			";
+$sigare->executeSql($sql);  
+
+$sql = "delete from session.$t3";
+$sigare->executeSql($sql);  
+
+$sql = "insert into session.$t3  
+            select e.cdperm,e.code_prog,nb_result=count(e.sigle_cours)
+		    from session.$t2 t2, bordereaux_transf e
+		    where 
+                e.resultat in ('Z','R',' ','I') and
+                sta_ins in ('A','N') and
+                t2.cdperm = e.cdperm and
+                t2.code_prog = e.code_prog and
+                t2.no_session <= e.no_session and t2.ind_etat_prog <> 'R'
+                $clauseDipl2
+		    group by e.cdperm,e.code_prog";
+$sigare->executeSql($sql);  
+
+$sql = "update session.$t2 t2 
+	    from session.$t3 t3
+	    set crs_result = t2.crs_result + t3.nb_result
+	    where 
+            t2.cdperm = t3.cdperm and
+		    t2.code_prog = t3.code_prog
+			and t2.ind_etat_prog <> 'R'
+			";
+$sigare->executeSql($sql); 
+
+/* Création d'un tableau de ceux qui ont des sanctions graduées. */
+$tableSanction=array();
+$sql = "select t2.cdperm,t2.code_prog,b.no_session,desc_sanction_grad 
+        from bilan_sess_prog b, sanction_gradue s,session.$t2 t2
+		where 
+            b.cdperm = t2.cdperm and 
+            b.code_prog = t2.code_prog and 
+            b.no_session >= t2.no_session and
+			s.sanction_grad = b.sanction_grad
+		order by t2.cdperm,t2.code_prog,b.no_session";
+$sigare->executeSql($sql);
+
+while ($sigare->recordSuivant())
+{
+	$tableSanction[]=$sigare->Record;
+}
+?>
+
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+   	     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l'enseignement
+            le <B><?php echo $aujourdhui; ?></B>			
+	     </FONT>
+    </TD>
+  </TR>
+</TABLE>
+
+<?php
+if (strlen($p_cdperm) == 0) 
+{
+	if ($amerin == "on" and $codeProg=="TOUS")
+		echo '<P>Liste des &eacute;tudiants am&eacute;rindiens admis:</p> ';
+	else
+    {
+		echo  '<P>Liste des &eacute;tudiants admis ';
+		if ($flagCycle == "") {
+			if ($module!='0') 
+				echo  'au '. (($codeProg=="TOUS")?"module":"programme").': <BR><B>' . $nomLongPro . '</B></P>';
+			else 	
+				echo 'dans<BR><B> Tous les programmes <BR>Premier cycle et cycles supérieurs</B>';
+        }
+		else 
+			echo  'en <BR><B>'.$nomLongPro.'<BR>'.$identCycle.'</B></P>';
+	}
+}
+
+echo  '	
+<form name="Form1" method="POST" >
+<table width="100%" cellpadding=0>
+<tr bgcolor='.$Couleur_Menu.'>
+    <td width="25%"  align=left valign=top>&nbsp;&nbsp;
+        <A HREF="javascript:verifOk(\'liste_etud_chem.html?'.((strlen($p_cdperm) > 0)?"cdperm=$p_cdperm&ordre=cdperm":"order=cdperm").'&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">
+        	<img src="'.$url_app.'images/actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;Actualiser
+    </td>
+    <td colspan=2 width="75%" align=left valign=center></td>
+</tr>
+<tr>
+    <td align=left  colspan=2 width="75%">Afficher: <input type=checkbox name="affAdr" value="O" '.((isset($_REQUEST["affAdr"]))?"checked":"").'>&nbsp;Adresse&nbsp;&nbsp;<input type=checkbox name="affTel" value="O" '.((isset($_REQUEST["affTel"]))?"checked":"").'>&nbsp;T&eacute;l&eacute;phone</td>
+    <td width="25%" align=right><a href="'.$nomFich.'" target="_blank">Fichier EXCEL</a></td>
+</tr>
+</table>';
+
+echo  '
+<TABLE BORDER=2 width="100%">
+<TR>';
+   
+if ($cdperm == "")
+	echo  '<TH><A href="javascript:verifOk(\'liste_etud_chem.html?ordre=cdperm&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">CODE PERMANENT</A></TH>';
+else
+	echo  '<TH>CODE PERMANENT</TH>';	
+
+echo  '
+	<TH>NOM, PR&Eacute;NOM'.(($bigShot)?" (DCS)":"").'</TH>'.
+	((isset($_REQUEST["affAdr"]))?"<TH>ADRESSE</TH>":"").
+	((isset($_REQUEST["affTel"])=="O")?"<TH>T&Eacute;L&Eacute;PHONE</TH>":"");
+
+if ($amerin == "on") {
+	echo  '
+	    <TH>AM&Eacute;R</TH>';
+}
+
+/*	Si c'est pour un étudiant en particulier, on affiche le programme et le module */
+if (strlen($p_cdperm) > 0) 
+    echo '<TH>PROG</TH><TH>MODULE</TH>';
+else if ($codeProg=="TOUS") {
+	echo  '
+	    <TH><A href="javascript:verifOk(\'liste_etud_chem.html?ordre=prog&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">PROG</A></TH>';
+}
+
+/*	On peut trier sur plusieurs champs */
+if ($cdperm == "")
+{
+	echo '
+	    <TH><A href="javascript:verifOk(\'liste_etud_chem.html?ordre=maj&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">MAJ.</A></TH>
+	    <TH><A href="javascript:verifOk(\'liste_etud_chem.html?ordre=min&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">MIN.</A></TH>
+	    <TH><A href="javascript:verifOk(\'liste_etud_chem.html?ordre=sesa&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">TRIM. ADM.</A></TH>
+	    <TH><A href="javascript:verifOk(\'liste_etud_chem.html?ordre=nov&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">VER.</A></TH>
+		<TH>ÉTAT</TH>
+	    <TH><A href="javascript:verifOk(\'liste_etud_chem.html?ordre=cred&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">CR&Eacute;DITS R&Eacute;USSIS</A></TH>
+	    <TH><A href="javascript:verifOk(\'liste_etud_chem.html?ordre=moye&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">MOYENNE</A></TH>
+	    ';
+}else{
+	echo '
+	    <TH>MAJ.</TH>
+	    <TH>MIN.</TH>
+	    <TH>TRIM. ADM.</TH>
+	    <TH>VER.</TH>
+	    <TH>ÉTAT</TH>
+	    <TH>CR&Eacute;DITS R&Eacute;USSIS</TH>
+	    <TH>MOYENNE</TH>
+	';
+}
+echo '<TH>CRS SS RÉSULT.</TH>';
+
+if (strlen($p_cdperm) == 0) 
+   echo  '<TH>MULT. PROG.</TH>';
+
+/* Mathieu Landry 21-10-2013 
+ * Ajout d'une colonne Sanction à la fin du tableau
+ */
+echo  '
+    <TH>SUSC. DIPL.</TH>
+    <TH>RECOM. MOD.</TH>
+    <TH><A href="javascript:verifOk(\'liste_etud_chem.html?ordre=RECOM_REG&codeProg='.$codeProg.'\',\'\',\''.$bigShot.'\',\'2\',false,\'\')">RECOM. REG.</A></TH>
+    <TH>SANC. INF.</TH>
+</TR>';
+
+// On se prépare à écrire dans le fichier excel 
+$workbook =& new writeexcel_workbook($nomFich);
+$myxls =& $workbook->addworksheet('Tableau ');
+$heading  =& $workbook->addformat(array(
+                                        "bold"    => 1,
+                                        "color"   => 'blue',
+                                        "size"    => 10
+                                        ));
+
+$col_format =& $workbook->addformat(array(
+                                        "align" 	=> 'left'
+                                        ));
+
+$col_format_bold =& $workbook->addformat(array(
+                                        "align" 	=> 'left',
+                                        "bold"	=> 1
+                                        ));
+                                        
+$tit_col_format  =& $workbook->addformat(array(
+                                        "bold"    => 1,
+                                        "size"    => 9,
+                                        "align" 	=> 'vjustify',
+                                        "align" 	=> 'center',
+										"border"	=> 2
+                                        ));
+
+$tit_col_format_merg  =& $workbook->addformat(array(
+                                        "bold"    => 1,
+                                        "size"    => 12,
+                                        "align" 	=> 'vjustify',
+                                        "align" 	=> 'center',
+                                        "merge"	=> 1,
+                                        "border"	=> 2,
+                                        "text_wrap" => 1
+                                        ));
+
+$dec_format =& $workbook->addformat(array(
+										"num_format" => '#,##0.00',
+										"align"	=> 'center'
+                                        ));
+
+$dec_format2 =& $workbook->addformat(array(
+										"num_format" => '#,##0.000',
+										"align"	=> 'center'
+                                        ));
+
+$int_format =& $workbook->addformat(array(
+										"num_format" => '###',
+										"align"	=> 'center'
+                                        ));
+
+/*	On écrit les entêtes dans le fichier excel */
+if ($amerin == "on" and $codeProg=="TOUS")
+	$rec = 'LISTE DES ÉTUDIANTS AMÉRINDIENS ADMIS: ';
+else
+{
+	$rec= 'LISTE DES ÉTUDIANTS ADMIS ';
+	if ($flagCycle == "") 
+		$rec .= 'AU '. (($codeProg=="TOUS")?"MODULE":"PROGRAMME").': ' . $nomLongPro;
+	else 
+		$rec .= 'EN '.$nomLongPro.(($identCycle!="")?" - ".$identCycle:"");
+}
+
+$myxls->write(0, 0, $rec,$heading);
+
+$comptCol=0;
+$myxls->write(1, $comptCol, "CODE PERM.",$tit_col_format);
+$myxls->write(1, ++$comptCol, "NOM, PRÉNOM",$tit_col_format);
+$myxls->write(1, ++$comptCol, "NOM",$tit_col_format);
+$myxls->write(1, ++$comptCol, "PRÉNOM.",$tit_col_format);
+$myxls->write(1, ++$comptCol, "NOM, PRÉNOM(accentué)",$tit_col_format);
+$myxls->write(1, ++$comptCol, "NOM (accentué)",$tit_col_format);
+$myxls->write(1, ++$comptCol, "PRÉNOM(accentué)",$tit_col_format);
+
+if ($amerin == "on") {
+	$myxls->write(1, ++$comptCol, "CATEG AMÉR.",$tit_col_format);
+	$myxls->write(1, ++$comptCol, "DESC CATEG",$tit_col_format);
+}
+
+$myxls->write(1, ++$comptCol, "SEXE",$tit_col_format);
+$myxls->write(1, ++$comptCol, "CODE DCS",$tit_col_format);
+$myxls->write(1, ++$comptCol, "DESC DCS",$tit_col_format);
+$myxls->write(1, ++$comptCol, "CODE DELAI_DCS",$tit_col_format);
+$myxls->write(1, ++$comptCol, "DESC DELAI_DCS",$tit_col_format);
+$myxls->write(1, ++$comptCol, "ADRESSE",$tit_col_format);
+$myxls->write(1, $comptCol=$comptCol+5, "TÉLÉPHONE",$tit_col_format);
+$myxls->write(1, ++$comptCol, "TEL BUREAU",$tit_col_format);
+$myxls->write(1, ++$comptCol, "TEL BUREAU EXT",$tit_col_format); 
+$myxls->write(1, ++$comptCol, "TEL CELLULAIRE",$tit_col_format);
+$myxls->write(1, ++$comptCol, "COURRIER UQAC",$tit_col_format);
+$myxls->write(1, ++$comptCol, "PROG",$tit_col_format);
+$myxls->write(1, ++$comptCol, "NOM PROG.",$tit_col_format);
+$myxls->write(1, ++$comptCol, "MAJEURE",$tit_col_format);
+$myxls->write(1, ++$comptCol, "MINEURE",$tit_col_format);
+$myxls->write(1, ++$comptCol, "TRIM. ADM.",$tit_col_format);
+$myxls->write(1, ++$comptCol, "VER.",$tit_col_format);
+$myxls->write(1, ++$comptCol, "ÉTAT PROG.",$tit_col_format);
+$myxls->write(1, ++$comptCol, "CRÉDITS RÉUSSIS",$tit_col_format);
+$myxls->write(1, ++$comptCol, "MOYENNE",$tit_col_format);
+$myxls->write(1, ++$comptCol, "SANCTIONS",$tit_col_format);
+$myxls->write(1, ++$comptCol, "CRS SS RÉSULT",$tit_col_format);
+$myxls->write(1, ++$comptCol, "MULT. PROG.",$tit_col_format);
+$myxls->write(1, ++$comptCol, "SUSC. DIPL.",$tit_col_format);
+$myxls->write(1, ++$comptCol, "RECOM. MODULE",$tit_col_format);
+$myxls->write(1, ++$comptCol, "RECOM REGIST.",$tit_col_format); 
+$myxls->write(1, ++$comptCol, "SANC. INF.",$tit_col_format); /* Mathieu Landry 21-10-2013 Sanction Infraction */
+$myxls->write(1, ++$comptCol, "REMARQUE",$tit_col_format);
+$myxls->write(1, ++$comptCol, "COURRIER PERSO",$tit_col_format);
+
+/* 	On lit la table temporaire */     
+/* Mathieu Landry 15-10-2014 Ajout d'un DISTINCT afin déviter la duplication des données semblables */
+$sql=   "select DISTINCT t2.*,desc_majeure=ifnull(m.desc_majeure,' '),desc_mineure=ifnull(m.desc_mineure,' '),
+            nom_franc=ifnull(f.francis_nom_elev,' '),prenom_franc=ifnull(f.francis_prenom_elev,' '),
+            desc_delai_dcs=ifnull(d.desc_delai_dcs,' '),p.nom_long_pro, r.dern_maj
+	    from (session.$t2 t2
+        left join  majeure_mineure m on (t2.code_majeure = m.code_majeure and
+                                              t2.code_mineure=m.code_mineure and 
+                                              t2.code_prog = m.code_prog and
+                                              t2.no_session >= m.no_session and 
+                                             (t2.no_session <= m.no_session_fin or 
+                                              m.no_session_fin = ' '))) 
+        left join francisation f on (t2.cdperm=f.cdperm)
+        left join delai_dcs d on (t2.code_delai_dcs = d.code_delai_dcs)
+        left join programme p on (t2.code_prog = p.code_prog and 
+                                       t2.no_version_prog = p.no_version_prog)
+		left join session.validerecom r on (t2.cdperm=r.cdperm AND t2.no_session=r.no_session AND t2.code_prog=r.code_prog)
+        ";
+
+if (strlen($p_cdperm) > 0) 
+    $sql .= " order by cdperm, no_session desc";
+else
+    $sql .= " order by $tri";
+  	
+$comptLigne=2;
+$sigare->executeSql($sql);     	
+
+$chaineParam="";
+while ($sigare->recordSuivant()) {
+	$ind_etat_prog = $sigare->Record["ind_etat_prog"];	     	
+  	$noSession = $sigare->Record["no_session"];
+ 	$remarque = trim($sigare->Record["remarque"]);
+ 	$cdperm = $sigare->Record["cdperm"];
+ 	$nomEtud = trim($sigare->Record["nom_etud"]);
+ 	$prenomEtud = trim($sigare->Record["prenom_etud"]);
+ 	$nomFranc = trim($sigare->Record["nom_franc"]);
+ 	$prenomFranc = trim($sigare->Record["prenom_franc"]);
+	$nbCredReussis = $sigare->Record["nb_cred_reussis"];
+	$codeProg1 = $sigare->Record["code_prog"];
+	$nomLongPro = $sigare->Record["nom_long_pro"];
+	$noVersionProg = $sigare->Record["no_version_prog"];
+	$codeLieu = $sigare->Record["code_lieu"];
+	$codeMajeure = $sigare->Record["code_majeure"];
+	$codeMineure = $sigare->Record["code_mineure"];
+	$descMajeure = $sigare->Record["desc_majeure"];
+	$descMineure = $sigare->Record["desc_mineure"];
+	$sexe = $sigare->Record["sexe_etud"];
+	$codeDcs = $sigare->Record["code_dcs"];
+	$descDcs = $sigare->Record["desc_dcs"];
+	$codeDelaiDcs = $sigare->Record["code_delai_dcs"];
+	$descDelai = $sigare->Record["desc_delai_dcs"];
+	$moyenneCum = $sigare->Record["moyenne_cum"];
+	$codeModuleP = $sigare->Record["code_module_p"];
+	$cycleProg = $sigare->Record["cycle_prog"];
+	$typeSes = $sigare->Record["type_ses"];
+	$indRecomDipl = $sigare->Record["ind_recom_dipl"];
+	$indMultProg = $sigare->Record["ind_mult_prog"];
+	$adrEtud0 = $sigare->Record["adr_etud_0"];
+	$adrEtud1 = $sigare->Record["adr_etud_1"];
+	$adrEtud2 = $sigare->Record["adr_etud_2"];
+	$adrEtud3 = $sigare->Record["adr_etud_3"];
+	$codePostal = $sigare->Record["code_pos_etud"];
+	$telEtud = $sigare->Record["tel_res_etud"];
+	$tel_bur_etud = $sigare->Record["tel_bur_etud"];
+	$tel_bur_ext_etud = $sigare->Record["tel_bur_ext_etud"];
+	$tel_cell_etud = $sigare->Record["tel_cell_etud"];	
+	$crsResult = $sigare->Record["crs_result"];
+	$adr_elect_etud = $sigare->Record["adr_elect_etud"];
+	$adr_elect_perso = $sigare->Record["adr_elect_perso"];  //19-01-2012 D.S.
+	$codeCategEtud = $sigare->Record["code_categ_etud"];
+	$descCategEtud = $sigare->Record["desc_categ_etud"];
+	$dern_maj = $sigare->Record["dern_maj"];
+    $sanction_etud = ($sigare->Record["sanction_etud"] > 0 ? $sigare->Record["sanction_etud"] : 0); /* Mathieu Landry 21-10-2013 */
+
+    
+    /* si la moyenne cumulative est < 2.0 on met en gris */
+	echo '<TR valign=top '.(($moyenneCum > 0.0 and (($moyenneCum < 2.0 and $cycleProg ='1') or ($moyenneCum < 3.0 and $cycleProg != '1')))?" bgcolor=lightgrey":"").'>';
+	$pagea= "cdperm=$cdperm&type=prog&sess=$noSession&codeProg=$codeProg1&noVersionProg=$noVersionProg";
+
+    if ($amerin == "on" and ereg($codeProg1,$liste_prog_permis))
+		$flagBonModule=true;
+    /* Dans le cas où ce n'est pas pour un seul étudiant */
+	elseif ((strlen($p_cdperm) == 0 and $pagea != '' and $amerin != "on") or
+            ((strlen($p_cdperm) > 0) and (ereg($codeProg1,$liste_prog_permis) or trim($codeModuleP) == ''))) {
+        $flagBonModule=true; 
+    }
+	else 
+        $flagBonModule=false;
+			
+	if ($flagBonModule or $amerin == "on") /* le programme est dans le bon module */
+	{
+        /*	On met un hyperlien sur le code permanent pour appeler la partie de dossier voulue  */
+		$deb="javascript:verifOk(\'avoir.html?" . $pagea . "\',\'".$ind_etat_prog."\',\'".$bigShot."\',\'0\',$flagBonModule,\'";	
+		$dossier = $deb."dossier\');";
+		$adm=$deb."adm\');";
+		$relev=$deb."relev\');";
+		$chem=$deb."chem\');";
+		$grille=$deb."grille\');";
+                
+		echo '<TD ALIGN="LEFT"><A href="javascript:void()" onmouseover="return overlib(\''.
+                '<A href=&quot;'.$adm.'&quot;>Dossier d admission</A>'.(($ind_etat_prog=='I' or $ind_etat_prog == 'B')?'<br><A href=&quot;'.$relev.'&quot;>Relevé de notes</A><br><A href=&quot;'.$chem.'&quot;>Cheminement académique</A>':'').
+                '<br><A href=&quot;'.$grille.'&quot;>Grille horaire</A> '.
+                (($internationnaux == "on")?'<br><A href=&quot;suivi_statut_etranger.html?codePerm='.$cdperm.'&codeProg='.$codeProg1.'&noSessionAdm='.$noSession.((trim($codeMajeure)!="")?'&codeMajeure='.$codeMajeure:'').((trim($codeMineure)!="")?'&codeMineure='.$codeMineure:'').'&noVersionProg='.$noVersionProg.'&codeLieu='.$codeLieu.'&quot;>Suivi statut légal</A>':'').
+                '\',STICKY,CAPTION,\'Choisissez un hyperlien pour '.$cdperm.'\',CLOSETEXT,\'Sortir\',MOUSEOFF)" onmouseout="return nd();">' . $cdperm . '</A>';
+		
+        if (trim($remarque)!= "" and $indRecomDipl == 'R') 
+        {
+            /*	S'il y a recommandation de ne pas diplômer et une remarque, on va mettre un
+            icône permettant d'afficher la remarque		*/
+			echo  '<a href="javascript:alerte(\''.addslashes(trim($remarque)).'\')">
+				<img src="'.$url_app.'images/bouton-attention.gif" border="0" ALT="'.trim($remarque).'" title="'.trim($remarque).'" ></a>';
+		}
+        
+		echo  '</TD>';
+		$nb_lien++;
+	} else {	/* le programme n'est pas dans le bon module	*/
+        /*	Pour un seul étudiant */
+		$deb="javascript:verifOk(\'avoir.html?" . $pagea . "\',\'".$ind_etat_prog."\',\'".$bigShot."\',\'0\',false,\'";	
+		$grille=$deb."grille\');";
+
+        echo '<TD ALIGN="LEFT"><A href="javascript:void()" onmouseover="return overlib(\'<A href=&quot;'.$grille.'&quot;>Grille horaire</A> \',STICKY,CAPTION,\'Choisissez un hyperlien pour '.$cdperm.'\',CLOSETEXT,\'Sortir\',MOUSEOFF)" onmouseout="return nd();">' . $cdperm . '</A>';
+		echo  '</TD>';
+	}	
+    
+	echo '
+	    <TD ALIGN="LEFT" nowrap>' . $nomFranc . ', ' . trim($prenomFranc) . " (<A href=\"javascript:void()\" onmouseover=\"return overlib('".addslashes(trim($descDcs))."',WIDTH,150);\" onmouseout=\"return nd();\">".$codeDcs."</A>)</TD>";
+    
+	if (isset($_REQUEST["affAdr"]))
+        echo  "<TD ALIGN=\"LEFT\" nowrap>".((trim($adrEtud0)!="")?"$adrEtud0<br>":"")."$adrEtud1<br>$adrEtud2<br>$adrEtud3<br>$codePostal</td>";
+    
+	if (isset($_REQUEST["affTel"]))
+		echo  "<TD ALIGN=\"LEFT\" nowrap>".((trim($telEtud)!="")?"(".substr($telEtud,0,3).")".substr($telEtud,3,3)."-".substr($telEtud,6,4):"&nbsp;")."</td>";
+    
+	if ($amerin == "on") 
+        echo '<TD ALIGN="CENTER">' . " <A href=\"javascript:void()\" onmouseover=\"return overlib('".addslashes(trim($descCategEtud))."',WIDTH,150);\" onmouseout=\"return nd();\">".$codeCategEtud."</A></TD>";
+
+	if (strlen($p_cdperm) > 0) 
+        echo  ' <TD ALIGN="CENTER">' . $codeProg1 . '</TD>
+                <TD ALIGN="CENTER">' . $codeModuleP . '</TD>';
+	else if ($codeProg == "TOUS") 
+        echo  '<TD ALIGN="CENTER">' . " <A href=\"javascript:void()\" onmouseover=\"return overlib('".addslashes(trim($nomLongPro))."',WIDTH,150);\" onmouseout=\"return nd();\">".$codeProg1.'</A></TD>';
+    
+    # MAJEURE - MIENEUR
+	echo '<TD id="'."A;$cdperm;$codeProg1;$noVersionProg;$noSession;$codeMajeure;$codeMineure;$dern_maj".'" ALIGN="CENTER">' .  
+    (
+      (trim($codeMajeure) == "")?"&nbsp;":
+        (
+      	(trim($descMajeure)=="" or trim($descMajeure==null))?"$codeMajeure"
+      		:"<A href=\"javascript:void();\" onmouseover=\"return overlib('".
+                addslashes(trim($descMajeure))."',LEFT);\" onmouseout=\"return nd();\">".
+                $codeMajeure."</a>"
+        )
+        
+       ) . '</TD>';
+    
+    echo '
+	    <TD id="'."I;$cdperm;$codeProg1;$noVersionProg;$noSession;$codeMajeure;$codeMineure;$dern_maj".'" ALIGN="CENTER">' ; 
+    
+    echo  
+     (
+       (trim($codeMineure) == "")?"&nbsp;":
+      	"<A href=\"javascript:void();\"" . 
+        ((trim($indRecomDipl) == '')?" 
+      		onclick=\"callprompt('$cdperm;$codeProg1;$noVersionProg;$noSession;$codeMajeure;$codeMineure;$dern_maj','1')\"; "
+      		:"onclick= \"alert('Impossible de modifier la concentration, l\'étudiant a déjà été recommandé.')\";") 
+     	
+     	.	" onmouseover=\"return overlib('"
+       . (
+       	(trim($descMineure)=="" or trim($descMineure==null))?"Sans concentration":
+       		addslashes(trim($descMineure))
+         ).
+         	"',LEFT);\" onmouseout=\"return nd();\">".
+       	$codeMineure."</a>"
+       ) . '</TD>
+
+	    <TD ALIGN="CENTER">' . $noSession . '</TD>
+		<TD ALIGN="CENTER">' . $noVersionProg . '</TD>
+	    <TD ALIGN="CENTER">'. $ind_etat_prog .'</TD>
+	    <TD ALIGN="CENTER">' . $nbCredReussis . '</TD>';
+
+    /* affichage des sanctions */	
+    $commentSanct="";
+
+    //	if ($moyenneCum >0.0 and $moyenneCum < 2.0){
+	for ($i=0;$i<count($tableSanction);$i++)
+	{	
+		if ($tableSanction[$i]["cdperm"]== $cdperm and $tableSanction[$i]["code_prog"]==$codeProg1)
+			$commentSanct.= " ".$tableSanction[$i]["no_session"]." ".trim($tableSanction[$i]["desc_sanction_grad"]).'<br>';	
+	}
+
+    //if ($commentSanct=="") $commentSanct="Aucune sanction";
+	if ($commentSanct != "")
+		echo '<TD ALIGN="CENTER">' ."<A href=\"javascript:void()\" onmouseover=\"return overlib('".$commentSanct."',WIDTH,150);\" onmouseout=\"return nd();\">".$moyenneCum."</A>";
+	else
+        echo '<TD ALIGN="CENTER">' . $moyenneCum;
+	
+	echo '</TD>
+            <TD ALIGN="CENTER">';
+    
+	if ($crsResult != 0 and $flagBonModule)
+	   	echo  '<A href="javascript:popUp(\'liste_cours_etud_ss_result.html?codeProg='.$codeProg1.'&cdperm='.$cdperm.'&trimAdm='.$noSession.'&trimDipl='.$trimDipl.'\')" onmouseover="return overlib(\'Cours dont les cotes finales ne sont pas encore entrées\')" onmouseout="return nd();">' . $crsResult . '</A>';
+	else 
+		echo  $crsResult;
+	
+    echo  '</TD>';
+	
+    if (strlen($p_cdperm) == 0) 
+	{
+        /*	Si l'étudiant est admis à plus d'un programme, on met un hyperlien sur cet
+            indicateur pour permettre de rappeler cette page avec comme paramètre le code
+            permanent de l'étudiant en question	*/
+		echo  '
+            <TD ALIGN="CENTER">' . 
+            (($indMultProg=="M")?"<A href=\"javascript:blanchirChamp('".$cdperm."');verifOk('liste_etud_chem.html?genre=$genre&ordre=sesa&codeProg=$codeProg1&noVersionProg=$noVersionProg&cdperm=$cdperm','','$bigShot','0',false,'')\" onmouseover=\"return overlib('Pour voir les programmes de l\'étudiant')\" onmouseout=\"return nd();\">*</A>":"&nbsp;")
+            . '</TD>';
+	}
+
+	echo  '<TD ALIGN="CENTER">' . (($typeSes=="OUI")?"$typeSes":"&nbsp;") . '</TD>
+	       <TD ALIGN="CENTER">';
+    
+	if (($ind_etat_prog == 'I' or $ind_etat_prog == 'B') and ($nbCredReussis > 0 or $typeSes=="OUI")) 
+	{
+        /*	un checkbox pour la recommandation par le module */
+		if (trim($indRecomDipl) == '') 
+        {
+            $flagRecomMod=false;
+			if (isset($_REQUEST["hor"]) and $maj=='2') 
+			{
+				reset($hor);
+				while(list($cle,$valeur)=each($hor)) 
+				{
+					$elements=explode(";",$cle); /* M ou R;$cdperm;$codeProg;$noVersionProg;$noSession */
+					if ($elements[0]=='M')
+					{     
+                        /*	recommandation par le module */
+						if (($valeur[0] == 'O' || $valeur[0]=='on') and $elements[1] == $cdperm and 
+						     $elements[2] == $codeProg1 and $elements[3] == $noVersionProg and 
+                             $elements[4] == $noSession )
+						{ 
+						 	$flagRecomMod = true;
+						}
+					}
+				}
+			}    		
+	    	
+            if ($flagBonModule and $peutRecom) 
+			{
+			 	echo  '<input type="checkbox" name= "hor[M;'."$cdperm;$codeProg1;$noVersionProg;$noSession;$codeMajeure;$codeMineure;$dern_maj".'][0]" '.
+                      'id="'."$cdperm;$codeProg1;$noVersionProg;$noSession;$codeMajeure;$codeMineure;$dern_maj".'" '.(($flagRecomMod)?"checked ":"").' onclick="if(checkDecision(\''. $codeDcs .'\')) { callprompt('."'$cdperm;$codeProg1;$noVersionProg;$noSession;$codeMajeure;$codeMineure;$dern_maj','0'".'); } else this.checked=false";></TD>';
+			}
+	 		else
+				echo '&nbsp;</TD>';
+            
+            echo '<TD>&nbsp;</TD>';
+		} 
+		else  
+		{
+			echo  'OUI</td>
+				  <td>';
+			
+			if ($bigShot and $peutRecom) 
+       		{
+                /*	S'il y a lieu, un selectList pour la recommandation par le bureau du registraire 
+                avec la pose d'une question s'il y a refus	*/
+				if (isset($_REQUEST["hor"]) and $maj=='2') 
+          		{
+					reset($hor);
+					while(list($cle,$valeur)=each($hor)) 
+            		{
+						$elements=explode(";",$cle); /* M ou R;$cdperm;$codeProg;$noVersionProg;$noSession */
+	
+					  	if ($elements[0] =="R") 
+	               		{
+                            /* 
+                            Recommandation par le registraire	
+
+                            $valeur[0] : 	O = recommandé par le module; 
+                                            A = Accepté par le registraire
+                                            R = Refusé par le registraire
+                            */
+					    	if (($valeur[0] == 'O' || $valeur[0] == 'R' || $valeur[0] == 'A') and 
+					    	     $elements[1] == $cdperm and $elements[2] == $codeProg1 and 
+					    		 $elements[3] == $noVersionProg and $elements[4] == $noSession )
+                            {
+							    $indRecomDipl = $valeur[0];
+							    $remarque = $valeur[1];
+					    	}
+					  	}
+					}
+				}
+
+				echo  
+                    '<select name="hor[R;'."$cdperm;$codeProg1;$noVersionProg;$noSession;$codeMajeure;$codeMineure;$dern_maj".'][0]" onchange="questionne(this,\''.addslashes($remarque).'\')">
+                        <OPTION '.(($indRecomDipl=="O")?"selected":"") .' VALUE="O"><font size=-4>OUI-NON</font>
+                        <OPTION '.(($indRecomDipl=="A")?"selected":"") .' VALUE="A"><font size=-4>OUI</font>
+                        <OPTION '.(($indRecomDipl=="R")?"selected":"") .' VALUE="R"><font size=-4>NON</font>
+                    </select><input type="hidden" name="hor[R;'."$cdperm;$codeProg1;$noVersionProg;$noSession;$codeMajeure;$codeMineure;$dern_maj".'][1]" value="'.$remarque.'"> 
+                    </td>'; 		
+            } 
+      		else 
+      		{
+				if ($indRecomDipl == 'A') 
+			    	echo 'OUI';
+				elseif ($indRecomDipl == 'R')
+				    echo 'NON';
+				else 
+                    echo '&nbsp;';
+			}
+			
+            echo  '</td>';
+		}
+	} 
+    else 
+        echo  '&nbsp;</td><td>&nbsp;</td>';
+
+    /* Mathieu Landry
+     * Ajout de la colonne Sanc. Inf. et ajouter un checkbox si l'utilisateur fait partie de la liste d'accès sanction_etud
+     */
+    echo "<td align='center'>";
+    
+    $d = date("Y");
+    if(verifAcl('sanction_etud')) 
+    {
+        echo '<input value=1 type="checkbox" name="hor[S;'."$cdperm;$codeProg1;$noVersionProg;$noSession;$codeMajeure;$codeMineure;$dern_maj;$d".'][0]" '. (($sanction_etud > 0) ? "checked " : "").' onclick=\'if(this.checked==false) document.getElementById("sanction_etud_'. $cdperm .'").disabled = false; else document.getElementById("sanction_etud_'. $cdperm .'").disabled = true;\'> '.
+             '<input type="hidden" id="sanction_etud_'. $cdperm .'" value=0 name="hor[S;'."$cdperm;$codeProg1;$noVersionProg;$noSession;$codeMajeure;$codeMineure;$dern_maj;0".'][0]" DISABLED>';
+    }
+    else
+        echo ($sanction_etud > 0 ? "OUI" : "NON");
+    
+    echo "</td></tr>";
+    
+	$nb_occ++;
+	if ($cdperm != $cdperm_prec) {
+		$nb_etud++;
+		$cdperm_prec = $cdperm;
+	}
+
+	$commentSanct=eregi_replace("<br>"," - ",$commentSanct);
+
+    /*	On enregistre l'information affichée dans le fichier excel */
+	$comptCol=0;
+	$myxls->write($comptLigne, $comptCol, eregi_replace(":", " ", $cdperm),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $nomEtud) . ", " . eregi_replace(":", " ", $prenomEtud),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $nomEtud),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $prenomEtud),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $nomFranc) . ", " . eregi_replace(":", " ", $prenomFranc),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $nomFranc),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $prenomFranc),$col_format);
+	if ($amerin == "on") {
+		$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $codeCategEtud),$col_format);
+		$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $descCategEtud),$col_format);
+	}
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $sexe),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $codeDcs),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $descDcs),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $codeDelaiDcs),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $descDelai),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $adrEtud0),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $adrEtud1),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $adrEtud2),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $adrEtud3),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $codePostal),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $telEtud),$col_format);	
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $tel_bur_etud),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $tel_bur_ext_etud),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $tel_cell_etud),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $adr_elect_etud),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $codeProg1),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $nomLongPro),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $descMajeure),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $descMineure),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $noSession),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $noVersionProg),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $ind_etat_prog),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $nbCredReussis),$int_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $moyenneCum),$dec_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $commentSanct),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $crsResult),$int_format);
+	$myxls->write($comptLigne, ++$comptCol, (($indMultProg=="M")?"OUI":""),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $typeSes),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, ((trim($indRecomDipl) != '')?"OUI":""),$col_format);
+		
+	if ($indRecomDipl=='A') 
+		$rec = "OUI";
+	elseif ($indRecomDipl == 'R')
+		$rec = "NON";
+    else 
+        $rec = "";
+
+	$myxls->write($comptLigne, ++$comptCol, $rec,$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $remarque),$col_format);
+	$myxls->write($comptLigne, ++$comptCol, eregi_replace(":", " ", $adr_elect_perso),$col_format); //19-01-2012 D.S.
+
+	
+	$comptLigne++;
+}; /* while */
+     
+if ($nb_occ == 0)
+	echo("<p align=center> Aucune occurence trouvée"); 
+else {
+	echo '
+        </table>
+        <center><br><input type="button" name="soumet" value="Enregistrer" onclick="verifOk(\'liste_etud_chem.html?ordre='.$ordre.'&codeProg='.$codeProg.'&noVersionProg='.$noVersionProg.'&cdperm='.$p_cdperm.'\',\''.$ind_etat_prog.'\',\''.$bigShot.'\',\'1\',false,\'\');">
+        <br>';
+    
+	echo (isset($_REQUEST["sucept"]))?'<input type="hidden" name="sucept" value="on">':'';
+	echo (isset($_REQUEST["recom"]))?'<input type="hidden" name="recom" value="'.$_REQUEST["recom"].'">':'';
+	echo '
+        <input type="hidden" name="operateur"  value="'.$_REQUEST["operateur"].'">
+        <input type="hidden" name="nbCredR"  value="'.$_REQUEST["nbCredR"].'">
+        <input type="hidden" name="operateur2"  value="'.$_REQUEST["operateur2"].'">
+        <input type="hidden" name="operateur3"  value="'.$_REQUEST["operateur3"].'">
+        <input type="hidden" name="trimAdm"  value="'.$trimAdm.'">
+        <input type="hidden" name="trimDipl"  value="'.$trimDipl.'">
+        <input type="hidden" name="module"  value="'.$module.'">
+        <input type="hidden" name="majeure"  value="'.$majeure.'">
+        <input type="hidden" name="cdperm"  value="'.$p_cdperm.'">
+        <input type="hidden" name="min"  value="'.$min.'">
+        <input type="hidden" name="amerin"  value="'.$amerin.'">
+        <input type="hidden" name="internationnaux"  value="'.$internationnaux.'">
+        <input name="liste_prog_permis" value="'.$liste_prog_permis.'" type=hidden>
+        <font size=-3><b>Important! Ne cliquez qu\'une seule fois pour enregistrer vos modifications</b></font>
+        </form></basefont></center>';
+	echo ('<p>Nombre d\'étudiants: ' . $nb_etud . '<br>Nombre d\'occurences: ' . $nb_occ );
+}
+
+$workbook->close();
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

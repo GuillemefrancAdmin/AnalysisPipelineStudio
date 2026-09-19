@@ -1,0 +1,94 @@
+<?
+session_start();
+
+//ajout du gestionnaire d'erreur
+include("../gestion_erreurs.php");	
+$gestion_erreur = new GestionErreur("messages.txt");
+
+//configurer des erreurs sur des éléments
+$gestion_erreur->SetError("txt_nom");
+$gestion_erreur->SetError("txt_prenom");
+$gestion_erreur->SetError("p_slct_ville");
+$gestion_erreur->SetError("p_radio_sexe");
+
+//valider et enregistrer
+if(trim($_POST["sender"]) != "")
+	include("formulaire_validation.html");
+?>
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+	
+<head>	
+	<!-- Feuille de style -->
+	<style type="text/css">
+		form{width:500px;}
+		fieldset{margin-bottom:10px;}
+		form p{margin:0;}
+		
+		#field_nom_prenom input{display:block;}
+		
+		#p_slct_ville{width:150px;}
+		#slct_ville{width:150px;}
+		
+		#p_radio_sexe{width:75px;}
+		#p_radio_sexe input{display:inline;}
+	</style>
+	
+	<script type="text/javascript">
+	
+	function ValidationForm()
+	{			
+		document.form1.sender.value = "enregistrer";
+		document.form1.submit();
+	}
+	
+	</script>
+		
+</head>
+
+<body>
+	<form name="form1" method="post" action="<?=$_SERVER["PHP_SELF"];?>">
+		<input type="hidden" name="sender" value= ""/>
+		
+		<fieldset id="field_nom_prenom">
+		<legend>Nom</legend>
+			<label for="txt_nom">Nom</label>
+			<input type="text" name="txt_nom" id="txt_nom" value="<?=$vars["txt_nom"];?>" />
+	
+			<label for="txt_prenom">Prenom</label>
+			<input type="text" name="txt_prenom" id="txt_prenom" value="<?=$vars["txt_prenom"];?>" />
+		</fieldset>
+		
+		<fieldset>
+		<legend>Coordonnées</legend>
+			<label for="slct_ville">Ville</label>
+			<p id="p_slct_ville">
+			<select name="slct_ville" id="slct_ville">
+				<option value=""></option>
+				<option value="Chicoutimi" <?=($vars["slct_ville"] == "Chicoutimi" ? "selected" : "");?> >Chicoutimi</option>
+				<option value="Jonquière" <?=($vars["slct_ville"] == "Jonquière" ? "selected" : "");?>>Jonquière</option>
+				<option value="Alma" <?=($vars["slct_ville"] == "Alma" ? "selected" : "");?>>Alma</option>
+			</select>
+			</p>
+		</fieldset>
+		
+		<fieldset>
+		<legend>Autres</legend>
+			<label for="radio_sexe">Sexe</label>
+			<p id="p_radio_sexe">
+			<input type="radio" name="radio_sexe" id="radio_sexe" value="M" <?=($vars["radio_sexe"] == "M" ? "checked" : "");?> />M
+			<input type="radio" name="radio_sexe" id="radio_sexe" value="F" <?=($vars["radio_sexe"] == "F" ? "checked" : "");?> />F
+			</p>
+		</fieldset>
+		
+		<input type="button" value="Enregistrer" onclick="ValidationForm();" />
+	</form>
+	
+	<?
+	//afficher les erreurs
+	$gestion_erreur->ShowError();
+	?>
+</body>
+
+</html>

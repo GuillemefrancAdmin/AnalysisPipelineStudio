@@ -1,0 +1,123 @@
+
+/*type classes */
+
+table.tab_list_trim {width:100%;margin-left:50px;margin-bottom:5px;}
+table.tab_list_trim td {border-right:1px #999 solid; border-bottom:1px #999 solid; padding:5px;}
+table.tab_list_trim th {border-right:1px #999 solid; border-bottom:3px #999 solid; padding:5px; }
+table.tab_list_trim {border-top:1px #999 solid; border-left:1px #999 solid; }
+
+
+
+table.tab_list_trim_ombrage{width:100%;margin-left:50px;margin-bottom:5px;}
+table.tab_list_trim_ombrage td {border-right:1px #999 solid; border-bottom:1px #999 solid; padding:5px;background-color:#F2EAEA;}
+table.tab_list_trim_ombrage th {border-right:1px #999 solid; border-bottom:3px #999 solid; padding:5px; background-color:#999999;}
+table.tab_list_trim_ombrage {border-top:1px #999 solid; border-left:1px #999 solid; }
+
+
+
+
+
+
+/*Style pour section Fiche individuelle de suivi du statut légal des étudiants internationaux*/
+
+table#etud_infochamps{width:800px;margin-bottom:5px;}
+table#etud_infochamps td {font-size:15px; padding:1px;}
+table#etud_infochamps tr {font-size:15px; padding:1px;}
+
+
+
+
+
+
+
+/*Style pour section document couleur bleue*/
+
+h2#doc_centre{text-align:center;color: #FFFFFF; background-color:#002DDB}
+
+
+h3#doc_titredoc{text-align:left;color: #FFFFFF; background-color:#002DDB;margin-top:5px}
+h3#doc_titredoc_ombrage{text-align:left;color: #000000; background-color:#999999;margin-top:5px}
+
+
+
+a#link_delete{color: red;font-weight:bold ;}
+ 
+
+table#tab_doc_infochamps{width:100%;margin-left:50px;margin-bottom:5px;}
+table#tab_doc_infochamps td {font-size:15px; padding:1px;}
+table#tab_doc_infochamps tr {font-size:15px; padding:1px;}
+
+
+table.tab_modif_doc{width:100%;margin-left:50px;margin-bottom:5px;border-top:1px #999 solid; border-left:1px #999 solid;}
+table.tab_modif_doc th {border-right:1px #999 solid; color: #FFFFFF; border-bottom:3px #999 solid; padding:5px; background-color:#002DDB;}
+table.tab_modif_doc td {border-right:1px #999 solid; border-bottom:1px #999 solid; padding:5px;}
+
+select#idselectcommenttrim {width:100%;}
+
+select#idcbo_modif_comment{width:300px;}
+select#idcbo_modif_comment_ass_mal{width:300px;}
+
+div.affiche_complet{text-align:right; width:100%; margin-left:50px; margin-bottom:5px;margin-top:0px;}
+
+
+
+
+
+
+
+/*Style pour section bourses couleur verte*/
+
+
+h2#bourse_centre{text-align:center;color: #FFFFFF; background-color:#938953;}
+
+table.tab_info_bourse{width:800px;margin-bottom:5px;border-style: solid; border-width: 1px;  border-color: #000000;background-color:#938953;}
+table.tab_info_bourse td {width:200px;font-weight:bold;font-size:15px; padding:1px;background-color:#938953;}
+table.tab_info_bourse tr {font-size:15px; padding:1px;background-color:#938953;}
+
+
+table#tab_modif_bourse{width:100%;margin-left:50px;margin-bottom:5px;border-top:1px #999 solid; border-left:1px #999 solid;}
+table#tab_modif_bourse th {border-right:1px #999 solid; color: #FFFFFF; border-bottom:3px #999 solid; padding:5px;background-color:#938953;}
+table#tab_modif_bourse td {border-right:1px #999 solid; border-bottom:1px #999 solid; padding:5px;}
+
+
+
+
+
+
+
+
+
+/*Style pour section statut couleur rouge*/
+
+h2#statut_centre{text-align:center;color: #FFFFFF; background-color:#A20000;}
+
+
+table#tab_modif_statut{width:100%;margin-left:50px;margin-bottom:5px;border-top:1px #999 solid; border-left:1px #999 solid;}
+table#tab_modif_statut th {border-right:1px #999 solid; color: #FFFFFF; border-bottom:3px #999 solid; padding:5px; background-color:#A20000;}
+table#tab_modif_statut td {border-right:1px #999 solid; border-bottom:1px #999 solid; padding:5px;}
+
+
+table#tab_statut_etud{width:500px;margin-left:50px;margin-bottom:5px;}
+table#tab_statut_etud td {border-right:1px #999 solid; border-bottom:1px #999 solid; padding:5px;}
+table#tab_statut_etud th {border-right:1px #999 solid; border-bottom:3px #999 solid; padding:5px; }
+table#tab_statut_etud {border-top:1px #999 solid; border-left:1px #999 solid; }
+
+
+
+
+
+p.messageerreur{width:600px; border-style:solid; border-width:5px; font-size: 18px; font-style: bold; color: red; margin-left:3px;}
+
+
+
+/*Style dans la page suivi_statut_etranger_popup.html*/
+
+table.tab_popup_page {width:500px;margin-left:50px;margin-bottom:5px;text-align:center;}
+table.tab_popup_page td {border-right:1px #999 solid; border-bottom:1px #999 solid; padding:5px;}
+table.tab_popup_page th {border-right:1px #999 solid; border-bottom:3px #999 solid; padding:5px; }
+table.tab_popup_page {border-top:1px #999 solid; border-left:1px #999 solid; }
+
+
+
+div#btn_close_container{text-align:center;width:600px;};
+

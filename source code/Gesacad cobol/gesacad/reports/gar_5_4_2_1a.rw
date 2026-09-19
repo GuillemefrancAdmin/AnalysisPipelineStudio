@@ -1,0 +1,275 @@
+   /*  
+      Modifications:
+
+*       04-07-29        A.D.    - Ajustement de la longueur du rapport de
+*                                 61 à 49 pour permettre l'impression en
+*                                 format PDF.
+        
+      gar_5_4_2_1a - ACTIVITÉS D'ENSEIGNEMENT SELON LE NOMBRE DE CRÉDITS
+      =================================================================
+		(total pour l'année par dépt)
+   */
+
+.name 	GAR_5_4_2_1a
+.output gar_5_4_2_1a.lis
+.QUERY	retrieve (TT_T_5425.all, departement.desc_dept, 
+			nb_total=
+				TT_T_5425.nb_reg
+				+ TT_T_5425.nb_ant
+				+ TT_T_5425.nb_appoint
+				+ TT_T_5425.nb_autre,
+			sess_deb = min (TT_T_5421.no_session),
+			sess_fin = max (TT_T_5421.no_session)
+		  )
+		where
+			TT_T_5425.no_dept = departement.no_dept
+
+.sort	no_dept, cycle_cours, nb_credits
+
+.formfeeds
+
+.header	REPORT
+	.pl 49
+	.leftmargin 1
+	.rightmargin 132
+
+.head	PAGE
+	.nl 
+	.pr 	"UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+	.rt
+	.pr 	"PAGE:" ,page_number(f3)
+	.nl 
+	.ce
+	.pr 	"ACTIVITÉS D'ENSEIGNEMENT SELON LE NOMBRE DE CRÉDITS"
+	.nl
+	.pr 	"(GAR_5_4_2)"
+  	.ce .pr "SOMMAIRE ANNUEL PAR DÉPARTEMENT"
+	.rt
+	.pr  	current_date(d'03/02/1901')
+	.NL
+	.ce .pr left(sess_deb,4)(c4) "-" left(sess_fin,4)(c4)
+	.nl 2
+
+.head	no_dept 
+	.newpage
+	.u
+	.pr	"DÉPARTEMENT: " desc_dept
+	.nl 2 .u
+	.pr 	"TRIMESTRES:  ÉTÉ " left(sess_deb,4)(c4)
+	.pr	", AUTOMNE " left(sess_deb,4)(c4)
+	.pr 	", HIVER " left(sess_fin,4)(c4)
+	.nl 2 .nou
+	.t 40
+	.pr	"PMUA       TÂCHES       PMUA       AUTRES              TOTAL                   TÂCHES"
+	.nl
+	.t 40
+	.pr	"RÉG.     ANTICIPÉES    APPOINT    PERSONNES                                   REPORTÉES"
+
+.head	cycle_cours
+	.if line_number > 35    .then
+		.newpage
+		.u
+		.pr	"DÉPARTEMENT: " desc_dept
+		.nl 2 .u
+		.pr 	"TRIMESTRES:  ÉTÉ " left(sess_deb,4)(c4)
+		.pr	", AUTOMNE " left(sess_deb,4)(c4)
+		.pr 	", HIVER " left(sess_fin,4)(c4)
+		.nl 2 .nou
+		.t 40
+		.pr	"PMUA       TÂCHES       PMUA       AUTRES              TOTAL                   TÂCHES"
+		.nl
+		.t 40
+		.pr	"RÉG.     ANTICIPÉES    APPOINT    PERSONNES                                   REPORTÉES"
+		.nl 2
+	.endif
+
+	.nl
+	.u
+	.pr	"CYCLE: " cycle_cours
+	.nou
+	.nl
+
+.detail
+	.if line_number > 35    .then
+		.newpage
+		.u
+		.pr	"DÉPARTEMENT: " desc_dept
+		.nl 2 .u
+		.pr 	"TRIMESTRES:  ÉTÉ " left(sess_deb,4)(c4)
+		.pr	", AUTOMNE " left(sess_deb,4)(c4)
+		.pr 	", HIVER " left(sess_fin,4)(c4)
+		.nl 2 .nou
+		.t 40
+		.pr	"PMUA       TÂCHES       PMUA       AUTRES              TOTAL                   TÂCHES"
+		.nl
+		.t 40
+		.pr	"RÉG.     ANTICIPÉES    APPOINT    PERSONNES                                   REPORTÉES"
+		.nl 2
+	.endif
+	.nl
+	.if nb_credits = 99.     .then
+		.pr	"SUPERVISION (EN ÉQUI-"
+	.else
+		.pr	"COURS DE " nb_credits ("zn.n")
+		.if nb_credits > 1.00    .then
+			.pr	" CRÉDITS"
+		.else
+			.pr	" CRÉDIT"
+		.endif
+	.endif
+	.t 37
+	.pr
+		nb_reg ("zzzz.zz") "     " 
+		nb_ant ("zzzz.zz") "     " 
+		nb_appoint ("zzzz.zz") "      "
+		nb_autre ("zzzz.zz") "          "
+		nb_total ("zzzzzn.nn") "                 "
+		nb_rep ("zzzz.zz")
+
+	.nl
+	.if nb_credits = 99.      .then
+		.pr	"VALENT DE 3 CRÉDITS)"
+	.endif
+
+
+.footer	cycle_cours
+	.if line_number > 35    .then
+		.newpage
+		.u
+		.pr	"DÉPARTEMENT: " desc_dept
+		.nl 2 .u
+		.pr 	"TRIMESTRES:  ÉTÉ " left(sess_deb,4)(c4)
+		.pr	", AUTOMNE " left(sess_deb,4)(c4)
+		.pr 	", HIVER " left(sess_fin,4)(c4)
+		.nl 2 .nou
+		.t 40
+		.pr	"PMUA       TÂCHES       PMUA       AUTRES              TOTAL                   TÂCHES"
+		.nl
+		.t 40
+		.pr	"RÉG.     ANTICIPÉES    APPOINT    PERSONNES                                   REPORTÉES"
+		.nl 
+	.endif
+
+	.t 32
+	.pr	"   --------------------------------------------------------------------              -----------"
+	.nl
+	.t 37
+	.pr
+		sum (nb_reg) ("zzzz.zz") "     "
+		sum (nb_ant) ("zzzz.zz") "     "
+		sum (nb_appoint) ("zzzz.zz") "      "
+		sum (nb_autre) ("zzzz.zz") "          "
+		sum (nb_total) ("zzzzzn.nn") "                 "
+		sum (nb_rep) ("zzzz.zz")
+	.nl 2
+	.t 37
+	.pr
+		100 * sum (nb_reg) / sum (nb_total) ("zzzz.zz") 
+	.if	(100 * sum (nb_reg) / sum (nb_total) ) > 0 .then
+			.pr "%    "
+	.else
+			.pr "     "
+	.endif
+
+	.pr	100 * sum (nb_ant) / sum (nb_total) ("zzzz.zz") 
+	.if	(100 * sum (nb_ant) / sum (nb_total) ) > 0 .then
+			.pr "%    "
+	.else
+			.pr "     "
+	.endif
+
+	.pr	100 * sum (nb_appoint) / sum (nb_total) ("zzzz.zz") 
+	.if	(100 * sum (nb_appoint) / sum (nb_total) ) > 0 .then
+			.pr "%     "
+	.else
+			.pr "      "
+	.endif
+
+	.pr	100 * sum (nb_autre) / sum (nb_total) ("zzzz.zz") 
+	.if	(100 * sum (nb_autre) / sum (nb_total) ) > 0 .then
+			.pr "%"
+	.endif
+
+	.nl
+
+
+.footer	no_dept 
+	.if line_number > 35    .then
+		.newpage
+		.u
+		.pr	"DÉPARTEMENT: " desc_dept
+		.nl 2 .u
+		.pr 	"TRIMESTRES:  ÉTÉ " left(sess_deb,4)(c4)
+		.pr	", AUTOMNE " left(sess_deb,4)(c4)
+		.pr 	", HIVER " left(sess_fin,4)(c4)
+		.nl 2 .nou
+		.t 40
+		.pr	"PMUA       TÂCHES       PMUA       AUTRES              TOTAL                   TÂCHES"
+		.nl
+		.t 40
+		.pr	"RÉG.     ANTICIPÉES    APPOINT    PERSONNES                                   REPORTÉES"
+		.nl 2
+	.endif
+
+	.t 32
+	.pr	"   ====================================================================              ==========="
+	.nl
+	.u .pr "GRAND TOTAL : " .nou
+	.t 37
+	.pr
+		sum (nb_reg) ("zzzz.zz") "     "
+		sum (nb_ant) ("zzzz.zz") "     "
+		sum (nb_appoint) ("zzzz.zz") "      "
+		sum (nb_autre) ("zzzz.zz") "          "
+		sum (nb_total) ("zzzzzn.nn") "                 "
+		sum (nb_rep) ("zzzz.zz")
+	.nl 2
+	.t 37
+	.pr
+		100 * sum (nb_reg) / sum (nb_total) ("zzzz.zz") 
+	.if	(100 * sum (nb_reg) / sum (nb_total) ) > 0 .then
+			.pr "%    "
+	.else
+			.pr "     "
+	.endif
+
+	.pr	100 * sum (nb_ant) / sum (nb_total) ("zzzz.zz") 
+	.if	(100 * sum (nb_ant) / sum (nb_total) ) > 0 .then
+			.pr "%    "
+	.else
+			.pr "     "
+	.endif
+
+	.pr	100 * sum (nb_appoint) / sum (nb_total) ("zzzz.zz") 
+	.if	(100 * sum (nb_appoint) / sum (nb_total) ) > 0 .then
+			.pr "%     "
+	.else
+			.pr "      "
+	.endif
+
+	.pr	100 * sum (nb_autre) / sum (nb_total) ("zzzz.zz") 
+	.if	(100 * sum (nb_autre) / sum (nb_total) ) > 0 .then
+			.pr "%"
+	.endif
+
+
+.footer	page
+	.need 8
+	.nl 3
+	.u
+	.pr	"NOTES:"
+	.nou
+	.t 8 .pr	"LES TÂCHES DES PMUA RÉGULIERS COMPRENNENT LES TÂCHES NORMALES "
+	    .pr "ET LES TÂCHES NORMALES PARTIELLES "
+	.NL
+	.t 8 .PR	"LES TÂCHES DES AUTRES PERSONNES COMPRENNENT TOUS LES AUTRES "
+	    .pr "TYPES DE TÂCHES TELS QUE LES CHARGES DE COURS"
+	.nl 2
+	.t 8 .pr	"PMUA = PROFESSEUR MEMBRE DE L'UNITÉ D'ACCRÉDITATION"
+	.NL 
+	.t 8 .PR	"1.00 = 3 CRÉDITS"
+
+
+.footer report
+        .noformfeeds
+

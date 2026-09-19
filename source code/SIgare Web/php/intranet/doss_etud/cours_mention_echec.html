@@ -1,0 +1,295 @@
+<?
+/***********************************************************************************************************************
+  Dossier Étudiant : Abandon cours
+  
+  Créer par Charles Villeneuve
+ 
+  Fichier :   $Id: cours_mention_echec.html 5078 2017-05-25 13:35:08Z dmigneau $
+  Revision :  $Revision: 5078 $
+  Date :      $Date: 2017-05-25 09:35:08 -0400 (jeu., 25 mai 2017) $
+  
+  Auteur :    $Author: dmigneau $
+  Copyright : (c) 2011 Service des technologies de l'information,UQAC.
+                                                                                                                                
+  Description: Page met un X dans est_inscrit pour des abandons de cours
+  
+************************************************************************************************************************/
+
+
+// Header à ajouter en début de page
+ob_start();
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//Sélection des bases de données
+$besoinSigare=2;
+
+//inclure les fichiers importants avant le header
+include($request_var); //récupération des variables de session
+
+
+// Inclure le header
+include($header);
+
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+//inclure le menu
+include($c_menu);
+
+?>
+<script type="text/javascript">
+	
+
+//cette fonction va lire le textbox qui a été remplit préalablement avec le code_document;code_comment;comment
+function formsubmit(needclear)
+	{
+		if (needclear==1)
+			 {
+				ClearOptionsCdperm();
+				ClearOptionsSigle_cours();
+			}
+		document.forms["form1"].submit();
+	}
+		
+function ClearOptionsCdperm()
+{
+	var selectObj = document.getElementById('id_cbo_cdperm');
+	var selectParentNode = selectObj.parentNode;
+	var newSelectObj = selectObj.cloneNode(false); // Make a shallow copy
+	selectParentNode.replaceChild(newSelectObj, selectObj);
+	return newSelectObj;
+
+}
+
+function ClearOptionsSigle_cours()
+{
+	var selectObj = document.getElementById('id_cbo_sigle_cours');
+	var selectParentNode = selectObj.parentNode;
+	var newSelectObj = selectObj.cloneNode(false); // Make a shallow copy
+	selectParentNode.replaceChild(newSelectObj, selectObj);
+	return newSelectObj;
+
+}
+</script>
+<style>
+ div.libelle
+ 	{
+ 		width:250px;
+ 		display:inline;
+ 		float:left;
+ 	}
+ div#titre
+ 	{
+ 		font-size:1.5em;
+ 	}		
+ div#date_limite
+ 	{
+ 		font-size:0.9em;
+ 		font-weight:bold;
+ 		color:red;
+ 		text-decoration: underline; 
+ 	}		
+
+ select.cbo
+ 	{
+ 		width:300px;
+ 		}
+</style>
+<?
+
+
+
+$sql="SELECT first 1 s.no_session as sess_cour, date_ab_ins_echec0_remb0
+			FROM sessions AS s 
+			WHERE s.date_fin_trim > '" . date("mdy") . "'
+			ORDER BY no_session";
+$sigare->executeSql($sql);
+$sigare->recordSuivant();
+$session_courante=$sigare->Record["sess_cour"];
+$date_limite=substr($sigare->Record["date_ab_ins_echec0_remb0"],0,10);
+
+print "<div id='titre'>Abandon de cours sans mention d'échec " . texte_session($session_courante) ." </div>";
+/*if ($date_limite=='')
+	print "<br/><div id='date_limite'>Date limite de modification d'inscription sans mention d'échec et sans remboursement n'est pas configurée dans SIGARE.<br/>Veuillez contacter le bureau du registraire.</div>";
+else
+	print "<br/><div id='date_limite'>Date limite de modification d'inscription sans mention d'échec et sans remboursement: " . $date_limite . "</div>";
+//requete pour trimestre en cours*/
+
+
+
+if (isset($_POST["btn_mention_echec"]))
+	{
+		if (isset($_POST["cbo_code_prog"]))
+			{
+				if (isset($_POST["cbo_cdperm"]))
+					{
+						if (isset($_POST["cbo_sigle_cours"]))
+							{
+							    $tab_temp = explode("_",$_POST["cbo_sigle_cours"]);
+								$sigle_cours=$tab_temp[0];
+								$grp_cours=$tab_temp[1];
+								$sql="UPDATE est_inscrit
+										   SET code_usager='" . strtolower($matricule) . "',
+										   		 date_maj='" . date("mdy H:i:s") . "',										     
+										       resultat_crs = 'X' 
+										 WHERE cdperm = '" . $_POST["cbo_cdperm"] . "'
+										   AND no_session = '" . $session_courante . "'
+										   AND sigle_cours = '" . $sigle_cours . "'
+										   AND grp_cours = '" . $grp_cours . "'
+										   AND code_prog = '" . $_POST["cbo_code_prog"] . "'";
+								$sigare->executeSql($sql);
+								?>
+								<script type="text/javascript">
+								alert ("Le cours a été abandonné avec succès.");
+								</script>
+								<?
+
+							}
+						else
+							{
+							}
+					}
+				else
+					{
+					}
+			}
+		else
+			{
+			}
+	}
+
+
+
+if ($date_limite != '')
+	{
+		if (substr($coCateg,0,6) == 'MODULE') 
+			{
+				$sql="select uadm from tmvusager where compte_commun='" . strtolower($matricule) . "'";
+				//Vérifier si l'usager a des accès dans d'autre module via les compte commun
+				$sigare->executeSql($sql);
+				if ($sigare->recordSuivant())
+					{
+						$sql="select distinct code_prog,nom_prog,p.code_module_p from programme p, tmvusager t 
+								where code_sta_pro = 'A'
+								and t.code_usager = '" . strtolower($matricule) . "'
+								AND p.code_module_p IN ('" . $sigare->Record["uadm"] . "',";
+						while ($sigare->recordSuivant()) 
+							{
+								$sql .= "'" . $sigare->Record["uadm"] . "',";
+							}
+						//enlever la derniere virgule
+						$sql=substr($sql,0,strlen($sql)-1);
+						$sql.=")";
+					}
+				else
+				{
+					//L'usager n'a pas accès via compte commun
+					$sql="select distinct code_prog,nom_prog 
+					from programme p, tmvusager t 
+					where code_sta_pro = 'A' 
+					and code_module_p = uadm 
+					and t.code_usager = '" . strtolower($matricule) . "'";
+				}
+			}
+		else
+			{
+				$sql="SELECT DISTINCT code_prog,p.nom_prog
+							FROM programme AS p
+							WHERE code_sta_pro ='A'";
+			}
+			
+		$sigare->executeSql($sql);
+		
+		
+		print "<form name='form1' id='idform1' action='cours_mention_echec.html' method='post'>";
+		print "<br/><br/><br/><div class='libelle'>Choisissez un programme.</div><select class='cbo' onchange='formsubmit(1)' name='cbo_code_prog'>";
+		while ($sigare->recordSuivant()) 
+			{
+				if ($_POST["cbo_code_prog"]==$sigare->Record["code_prog"])
+					print "<option selected value='" . $sigare->Record["code_prog"] . "'>" . $sigare->Record["code_prog"] . " - " . $sigare->Record["nom_prog"] . "</option>";
+				else
+					print "<option value='" . $sigare->Record["code_prog"] . "'>" . $sigare->Record["code_prog"] . " - " . $sigare->Record["nom_prog"] . "</option>";
+			}
+				if (!(isset($_POST["cbo_code_prog"])))
+					print "<option selected></option>";
+		
+		print "</select>";
+		
+		
+		$sql="SELECT DISTINCT (ei.cdperm),e.prenom_etud,e.nom_etud
+					FROM est_inscrit AS ei , etudiant AS e
+					WHERE ei.code_prog='" . $_POST["cbo_code_prog"]. "'
+					AND ei.no_session='" . $session_courante . "'
+					AND e.cdperm=ei.cdperm";
+					
+		$sigare->executeSql($sql);
+		print "<br/><div class='libelle'>Choisissez un étudiant.</div><select class='cbo' onchange='formsubmit(0)' name='cbo_cdperm' id='id_cbo_cdperm'>";
+		while ($sigare->recordSuivant()) 
+			{
+				if ($_POST["cbo_cdperm"]==$sigare->Record["cdperm"])
+					print "<option selected value='" . $sigare->Record["cdperm"] . "'>" . $sigare->Record["cdperm"] . " - " . $sigare->Record["prenom_etud"] . " " . $sigare->Record["nom_etud"] . "</option>";
+				else
+					print "<option value='" . $sigare->Record["cdperm"] . "'>" . $sigare->Record["cdperm"] . " - " . $sigare->Record["prenom_etud"] . " " . $sigare->Record["nom_etud"] . "</option>";
+			}
+				if (!(isset($_POST["cbo_cdperm"])))
+					print "<option selected></option>";
+		
+		print "</select>";
+		
+		$sql="SELECT ei.sigle_cours,ei.grp_cours,cu.tit_long_crs 
+					FROM est_inscrit AS ei,cours_universel AS cu
+					WHERE ei.cdperm='" . $_POST["cbo_cdperm"] . "'
+					AND ei.no_session='" . $session_courante . "'
+					AND ei.sigle_cours=cu.sigle_cours
+					AND ei.sta_ins in ('N','A')
+					AND ei.resultat_crs =''
+					and ei.code_prog='" . $_POST["cbo_code_prog"] . "'";
+		$sigare->executeSql($sql);
+		print "<br/><div class='libelle'>Choisissez un cours.</div><select  class='cbo' name='cbo_sigle_cours' id='id_cbo_sigle_cours' >";
+		while ($sigare->recordSuivant()) 
+			{
+				if ($_POST["cbo_sigle_cours"]==$sigare->Record["sigle_cours"])
+					print "<option selected value='" . $sigare->Record["sigle_cours"] . "_". $sigare->Record["grp_cours"] . "'>" . $sigare->Record["sigle_cours"] . " - " . $sigare->Record["grp_cours"] . " - " . $sigare->Record["tit_long_crs"] . "</option>";
+				else
+					print "<option value='" . $sigare->Record["sigle_cours"] . "_". $sigare->Record["grp_cours"]. "'>" . $sigare->Record["sigle_cours"] . " - " . $sigare->Record["grp_cours"] . " - " . $sigare->Record["tit_long_crs"] . "</option>";
+				
+			}
+		print "</select>";
+		
+		if (substr($session_courante,4,1)==2)
+			print "<br/><br/><br/><div>La fonction web pour les abandons de cours sans mention d'échec n'est pas disponible pour les trimestre d'été.</br>Veuillez contacter le bureau du registraire pour plus d'informations.";
+		else
+			 {
+					if  (date('Y-m-d') <= $date_limite)
+						print "<br/><br/><br/><center><INPUT type='submit' value='Abandonner le cours' name='btn_mention_echec'></center>";
+					else
+						print "<br/><br/><br/><div>La date limite pour les abandons de cours sans mention d'échec est échue.</br>Veuillez contacter le bureau du registraire pour plus d'informations.";
+				}
+		print "</form>";
+	}
+	else{
+		
+		if (substr($session_courante,4,1)==2)
+			print "<br/><br/><div>La fonction web pour les abandons de cours sans mention d'échec n'est pas disponible pour les trimestre d'été.</br>Veuillez contacter le bureau du registraire pour plus d'informations.";
+		else{
+			print "<br/><div id='date_limite'>Date limite de modification d'inscription sans mention d'échec et sans remboursement n'est pas configurée dans SIGARE.<br/>Veuillez contacter le bureau du registraire.</div>";
+		}
+	}
+
+
+function texte_session($session)
+{
+	if(substr($session,4,1) == 1)
+	{
+		return "Hiver ".substr($session,0,4);
+	}
+	elseif(substr($session,4,1) == 2)
+	{
+		return "Été ".substr($session,0,4);
+	}
+	elseif(substr($session,4,1) == 3)
+	{
+		return "Automne ".substr($session,0,4);
+	}
+}

@@ -1,0 +1,330 @@
+<?php
+/*******************************************************************************
+
+	Confirmation des statuts d'études
+	
+	-Importe le ficher
+	-Décode avec PGP
+	-Insère l'information dans la table cse_contact (réinitialisation)
+	-Inscrit le nb.trans. dans la table cse_info_contact (réinitialisation)	
+*******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Confirmation de statut d'étude";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+?>°<?php
+include($header);
+?>¬<?php
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+?>
+
+<STYLE>
+    SELECT {font-family:sans-serif;color:black;font-size: 7pt}
+</STYLE>
+
+<SCRIPT LANGUAGE=JAVASCRIPT>
+function maj_confirmation()
+{
+	var flag_ncon;
+	if (confirm("Appuyez sur 'OK' pour forcer 'NCON' (Non confirmé: pour qu'ils reviennent sur le prochain fichier) au lieu de 'NINS' (Non inscrit)"))
+	    	flag_ncon = 'NCON';
+	else
+	    	flag_ncon = 'NINS';
+	   
+	location.href='cse_maj_contact.html?flag_ncon='+flag_ncon;
+}
+</SCRIPT>
+
+<?php
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+$couleur_gris = '"#CCCCCC"';
+
+if(!isset($PGP)) $PGP = false;
+
+// Si aucune erreur
+if(!isset($erreur) && $PGP) {
+    /*********************************************************************
+            Récupération du fichier
+    **********************************************************************/
+	//$localFich = $path_app . "Fichiers/cse.txt";
+	$localFich = $localFichCSE. "cse.txt";
+	//$localFichPGP = $path_app . "Fichiers/csep";
+	$localFichPGP = $localFichCSE . "csep";
+
+    // On supprime les fichiers locaux
+    unlink($localFichPGP);
+    unlink($localFich);
+    
+    // On définit le type de fichier UA, UC ou UP
+    $type = $_REQUEST["type"];
+    $lettre_fichier = $type;
+
+    // On récupère tous les fichiers de chaque type
+    $contents = scandir($melsFichCSEContactIn);
+
+    /* Pour chaque fichier */
+    $nb_trans_total = 0;
+    foreach($contents as $key => $fileName) {
+        if($PGP && !isset($erreur)) {
+            if(substr($fileName, 0, 2) == "U". $lettre_fichier && pathinfo($fileName,PATHINFO_EXTENSION)) {
+                // On récupère le fichier sur le MELS
+								$meqFichInit= $melsFichCSEContactIn.$fileName;	
+                if (!copy($meqFichInit,$localFichPGP)) $erreur = 15;
+
+                // Décryption du fichier
+								exec("GNUPGHOME=/etc/gnupg; export GNUPGHOME; /bin/echo \"" .trim(stripslashes($key_pgp)). "\" | /usr/bin/gpg --batch --passphrase-fd 0 -o ".$localFich." --decrypt ".$localFichPGP);
+
+                // Si la décryption fonctionne
+                if (is_file($localFich)) { 	
+                	
+                    /* On garde une copie du fichier sur le vax */
+                    if(!$fichierCompteur= fopen($localFich,"r")) {
+                        $url=$erreur_fichier;
+                        include ($ferme_base);
+                        header("Location: $url");
+                        exit;
+                    };
+
+                    if($nb_trans_total == 0) {
+                        /* Enregistrement dans la base de donnée */
+                        $sql = "delete from cse_info_contact";
+                        $sigare->executeSql($sql);
+
+                        $sql = "delete from cse_contact";
+                        $sigare->executeSql($sql);
+                    }
+
+                    $nb_trans=0;
+                    while (!feof($fichierCompteur)) 
+                    {
+                        $filler = fgets($fichierCompteur, 200);
+                        $code_trans_sys = substr($filler, 0, 3);
+                        $code_org = substr($filler, 3, 6);
+                        if ($code_trans_sys == 'TRA') 
+                        {
+                            $type_trans = substr($filler, 25, 2);
+                            $nb_trans_fichier = substr($filler, 28, 6);
+                            if(!isset($date_fichier) || $date_fichier < substr($filler, 34, 8))
+                                $date_fichier = substr($filler, 34, 8);     
+                        }
+                        if ($code_trans_sys == 'CFU')
+                        {
+                            $nb_trans++;	   	
+                            $annee = substr($filler, 9, 16);
+                            $ind_rejet = substr($filler, 25, 1);
+                            $cdperm_meq = substr($filler, 26, 12);
+                            $code_postal_meq = substr($filler, 38, 6);
+                            $statut_ident = substr($filler, 44, 1);
+                            $trimestre = substr($filler, 45, 2);
+                            $date_deb_crs = substr($filler, 47, 8);
+                            $date_fin_crs = substr($filler, 55, 8);
+                            $code_prog_meq = substr($filler, 63, 5);
+                            $type_formation = substr($filler, 73, 2);
+                            $code_activite = substr($filler, 75, 2);
+                            $ind_frais_scol = substr($filler, 77, 1);
+                            $nb_unit_crs = substr($filler, 78, 5);
+                            $statut_etud = substr($filler, 83, 4);
+                            $date_effet = substr($filler, 87, 8);
+                            $nb_unit_maint_ab = substr($filler, 95, 5);
+                            $motif_recon = substr($filler, 100, 3);
+                            $reput_tplein = substr($filler, 103, 1);
+                            $ind_avance_fin = substr($filler, 104, 1);
+
+                            $sql = "insert into cse_contact
+                                    (code_trans_sys,
+                                         code_org,
+                                         annee,
+                                         ind_rejet,
+                                         cdperm_meq,
+                                         code_postal_meq,
+                                         statut_ident,
+                                         trimestre,
+                                         date_deb_crs,
+                                         date_fin_crs,
+                                         code_prog_meq,
+                                         type_formation,
+                                         code_activite,
+                                         ind_frais_scol,
+                                         nb_unit_crs,
+                                         statut_etud,
+                                         date_effet,
+                                         nb_unit_maint_ab,
+                                         motif_recon,
+                                         reput_tplein,
+                                         ind_avance_fin
+                                     ) 
+                                values 
+                                    ('$code_trans_sys',
+                                         '$code_org',
+                                         '$annee',
+                                         '$ind_rejet',
+                                         '$cdperm_meq',
+                                         '$code_postal_meq',
+                                         '$statut_ident',
+                                         '$trimestre',
+                                         '$date_deb_crs',
+                                         '$date_fin_crs',
+                                         '$code_prog_meq',
+                                         '$type_formation',
+                                         '$code_activite',
+                                         '$ind_frais_scol',
+                                         '$nb_unit_crs',
+                                         '$statut_etud',
+                                         '$date_effet',
+                                         '$nb_unit_maint_ab',
+                                         '$motif_recon',
+                                         '$reput_tplein',
+                                         '$ind_avance_fin'
+                                     )";
+                            $sigare->executeSql($sql);
+                        }
+                    }
+                    fclose($fichierCompteur);
+
+                    //détruire le fichier local (sur wprod)
+                    unlink($localFich);
+
+                    //Détruire le fichier du MEQ (qui a été ramené sur wprod)
+                    unlink($localFichPGP);
+
+                    echo "<b>Importation du fichier: ". $fileName ."</b>";
+                    echo "<br><hr>";
+                    echo "<br>&nbsp;Année: $annee";
+                    echo "<br>&nbsp;Trimestre: $trimestre";
+                    echo "<br>&nbsp;Type de transactions: $type_trans";
+                    echo "<br>&nbsp;Date du fichier: $date_fichier";	
+                    echo "<br>&nbsp;Nombre de transactions à importer: $nb_trans_fichier";
+                    echo "<br>&nbsp;Nombre d'enregistrements importés: $nb_trans";
+                    echo "<br><hr><br>";
+
+                    $nb_trans_total += $nb_trans_fichier;
+                }
+                else {
+                    $PGP = false;
+                }
+            }
+        }
+    }
+
+    if($PGP) {
+        $sql = "insert into cse_info_contact (nb_trans, type_trans, date_fichier, date_import) 
+                        values ('$nb_trans_total', '$type_trans', '$date_fichier', 'now')";
+        $sigare->executeSql($sql);
+
+        $sql = "update cse_contact set no_session = varchar(left(date_deb_crs,4)) + '3'
+                where trimestre = 'AU'";
+        $sigare->executeSql($sql);
+
+        $sql = "update cse_contact set no_session = varchar(left(date_deb_crs,4)) + '2'
+                where trimestre  = 'ET'";
+        $sigare->executeSql($sql);
+
+        $sql = "update cse_contact set no_session = varchar(left(date_deb_crs,4)) + '1'
+                where trimestre  = 'HI'";
+        $sigare->executeSql($sql);
+
+        echo "<br><br>&nbsp;<b>Importation complétée avec succès</b>";
+        echo "<br><br>&nbsp;<A HREF=\"javascript:maj_confirmation()\" title=\"Mise à jour à partir des données de SIGARE\">Cliquez ici pour poursuivre les étapes avec la mise à jour automatique</A></TD>";
+    }
+}
+
+/* On demande la clé PGP */
+if(!isset($erreur) && $essai != 3 && !$PGP)
+{
+	$essai = $essai + 1;
+	
+	if ($display == "on")
+		$type = "text";
+	else
+		$type = "password";
+	?>
+	
+	<form name='pgp' action='cse_in_contact.html?type=<?=$_REQUEST["type"];?>' method='post'>
+		<input type='hidden' name='PGP'>
+		<input type='hidden' name='check'>
+		<input type='hidden' name='essai' value='<?=$essai?>'>
+	
+		<table align='center'>
+		<tr><td align='center'>
+			<h2>PGP Décryptage - Fichier du MEQ</h2>
+		</td></tr>
+		<tr><td>
+			<b>* Essai : <?=$essai?></b>
+			<br><br>
+		</td></tr>
+		<tr><td>
+			&nbsp;Veuillez entrer votre phrase :<br>
+			<input type="<?=$type?>" name="key_pgp" size="55" value="<?if($check == 1){echo trim(stripslashes($key_pgp));}?>" onkeypress="if (event.keyCode==13){document.pgp.check.value=0;document.pgp.PGP.value=true;document.pgp.submit();}">
+			<br>
+		</td></tr>
+		<tr><td align='right'>
+			<input type='checkbox' name='display' <?php if ($display == "on")echo "checked";?> onclick="document.pgp.check.value=1;document.pgp.essai.value=document.pgp.essai.value - 1;document.pgp.submit();" > Afficher le text
+			<br><br><br>
+		</td></tr>
+		<tr><td align='center'>
+			<input type='button' name='ok' value='   Ok   ' onclick="document.pgp.check.value=0;document.pgp.PGP.value=true;document.pgp.submit();">&nbsp;&nbsp;&nbsp;&nbsp;<input type='button' name='annuler' value='Annuler' onclick="document.location.href='cse_contact.html'">
+		</td></tr>
+		<tr><td align='left'>
+			<br><br>* Vous avez trois essais.	
+		</td></tr>
+		</table>
+	</form>
+	<?php
+}
+elseif (!$PGP)
+{
+	$erreur = 16;
+}
+
+if(isset($erreur))
+{	
+	include ($msg_erreur);
+}
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+?>

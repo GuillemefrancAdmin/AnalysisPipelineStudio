@@ -1,0 +1,161 @@
+<?
+/*********************************************************************************
+
+	Cette page permet de générer un fichier excel contenant les anticipations non réclamées
+	par des professeurs qui ont quittés
+	
+	Auteur: S.L.	03-02-09
+	
+	modifié le:
+
+*********************************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+
+//lien version imprimable
+$page = "analyses/etat_banque_ant.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+
+/* On met dans la table t1 les supervisions anticipées qui n'ont
+   pas été récupérées  */
+
+$sql = "declare global temporary table session.t1 as
+	select no_dept=' ',no_session,s.no_emp,sigle_cours,grp_cours,
+	pourc_tache=pourc_superv,
+	varchar('                    ') as nom_emp,varchar('                    ') as prenom_emp
+	from supervise s, employe e
+	where  code_ens = 'B' and dat_depart != ' ' and dat_depart < 'today' and s.no_emp = e.no_emp
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/* On ajoute les tâches régulières */
+
+$sql = "insert into session.t1
+	select no_dept=' ',no_session,d.no_emp,sigle_cours,grp_cours,
+	pourc_tache=pourc_tache+pourc_charg,
+	varchar('                    ') as nom_emp,varchar('                    ') as prenom_emp
+	from donne d, employe e
+	where  code_ens = 'B' and dat_depart != ' ' and dat_depart < 'today' and d.no_emp = e.no_emp ";
+$sigare->executeSql($sql);
+
+
+/* On met le nom et prénom ainsi que le no de département de l'enseignant */
+
+$sql="update session.t1 t1 from employe e,departement d
+	set no_dept = d.no_dept,nom_emp=e.nom_emp,prenom_emp=e.prenom_emp
+	where t1.no_emp = e.no_emp and e.no_uni_adm = d.no_uni_adm";
+$sigare->executeSql($sql);
+
+$titre = 'Liste des tâches anticipées non réclamées';
+
+/*	Fonction pour imprimer les listes de tâches anticipées.	*/
+
+function imprimeRapportAnt($table,$fich,$titre) {
+	global $sigare,$maintenant;
+	
+	fwrite($fich,"$titre\n");
+	$rec="Dépt.	No. emp.	Nom emp.	Trimestre	Code de cours	Groupe	% tâche\n";
+	fwrite($fich,$rec);
+	
+	$deptAvant="";
+	$profAvant="";
+	$totDept=0;
+	$totProf=0;
+	$grdTot=0;
+	
+	$sql="select * from $table t1
+			order by no_dept,nom_emp,prenom_emp,no_session,sigle_cours,
+				grp_cours";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+			$noDept=$sigare->Record["no_dept"];
+			$noEmp=$sigare->Record["no_emp"];
+			$nomEmp=trim($sigare->Record["nom_emp"]).",".$sigare->Record["prenom_emp"];
+			$noSession=$sigare->Record["no_session"];
+			$sigleCours=$sigare->Record["sigle_cours"];
+			$grpCours=$sigare->Record["grp_cours"];
+			$pourcTache=$sigare->Record["pourc_tache"];
+			if ($profAvant != $noEmp ){
+				if ($profAvant != ""){
+					$rec = "						ToTal:	$totProf\n";
+					fwrite($fich,$rec);
+				}
+				$profAvant=$noEmp;
+				$totProf = 0;
+			}	
+			$rec="$noDept	$noEmp	$nomEmp	$noSession	$sigleCours	$grpCours	$pourcTache\n";
+			fwrite($fich,$rec);
+			$totProf += $pourcTache;
+			$grdTot += $pourcTache;
+	};
+	$rec = "						ToTal:	$totProf\n";
+	fwrite($fich,$rec);
+	$rec = "						Grand ToTal:	$grdTot\n";
+	fwrite($fich,$rec);
+	
+}
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+$nomFichAntExcel='Fichiers/'.$_SESSION["xyc"].$maintenant.'ant_non_reclam.xls';
+/*	Ouverture du fichier */
+if(!$fich= fopen($path_app.$nomFichAntExcel,"w")) {
+	$url=$erreur_fichier;
+	include ($ferme_base);
+	header("Location: $url");
+	exit;
+}
+$nomTable="session.t1";
+imprimeRapportAnt($nomTable,$fich,$titre);
+fclose($fich);
+
+$url_fich = ereg_replace('anlayses/','',$url_app);
+$url_fich .= $nomFichAntExcel;
+header("Location: $url_fich");
+exit;
+
+
+
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//ob_end_flush();
+
+?>	                               

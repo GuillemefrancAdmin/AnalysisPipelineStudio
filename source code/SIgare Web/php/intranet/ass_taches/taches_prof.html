@@ -1,0 +1,1933 @@
+<?
+/*********************************************************************************
+
+	Cette page permet de faire l'assignation des tâches par professeur. On peut
+	y faire l'assignation de cours d'autres départements, les jumelages pour
+	ceux-ci et l'assignation des dégagements.
+
+	Auteur: S.L.
+
+	modifié le:
+
+	12-05-2014 S.T. Changement du type de "nb_credits" pour un float4 à la création dans $t1,
+								le type money ne permettait pas un niveau de précision assez élevé
+								pour en déduire correctement le nb de tache.
+	02-11-11 S.T. Changement du type de "nb_credits" pour un money à la création dans $t1,
+								le type money de "cours_universel" entrait en conflit avec le type decimal
+								de $t1.  Ce qui arrondissait à l'entier le plus bas...
+	22-07-03 N.P. standardisation
+	03-12-03 S.L. Bug dans la gestion de onPermetSuperv et onPermetTache
+	26-01-04 S.L. Bug dans la vérification du dépassement du nombre de supervisions
+			ou tâches permises.
+	28-01-04 S.L. Améliorations à la validation des jumelages
+	26-03-04 S.L. Bug dans validation du nombre de tâches
+	09-11-04 S.L. Ne pas tenir compte des tâches avec etat_cours 4 et 5 dans le
+					calcul de la tâche d'un cours
+	21-01-05 S.L. Modification de la validation du nombre de tâche si = 0
+	29-03-05 S.L. Validation des occurences officialisées pour s'assurer que les jumelages
+					ont été validés.
+	12-05-05 S.L. Donner accès aux jumelages en tout temps si dba ou dga
+	17-05-05 S.L. Ajustements pour les récupération de tâches anticipées et
+				  tâches en récupération de dette (code_ens=C)
+	09-09-05 S.L. Augmenter le nombre de décimales à 2 pour le nombre de
+			      supervisions.
+	09-12-05 S.L. Problème dans l'affichage des tâches anticipées qui ne sont pas
+					officialisées. Celles-ci s'affichaient dans la banque d'anticipation
+					de tout les prof du département.
+	19-02-07 S.L. Standardisation.
+	13-11-08 S.L. On ne permet pas d'assigner les cours non comptabilisés
+	14-11-08 S.L. Erreur de débutant, j'ai identifié les cours comptabilisés avec 'C' au lieu
+							 de 'O'.
+	11-12-08 S.L. Il y avait un problème pour la récupération de tâches anticipées dont le pourcentage
+					avait plus de 2 décimales.
+	17-11-09 S.L. Afficher un message pour le jumelage et déjumelage des étudiants.
+	19-11-09 S.L. Enlever la dernière modification parce que l'usager trouve çà irritant
+	30-04-10 S.L. Correction pour un problème de division par zéro. Une supervision officialisée
+			avec un nombre de supervision = 0 ?
+	18-05-11 S.L. Modification pour tenir compte d'une différence de fonctionnement de Firefox 4.0
+
+
+*********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+
+include($request_var); 	//récupération des variables de session
+
+
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+
+
+//titre et lien de la page
+$titrePage="Attribution multiple pour un prof";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+
+
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+$onPermetTaches=$_SESSION["onPermetTaches"];
+$onPermetSuperv=$_SESSION["onPermetSuperv"];
+$onPermetAutres=$_SESSION["onPermetAutres"];
+
+if (substr(strtoupper($_SESSION["xyc"]),0,5) == 'G031G' or
+	substr(strtoupper($_SESSION["xyc"]),0,5) == 'G031Z')
+		$grosMonsieur = true ; else $grosMonsieur = false;
+
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+//fonction javascript**************************************************
+?>
+<script>
+function questionne(objet)
+{
+	indice=getIndex(objet);
+	if (document.Form1.elements[indice].value != "N") {
+	    if (document.Form1.elements[indice+1].value!="")
+	    	rem=document.Form1.elements[indice+1].value;
+	    else
+	    	rem="";
+	    document.Form1.elements[indice+1].value=prompt("Remarque s.v.p.",rem);
+	}
+}
+function getIndex(what) {
+    for (var i=0;i<document.Form1.elements.length;i++)
+        if (what == document.Form1.elements[i])
+            return i;
+    return -1;
+}
+
+function valideNombre(nombre,type) {
+	if ((nombre.value != null) &&
+		(nombre.value != "")) {
+ 	  	nombreEtud=parseFloat(nombre.value);
+		if (isNaN(nombreEtud)) {
+			alert("Entrez un nombre s.v.p.");
+			return false;
+		};
+
+		if (type == 'jum') {
+	   		if (nombreEtud > 1) {
+	   			alert ("Le nombre d'étudiant pour un jumelage doit être égal ou inférieur à 1");
+				return false;
+			};
+		}
+	}
+}
+
+/* vérifie qu'il n'y a pas plus de jumelages que le nombre de supervisions pour le prof */
+
+function compteJumel(sigle_cours,grp_cours,maxi,ndegag,njum,leProf) {
+/*alert ("sigle:"+sigle_cours+" grp:"+grp_cours+" maxi:"+maxi+" nbdegag:"+ndegag+" njum:"+njum+" leProf:"+leProf);*/
+	var totJumel=0.0;
+   if (njum > 0) {
+	depart=(6*maxi)+(4*ndegag);
+	for (var i = 0; i<njum; i++){
+	    nom=document.Form1.elements[(3*i)+depart].name;
+	    if (nom.substr(0,2) != 'hh') {
+		var indexJumel = document.Form1.elements[(3*i)+depart].selectedIndex;
+		var jumelage = document.Form1.elements[(3*i)+depart].options[indexJumel].value;
+	    } else {
+	    	var jumelage = document.Form1.elements[(3*i)+depart].value;
+	    }
+	    var pattern = /\s/;
+	    var tableauVar=jumelage.split (pattern);
+	    var cours=tableauVar[0];
+	    var groupe=tableauVar[1];
+	    var cdperm=tableauVar[2];
+	    var nbJumel = parseFloat(document.Form1.elements[(3*i)+depart+1].value);
+	    if (!isNaN(nbJumel)){
+	        var profes=document.Form1.elements[(3*i)+depart+2].value;
+		if (cours == sigle_cours && groupe == grp_cours && leProf == profes) {
+			totJumel += parseFloat(nbJumel);
+	     	};
+	    }
+	}
+   }
+
+   return totJumel;
+}
+
+/* Vérifie les jumelages en double pour le prof (retour[0]), le dépassement du nombre
+	total de tâche ou de supervisions par rapport à la tâche correspondant au
+	cours ou le nombre d'inscrits (retour[1]) , et le total de jumelages pour un
+	cours pour le prof par rapport au nombre de supervisions assignées pour ce
+	cours(retour[2]) */
+function verifDouble(indice,leSigle,leGroupe,laSession,lEns,maximum,valeurTache,nbDegag,nbJum,leProf) {
+    retour= new Array;
+    var totTache=parseFloat(valeurTache);
+    for (var ii = 0; ii<maximum; ii++){
+	if (6*ii != indice) {
+	    nom=document.Form1.elements[6*ii].name;
+	    if (nom.substr(0,2) != 'hh') {
+			var indexCours = document.Form1.elements[6*ii].selectedIndex;
+			var cours = document.Form1.elements[6*ii].options[indexCours].value;
+			pattern = /\s/;
+			var tableauVar=cours.split (pattern);
+			var cours=tableauVar[0];
+	        pattern=/-/;
+	        var tableauCours=cours.split(pattern);
+	        var sigle=tableauCours[0];
+	        var groupe=tableauCours[1];
+	        var session=tableauCours[2];
+	        var factr=tableauVar[1];
+	        var nbInsc=parseFloat(tableauVar[2]);
+	        var limitevaleur=parseFloat(tableauVar[3]);
+	        var nbAct=parseFloat(tableauVar[4]);
+	        var nbSuperv=parseFloat(tableauVar[5]);
+	    } else {
+			var cours = document.Form1.elements[6*ii].value;
+	        pattern=/-/;
+	        var tableauCours=cours.split(pattern);
+	        var sigle=tableauCours[0];
+	        var groupe=tableauCours[1];
+	        var session=tableauCours[2];
+			pattern = /\s/;
+			var tableauVar=session.split (pattern);
+			var session = tableauVar[0];
+			var xtache = tableauVar[3];
+			var xsuperv = tableauVar[2];
+	    }
+	    if (sigle != '0') {
+	    	if (nom.substr(0,2) != 'hh') {
+				var indexEns = document.Form1.elements[(6*ii)+5].selectedIndex;
+				var ens = document.Form1.elements[(6*ii)+5].options[indexEns].value;
+			} else var ens=document.Form1.elements[(6*ii)+5].value;
+			if (leSigle == sigle && leGroupe == groupe &&
+				laSession == session)
+			{
+				if ( lEns == ens) {
+					retour[0]=true;
+					return retour;
+				} else {
+					if (nom.substr(0,2) != 'hh') {
+					    if (factr == 0.0) {
+					       		totTache += parseFloat(document.Form1.elements[(6*ii)+1].value);
+							if (totTache + nbAct > limitevaleur) {
+								retour[1]=true;
+								return retour;
+							}
+					    } else {
+					        totTache += parseFloat(document.Form1.elements[(6*ii)+2].value);
+							if (totTache + nbSuperv > nbInsc) {
+								retour[1]=true;
+								return retour;
+							}
+					    }
+				   } else {
+				   		if (xsuperv != 0){
+				   			totTache += parseFloat(xsuperv);
+				   		} else {
+				   			totTache += parseFloat(xtache);
+				   		}
+				   }
+				}
+			}
+	    }
+	}
+    }
+
+    var totJumel=compteJumel(leSigle,leGroupe,maximum,nbDegag,nbJum,leProf);
+
+    if (totJumel > totTache) {
+    	retour[2]=true;
+    	return retour;
+    }
+    retour[0]=false;
+    retour[1]=false;
+    retour[2]=false;
+    return retour;
+}
+
+/* vérifie les dégagements en double */
+
+function verifDoubleDegage(indice,leCode,leMax,leDepart) {
+    for (var ii = 0; ii<leMax; ii++){
+	if ((4*ii)+leDepart != indice) {
+	    var nom=document.Form1.elements[(4*ii)+leDepart].name;
+	    if (nom.substr(0,2) != 'hh') {
+		var indexDegage = document.Form1.elements[(4*ii)+leDepart].selectedIndex;
+		var codeDegage = document.Form1.elements[(4*ii)+leDepart].options[indexDegage].value;
+	    } else {
+		var codeDegage = document.Form1.elements[(4*ii)+leDepart].value;
+	    };
+	    if (codeDegage != '0 0 0 0 0 0' && codeDegage == leCode ) {
+			return false;
+	    }
+	}
+    }
+    return true;
+}
+
+/* vérifie les jumelages en double (retourJum[0]) et le total de jumelages
+	pour un étudiant (retourJum[1])*/
+
+function verifDoubleJumel(indice,etud,maxJum,leDepart,leCours,leGroupe,leEns,nbJumel) {
+    retourJum = new Array;
+    var totJumel=parseFloat(nbJumel);
+    for (var ii = 0; ii<maxJum; ii++){
+		var ind1=(3*ii)+leDepart;
+		if (ind1 != indice) {
+		    var nom=document.Form1.elements[ind1].name;
+		    var pattern = /\s/;
+		    if (nom.substr(0,2) != 'hh') {
+			indexJumel = document.Form1.elements[ind1].selectedIndex;
+			var jumelage = document.Form1.elements[ind1].options[indexJumel].value;
+		    } else {
+			var jumelage = document.Form1.elements[ind1].value;
+		    }
+		    var tableauVar=jumelage.split (pattern);
+		    var cours=tableauVar[0];
+		    var groupe=tableauVar[1];
+		    var cdperm=tableauVar[2];
+		    var noEns=document.Form1.elements[ind1+2].value;
+		    var jumel=parseFloat(document.Form1.elements[ind1+1].value);
+		    if (cdperm != '0' && cdperm == etud && leCours == cours
+		    	&& leGroupe == groupe && noEns == leEns) {
+				retourJum[0]=true;
+				return retourJum;
+		    }
+		    if (cdperm != '0' && cdperm == etud && leCours == cours
+		    	&& leGroupe == groupe ) {
+		    	if (!isNaN(jumel)) totJumel += jumel;
+		    }
+	   	    if (totJumel > 1) {
+	   	    	retourJum[1]=true;
+	   	    	return retourJum;
+	   	    }
+
+		}
+    }
+
+    return retourJum;
+}
+
+/* validation des assignation de taches */
+
+function valideForme(type,autres,valeur,nbDegag,nbJum,noEmp) {
+   for (var i = 0; i<valeur; i++){
+   	nom=document.Form1.elements[6*i].name;
+	if (nom.substr(0,2) != 'hh') {
+		indexCours = document.Form1.elements[(6*i)].selectedIndex;
+		cours = document.Form1.elements[(6*i)].options[indexCours].value;
+		pattern = /\s/;
+		tableauVar=cours.split (pattern);
+		cours=tableauVar[0];
+		pattern=/-/;
+		tableauCours=cours.split(pattern);
+		sigle=tableauCours[0];
+		groupe=tableauCours[1];
+		session=tableauCours[2];
+		factr=tableauVar[1];
+		nbInsc=tableauVar[2];
+		limitevaleur=tableauVar[3];
+		nbAct=tableauVar[4];
+		nbSuperv=tableauVar[5];
+
+
+		if (sigle != '0'){
+		    indexEns = document.Form1.elements[(6*i)+5].selectedIndex;
+		    ens = document.Form1.elements[(6*i)+5].options[indexEns].value;
+		    if (factr == 0.0) {
+		        valeurTache = document.Form1.elements[(6*i)+1].value;
+		    } else {
+		        valeurTache = document.Form1.elements[(6*i)+2].value;
+		    }
+		    $result=verifDouble((6*i),sigle,groupe,session,ens,valeur,valeurTache,nbDegag,nbJum,noEmp)
+	    	if ($result[0]){
+				alert ("Assignation faite en double sur  "+sigle+"-"+groupe);
+				return false;
+		    }
+	    	if ($result[1]){
+				alert ("Dépassement de l'assignation sur  "+sigle+"-"+groupe);
+				return false;
+		    }
+	    	if ($result[2]){
+				alert ("Nombre de jumelages > nombre de supervisions sur  "+sigle+"-"+groupe);
+				return false;
+			}
+	    };
+		for (var j = 0; j<6; j++) {
+			switch (j) {
+				case 0 :
+					break;
+				case 1 :
+					tache = document.Form1.elements[(6*i)+1].value;
+					if (tache != "") {
+						if (3==checkDecimals(document.Form1.elements[(6*i)+1].name, document.Form1.elements[(6*i)+1].value)) {
+	        					alert("Le nombre de tâches pour le cours "+sigle+" "+groupe+" est invalide");
+							return false;
+						}
+						if (2==checkDecimals(document.Form1.elements[(6*i)+1].name, document.Form1.elements[(6*i)+1].value)) {
+	        					alert("Le nombre de tâches pour le cours "+sigle+" "+groupe+" contient plus de 3 décimales");
+							return false;
+						}
+					}
+
+					break;
+				case 2 :
+					superv = document.Form1.elements[(6*i)+2].value;
+					if (superv != "") {
+						if (3==checkDecimals(document.Form1.elements[(6*i)+2].name, document.Form1.elements[(6*i)+2].value)) {
+	        					alert("Le nombre d'étudiants supervisés pour le cours "+sigle+" "+groupe+" est invalide");
+							return false;
+						}
+						if (2==checkDecimals(document.Form1.elements[(6*i)+2].name, document.Form1.elements[(6*i)+2].value)) {
+	        					alert("Le nombre d'étudiants supervisés pour le cours "+sigle+" "+groupe+" contient plus de 3 décimales");
+							return false;
+						}
+					}
+					break;
+				case 4 :
+					sess = document.Form1.elements[(6*i)+4].value;
+					if (sess != "" && sess != null && sess != ' ') {
+						if (3==checkDecimals(document.Form1.elements[(6*i)+4].name, document.Form1.elements[(6*i)+4].value)) {
+	        					alert("Trimestre d'anticipation ou de report invalide pour le cours "+sigle+" "+groupe);
+							return false;
+						}
+						if ((sess.substring(0,2) != '19' && sess.substring(0,2) != '20') || (sess.substring(4) != '1' && sess.substring(4) != '2' && sess.substring(4) != '3')){
+	        					alert("Trimestre invalide pour le cours "+sigle+" "+groupe);
+							return false;
+						}
+					}
+					break;
+				case 5 :
+					indexCodeEns = document.Form1.elements[(6*i)+j].selectedIndex;
+					codeEns = document.Form1.elements[(6*i)+j].options[indexCodeEns].value;
+					break;
+	  		}
+	        }
+
+		if (session != document.Form1.session1.value && codeEns != '1' && codeEns != 'V') {
+			alert("Code d'enseignement invalide pour la récupération d'anticipation "+sigle+" "+groupe);
+			return false;
+		};
+	       	if (sigle != '0' && (tache == '' || tache == 0) && factr == 0.0) {
+	        	alert("Spécifiez le nombre de tâches pour le cours "+sigle+" "+groupe);
+	           	return false;
+		};
+		if (sigle != '0' && superv == '' && factr != 0.0) {
+	        	alert("Spécifiez le nombre d'étudiants pour le cours "+sigle+" "+groupe);
+	            	return false;
+		};
+		if ((sigle != '0') && tache != '' && superv != 0.0) {
+		      if (factr != 0.0) {
+	                	alert("Spécifiez seulement le nombre d'étudiants pour le cours "+sigle+" "+groupe);
+	                       	return false;
+		      } else { ;
+	                     alert("Spécifiez seulement le nombre de tâches pour le cours "+sigle+" "+groupe);
+	                     return false;
+		      };
+		};
+		if (sigle == '0' && (tache != '' || sess != '' || superv != '')) {
+	        	alert("Aucun cours n'a été spécifié sur la "+((i == 0)?"première" : (i+1)+"ième")+" ligne ");
+	           	 return false;
+		};
+		if (factr != 0.0 && (parseFloat(nbSuperv) + parseFloat(superv)) > nbInsc) {
+	        	alert("Le nombre de supervisions dépasse le nombre d'inscrits("+nbInsc+"). Cours "+sigle+" "+groupe);
+	            	return false;
+		};
+
+		if (codeEns != 'V' && sigle != '0'  && factr == 0.0 && (parseFloat(nbAct) + parseFloat(tache)) > (limitevaleur) ) {
+	        	alert("Le nombre de tâches dépasse la limite permise pour le cours "+cours );
+	            	return false;
+		};
+	        if (codeEns == 'C' && sess == '') {
+        		alert("Le trimestre est obligatoire pour le code d'enseignement spécifié. Cours "+cours);
+           		return false;
+	    	};
+	    	if (codeEns != 'C' && sess != '') {
+        		alert("Il n'y a pas de trimestre à spécifier pour le code d'enseignement indiqué. Cours "+cours);
+            		return false;
+	    	};
+	    	if (sess >= document.Form1.session1.value && codeEns == 'C') {
+        		alert("Le trimestre spécifié doit être plus petit que le trimestre courant pour le code d'enseignement indiqué. Cours "+cours);
+            		return false;
+	    	};
+	}
+
+   }
+
+/* validation des dégagements */
+
+   depart=6*valeur;
+   for (var i = 0; i<nbDegag; i++){
+	nom=document.Form1.elements[(4*i)+depart].name;
+	if (nom.substr(0,2) != 'hh') {
+		indexDegage = document.Form1.elements[(4*i)+depart].selectedIndex;
+		codeDegage = document.Form1.elements[(4*i)+depart].options[indexDegage].value;
+		nbDegage = document.Form1.elements[(4*i)+depart+1].value;
+		indexRem = document.Form1.elements[(4*i)+depart+2].selectedIndex;
+		codeRem = document.Form1.elements[(4*i)+depart+2].options[indexRem].value;
+		remarque = document.Form1.elements[(4*i)+depart+3].value;
+		if (codeDegage != '0 0 0 0 0 0') {
+	    		if (!verifDoubleDegage((4*i)+depart,codeDegage,nbDegag,depart)){
+				alert ("Dégagement en double  "+codeDegage);
+				return false;
+			}
+	     	};
+		if (nbDegage != "") {
+			if (3==checkDecimals(document.Form1.elements[(4*i)+depart+1].name, document.Form1.elements[(4*i)+depart+1].value)) {
+	        		alert("Le nombre de dégagement pour le dégagement "+codeDegage+" est invalide");
+				return false;
+			}
+			if (2==checkDecimals(document.Form1.elements[(4*i)+depart+1].name, document.Form1.elements[(4*i)+depart+1].value)) {
+	        		alert("Le nombre de dégagements pour le dégagement "+codeDegage+" contient plus de 3 décimales");
+				return false;
+			}
+		}
+	       	if (codeDegage != "0 0 0 0 0 0" && nbDegage == '' ) {
+	        	alert("Spécifiez le nombre de dégagements pour le dégagement "+codeDegage);
+	            	return false;
+	       	};
+		if ((codeDegage == "0 0 0 0 0 0")&& (nbDegage != '' )) {
+		        alert("Aucun dégagement n'a été spécifié sur la "+((i == 0)?"première" : (i+1)+"ième")+" ligne ");
+	            	return false;
+		};
+	       	if (codeDegage != "0 0 0 0 0 0" && codeRem == 'O' && remarque == "") {
+	        	alert("Aucune remarque n'a été spécifiée pour le dégagement "+codeDegage);
+	            	return false;
+	       	};
+	       	if (codeDegage == "0 0 0 0 0 0" && codeRem == 'O' && remarque != "") {
+		        alert("Aucun dégagement n'a été spécifié sur la "+((i == 0)?"première" : (i+1)+"ième")+" ligne ");
+	            	return false;
+	       	};
+
+	}
+   }
+
+/* validation des jumelages pour les cours d'autres départements */
+   if (nbJum > 0) {
+	depart=(6*valeur)+(4*nbDegag);
+	for (var i = 0; i<nbJum; i++){
+	    nom=document.Form1.elements[(3*i)+depart].name;
+	    if (nom.substr(0,2) != 'hh') {
+		indexJumel = document.Form1.elements[(3*i)+depart].selectedIndex;
+		jumelage = document.Form1.elements[(3*i)+depart].options[indexJumel].value;
+		pattern = /\s/;
+		tableauVar=jumelage.split (pattern);
+		cours=tableauVar[0];
+		groupe=tableauVar[1];
+		cdperm=tableauVar[2];
+		ens = document.Form1.elements[(3*i)+depart+2].value;
+		nbJumel = document.Form1.elements[(3*i)+depart+1].value;
+
+		if (cdperm != "0") {
+			retourJum=verifDoubleJumel((3*i)+depart,cdperm,nbJum,depart,cours,groupe,ens,nbJumel);
+	    		if (retourJum[0]){
+				alert ("Jumelage en double  "+cours+"-"+groupe+" "+cdperm);
+				return false;
+			}
+	    		if (retourJum[1]){
+				alert ("Le nombre de jumelages dépasse 1 pour: "+cours+"-"+groupe+" "+cdperm);
+				return false;
+			}
+	     	};
+
+		if (nbJumel != "") {
+			if (3==checkDecimals(document.Form1.elements[(3*i)+depart+1].name, document.Form1.elements[(3*i)+depart+1].value)) {
+      					alert("Le nombre de supervisions pour le cours "+cours+" "+groupe+" et le code permanent "+cdperm+" est invalide");
+				return false;
+			}
+			if (2==checkDecimals(document.Form1.elements[(3*i)+depart+1].name, document.Form1.elements[(3*i)+depart+1].value)) {
+      					alert("Le nombre de supervisions pour le cours "+cours+" "+groupe+" et le code permanent "+cdperm+" contient plus de 3 décimales");
+				return false;
+			}
+		}
+	       	if (cdperm != "0" && nbJumel == '') {
+	        	alert("Spécifiez le nombre de supervisions pour le le cours "+cours+" "+groupe+" et le code permanent "+cdperm);
+	            	return false;
+	       	};
+//		if (cdperm == "0" && nbJumel != '') {
+//		        alert("Aucun étudiant n'a été spécifié sur la "+((i == 0)?"première" : (i+1)+"ième")+" ligne pour le cours "+cours+" "+groupe);
+//	            	return false;
+//		};
+	   }
+	}
+   }
+
+// alert ("*** N'oubliez pas de jumeler ou déjumeler les étudiants dans le cas de supervisions pour les cours de votre département. Ces jumelages ou déjumelages se font dans la fenêtre d'assignation par cours. ***");
+   document.Form1.action="validetachesprof.html?typeMaj="+type;
+   fenetreAttente();
+   document.Form1.submit();
+}
+</script>
+
+<?
+
+/* 	On va chercher le nom du professeur	*/
+$sql = "select no_emp,nom_emp,prenom_emp from employe
+	where no_emp = '". $_REQUEST["select4"]."'";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant() ) {
+	$noEmp = $sigare->Record["no_emp"];
+	$nomEmp = $sigare->Record["nom_emp"];
+	$prenomEmp = $sigare->Record["prenom_emp"];
+};
+
+srand((double)microtime()*1000000);
+$maintenant=substr(uniqid(rand()),-16);
+$t1 = "tt_t_1" . $maintenant;
+
+/*****************
+
+	Dans un premier temps, on va identifier les cours qui restent à assigner
+
+*****************/
+
+/*	On crée une table contenant les assignations avec flag_off='1' pour
+	cette session. En principe aucune occurence ne sera insérée parce
+	que le flag_off = '1' n'existe pas mais cela donne la forme à la table*/
+
+$sql = "declare global temporary table session.$t1 as
+	select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,t.nb_superv,
+	t.nb_tache,float4(0.0) as nb_act, float4(0.0) as limitevaleur,
+	o.nb_inscrits,o.fact_ratio_s,code_ens
+	 from entree_taches_prof t, offre_crs_gr o
+	 where t.no_session = '". $_REQUEST["session"]."' and
+	  flag_off = '1' and t.no_session = o.no_session and t.no_dept = o.no_dept and
+	 t.sigle_cours = o.sigle_cours and t.grp_cours = o.grp_cours
+	 on commit preserve rows
+     	with norecovery";
+$sigare->executeSql($sql);
+
+
+
+/*	On ajoute les contrats non officialisés */
+$sql = "insert into session.$t1
+	select c.no_dept,c.no_session,c.sigle_cours,c.grp_cours,nb_superv=c.nb_etudiants,
+	nb_tache=c.pourc_tache,nb_act=0.0,limitevaleur=0.0,o.nb_inscrits,o.fact_ratio_s,code_ens
+	 from contrat c, offre_crs_gr o  where
+	 c.no_session = '". $_REQUEST["session"]. "' and c.phase in ('P','V')
+	 and o.no_session = c.no_session and o.sigle_cours = c.sigle_cours
+	 and o.grp_cours = c.grp_cours and o.no_dept = c.no_dept
+	 and etat_cours not in ('2','3','4','5')";
+$sigare->executeSql($sql);
+
+
+/* 	On ajoute les cours réguliers assignés officiellement */
+$sql = "insert into session.$t1
+	select c.no_dept,c.no_session,c.sigle_cours,c.grp_cours,nb_superv=0.0,
+	nb_tache=c.pourc_tache+c.pourc_charg,nb_act=0.0,limitevaleur=0.0,
+	o.nb_inscrits,o.fact_ratio_s,code_ens
+	 from donne c, offre_crs_gr o  where
+	 c.no_session = '". $_REQUEST["session"]. "'
+	 and o.no_session = c.no_session and o.sigle_cours = c.sigle_cours
+	 and o.grp_cours = c.grp_cours and o.no_dept = c.no_dept
+	 and etat_cours not in ('2','3','4','5')";
+$sigare->executeSql($sql);
+
+
+/*	On ajoute les supervisions assignées officiellement */
+$sql = "insert into session.$t1
+	select s.no_dept,s.no_session,s.sigle_cours,s.grp_cours,nb_superv=s.nb_superv,
+	nb_tache=s.pourc_superv,nb_act=0.0,limitevaleur=0.0,o.nb_inscrits,o.fact_ratio_s,
+	code_ens
+	 from supervise s, offre_crs_gr o  where
+	 s.no_session = '". $_REQUEST["session"]. "'
+	 and o.no_session = s.no_session and o.sigle_cours = s.sigle_cours
+	 and o.grp_cours = s.grp_cours and o.no_dept = s.no_dept
+	 and not exists ( select * from contrat c where
+	 s.no_emp = c.no_emp and
+	 s.sigle_cours = c.sigle_cours and
+	 s.grp_cours = c.grp_cours and
+	 s.no_session = c.no_session and
+	 s.code_ens = c.code_ens and c.etat_cours in ('2','3','4','5'))";
+$sigare->executeSql($sql);
+
+/*	On calcule le nombre d'activité que représente chaque assignation */
+$sql = "update session.$t1  set nb_act=(nb_superv*fact_ratio_s)+(nb_tache*int4(1.0-fact_ratio_S))";
+$sigare->executeSql($sql);
+
+$t2 = "tt_t_2" . $maintenant;
+$t4 = "tt_t_4" . $maintenant;
+$t5 = "tt_t_5" . $maintenant;
+
+/*	On crée une table contenant le total de tâche ou supervision pour chaque
+	cours assigné	dans la première table*/
+$sql = "declare global temporary table session.$t2 as
+	select no_dept,no_session,t.sigle_cours,grp_cours,nb_inscrits,vglvc.limitevaleur,
+	fact_ratio_s,s_nb_act=sum(nb_act),s_nb_superv=sum(nb_superv),s_nb_tache=sum(nb_tache),
+	float4(0.0) as s_nb_superv_temp,float4(0.0) as s_nb_tache_temp
+	from session.$t1 t
+	left join view_get_limite_valeur_cours vglvc on t.sigle_cours = vglvc.sigle_cours
+	group by no_dept,no_session,t.sigle_cours,grp_cours,nb_inscrits,
+	vglvc.limitevaleur,fact_ratio_s
+	on commit preserve rows
+     	with norecovery";
+$sigare->executeSql($sql);
+
+
+
+/*	On ajoute tous les cours offerts qui n'ont pas été assignés	*/
+$sql = "insert into session.$t2
+	select o.no_dept,o.no_session,o.sigle_cours,o.grp_cours,o.nb_inscrits,limitevaleur=0.0,
+	o.fact_ratio_s,s_nb_act=0.0,s_nb_superv=0.0,s_nb_tache=0.0,
+	s_nb_superv_temp=0.0,s_nb_tache_temp=0.0
+	from offre_crs_gr o where
+	 o.code_sta_offre = 'O' and o.no_session = '". $_REQUEST["session"]. "'
+	 and o.no_dept not in ('9','A','E','C')
+	 and sigle_cours not like '%RECHER%' and sigle_cours not like '%THESE%'
+	 and ind_no_s = 'O' and  not exists
+	 ( select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours
+	 from session.$t2 t where t.no_session = o.no_session and t.sigle_cours =
+	 o.sigle_cours and t.grp_cours = o.grp_cours and t.no_dept = o.no_dept)";
+$sigare->executeSql($sql);
+
+
+/*	On ajoute le nombre de crédits */
+$sql =
+"update session.$t2 t
+from cours_universel c
+left join view_get_limite_valeur_cours vglvc on c.sigle_cours = vglvc.sigle_cours
+set limitevaleur = vglvc.limitevaleur
+where t.sigle_cours = c.sigle_cours and c.code_instit = '978003'";
+$sigare->executeSql($sql);
+
+
+
+/*	On enlève les cours pour lesquels l'assignation est complète */
+$sql = "delete from session.$t2 where s_nb_act >= (limitevaleur) and fact_ratio_s = 0.0";
+$sigare->executeSql($sql);
+
+
+/*	On enlève les cours pour lesquels il n'y a plus d'étudiants à superviser */
+$sql = "delete from session.$t2 where s_nb_superv >= nb_inscrits and fact_ratio_s != 0.0";
+//	 and s_nb_act = 0.0";
+$sigare->executeSql($sql);
+
+
+/*
+   s_nb_tache contient le total des taches attribuées officiellement
+   s_nb_tache_temp contient le total des taches attribuées Non officialisées
+
+   idem pour les supervisions
+
+*/
+
+
+/*	On calcule le nombre de supervisions et taches assignées non officiellement
+	 par cours-groupe pour le prof
+	 sur lequel on travaille et on met ces totaux dans session.$t4*/
+$sql = "declare global temporary table session.$t5 as
+	select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,o.nb_inscrits,
+	float4(0) as limitevaleur,	o.fact_ratio_s,float4(0) as s_nb_act,float4(0) as s_nb_superv,
+	float4(0) as s_nb_tache,s_nb_superv_temp=sum(nb_superv),
+	s_nb_tache_temp=sum(nb_tache)
+	from entree_taches_prof t, offre_crs_gr o
+	 where ((t.no_session = '". $_REQUEST["session"]. "' and (ses_ant_rep = ' ' or (ses_ant_rep != ' ' and t.code_ens = 'C'))) or
+	 (t.no_session != '". $_REQUEST["session"]. "' and ses_ant_rep = '". $_REQUEST["session"]. "' and t.code_ens != 'C')) and
+	 t.no_session = '". $_REQUEST["session"]. "'
+	 and o.no_session = t.no_session
+	 and t.sigle_cours = o.sigle_cours and t.grp_cours = o.grp_cours
+	 and t.no_dept = o.no_dept and  t.flag_off = '0'
+	  and t.no_emp = '". $_REQUEST["select4"]."'
+	 group by t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,o.nb_inscrits,
+	 	fact_ratio_s
+	 on commit preserve rows
+	 with norecovery";
+$sigare->executeSql($sql);
+
+$sql = "declare global temporary table session.$t4 as
+	select t.*,no_dept_emp='".$_REQUEST["noDept"]."'
+	from session.$t5 t
+	on commit preserve rows
+	 with norecovery";
+$sigare->executeSql($sql);
+
+
+$sql = "delete from session.$t5";
+$sigare->executeSql($sql);
+
+/*	On calcule le nombre de supervisions et taches assignées non officiellement
+	 par cours-groupe pour les profs autres que celui
+	 sur lequel on travaille et on met ces totaux dans session.$t4*/
+
+$sql = "insert into  session.$t5
+	select t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,o.nb_inscrits,
+	float4(0) as limitevaleur,	o.fact_ratio_s,float4(0) as s_nb_act,float4(0) as s_nb_superv,
+	float4(0) as s_nb_tache,s_nb_superv_temp=sum(nb_superv),
+	s_nb_tache_temp=sum(nb_tache)
+	from entree_taches_prof t, offre_crs_gr o
+	 where ((t.no_session = '". $_REQUEST["session"]. "' and (ses_ant_rep = ' ' or (ses_ant_rep != ' ' and t.code_ens = 'C'))))
+	 and o.no_session = t.no_session
+	 and t.sigle_cours = o.sigle_cours and t.grp_cours = o.grp_cours
+	 and t.no_dept = o.no_dept and  t.flag_off = '0' and
+	  t.no_emp != '". $_REQUEST["select4"]."'
+	 group by t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,o.nb_inscrits,
+	 	fact_ratio_s ";
+$sigare->executeSql($sql);
+
+$sql = "insert into session.$t4
+	select t.*,no_dept_emp='A'
+	from session.$t5 t";
+$sigare->executeSql($sql);
+
+
+/*	On ajoute à la table $t2 les cours-groupe de la table $t4 qui
+	n'existent pas déjà dans la table $t2 */
+$sql = "insert into session.$t2
+	select distinct t.no_dept,t.no_session,t.sigle_cours,t.grp_cours,
+	t.nb_inscrits,t.limitevaleur,t.fact_ratio_s,t.s_nb_act,t.s_nb_superv,
+	t.s_nb_tache,t.s_nb_superv_temp,t.s_nb_tache_temp
+	from session.$t4 t, offre_crs_gr o where
+	t.no_session = o.no_session and t.sigle_cours = o.sigle_cours and
+	t.grp_cours = o.grp_cours and
+	not exists
+	 ( select t2.no_session,t2.sigle_cours,t2.grp_cours
+	 from session.$t2 t2 where t.no_session = t2.no_session and t.sigle_cours =
+	 t2.sigle_cours and t.grp_cours = t2.grp_cours )";
+$sigare->executeSql($sql);
+
+/*	On met à jour les totaux de $t2 à partir de ceux calculés dans $t4
+	Ces totaux seront afichés avec les cours comme indicateur de la portion
+	non assignée	*/
+$sql = "update session.$t2 t2 from session.$t4 t4
+	set s_nb_tache_temp = t4.s_nb_tache_temp,
+		s_nb_superv_temp=t4.s_nb_superv_temp
+	where t2.no_session = t4.no_session and
+		t2.sigle_cours = t4.sigle_cours and
+		t2.grp_cours = t4.grp_cours and
+		t4.no_dept_emp = '". $_REQUEST["noDept"]. "'";
+
+$sigare->executeSql($sql);
+
+/* on ajoute aux totaux pour les cours officialisés, les totaux de cours non
+	officialisés pour les cours des profs autres que celui sur lequel on
+	travaille  */
+$sql = "update session.$t2 t2 from session.$t4 t4
+	set s_nb_tache = t2.s_nb_tache + t4.s_nb_tache_temp,
+		s_nb_superv= t2.s_nb_superv + t4.s_nb_superv_temp
+	where t2.no_session = t4.no_session and
+		t2.sigle_cours = t4.sigle_cours and
+		t2.grp_cours = t4.grp_cours and
+		t4.no_dept_emp != '". $_REQUEST["noDept"]. "'";
+$sigare->executeSql($sql);
+
+$sql = "update session.$t2 t2 from session.$t4 t4
+	set s_nb_tache_temp = t4.s_nb_tache_temp,
+		s_nb_superv_temp= t4.s_nb_superv_temp
+	where t2.no_session = t4.no_session and
+		t2.sigle_cours = t4.sigle_cours and
+		t2.grp_cours = t4.grp_cours and
+		t4.no_dept_emp = '". $_REQUEST["noDept"]. "'";
+$sigare->executeSql($sql);
+
+/*	On ajoute le nombre de crédits du cours */
+$sql =
+"update session.$t2 t
+from cours_universel c
+left join view_get_limite_valeur_cours vglvc on c.sigle_cours = vglvc.sigle_cours
+set limitevaleur = vglvc.limitevaleur
+where t.sigle_cours = c.sigle_cours and t.limitevaleur  = 0.0";
+$sigare->executeSql($sql);
+
+
+$i = 0;
+
+/*	On met dans un tableau, les cours du département qui restent à assigner
+	avec les cours anticipés du professeurs dans son département qui n'ont
+	pas encore été utilisés	*/
+
+$sql = "select no_dept,no_session,sigle_cours,grp_cours,fact_ratio_s,
+	nb_inscrits,s_nb_act=s_nb_tache,s_nb_superv,limitevaleur,s_nb_tache_temp,
+	s_nb_superv_temp
+	from session.$t2
+	where no_dept = '". $_REQUEST["noDept"]. "'
+	union
+	select no_dept,no_session,sigle_cours,grp_cours,fact_ratio_s=0.0,
+	nb_inscrits=0,s_nb_act=0.0,s_nb_superv=0.0,limitevaleur= pourc_tache,
+	s_nb_tache_temp=0.0,s_nb_superv_temp=0.0
+	from donne d where no_emp = '$noEmp' and code_ens = 'B' and no_session != '". $_REQUEST["session"]. "'
+	and ses_ant_rep = ' ' and no_dept = '". $_REQUEST["noDept"]. "'
+	union
+	select no_dept,no_session,sigle_cours,grp_cours,fact_ratio_s=pourc_superv/nb_superv,
+	nb_inscrits=nb_superv,s_nb_act=0.0,s_nb_superv=0.0,limitevaleur=0.0,
+	s_nb_tache_temp=0.0,s_nb_superv_temp=0.0
+	from supervise d where no_emp = '$noEmp' and code_ens = 'B' and no_session != '". $_REQUEST["session"]. "'
+	and ses_ant_rep = ' ' and no_dept = '". $_REQUEST["noDept"]. "' and nb_superv != 0.0
+	 order by no_session,sigle_cours,grp_cours ";
+
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant() ) {
+	$tableCrs[$i][1] = $sigare->Record["sigle_cours"];
+	$tableCrs[$i][2] = $sigare->Record["grp_cours"];
+	$tableCrs[$i][3] = $sigare->Record["fact_ratio_s"];
+	$tableCrs[$i][4] = $sigare->Record["nb_inscrits"];
+	$tableCrs[$i][5] = $sigare->Record["limitevaleur"];
+	$tableCrs[$i][6] = $sigare->Record["s_nb_act"];
+	$tableCrs[$i][7] = $sigare->Record["s_nb_superv"];
+	$tableCrs[$i][8] = $sigare->Record["no_dept"];
+	$tableCrs[$i][9] = $sigare->Record["no_session"];
+	$tableCrs[$i][10] = $sigare->Record["s_nb_tache_temp"];
+	$tableCrs[$i][11] = $sigare->Record["s_nb_superv_temp"];
+     	$i++;
+};
+
+/* 	S'il est permis d'assigner les cours d'autres départements, on va créer un
+	tableau contenant les cours d'autres départements qui restent à assigner
+	ainsi que les cours anticipés du professeur dans d'autres départements qui
+	n'ont pas été utilisés encore	*/
+if ($onPermetAutres) {
+	$ii = 0;
+
+	$sql = "select no_dept,no_session,sigle_cours,grp_cours,fact_ratio_s,nb_inscrits,s_nb_act=s_nb_tache,
+		s_nb_superv,limitevaleur,s_nb_superv_temp,s_nb_tache_temp
+		 from session.$t2
+		where no_dept != '". $_REQUEST["noDept"]. "'
+		union
+		select no_dept,no_session,sigle_cours,grp_cours,fact_ratio_s=0.0,
+		nb_inscrits=0,s_nb_act=0.0,s_nb_superv=0.0,limitevaleur=pourc_tache,
+		s_nb_tache_temp=0.0,s_nb_superv_temp=0.0
+		from donne d where no_emp = '$noEmp' and code_ens = 'B' and
+		no_session != '". $_REQUEST["session"]. "'
+		and ses_ant_rep = ' ' and no_dept != '". $_REQUEST["noDept"]. "'
+		union
+		select no_dept,no_session,sigle_cours,grp_cours,fact_ratio_s=pourc_superv/nb_superv,
+		nb_inscrits=nb_superv,s_nb_act=0.0,s_nb_superv=0.0,limitevaleur=0.0,
+		s_nb_tache_temp=0.0,s_nb_superv_temp=0.0
+		from supervise d where no_emp = '$noEmp' and code_ens = 'B' and
+		no_session != '". $_REQUEST["session"]. "'
+		and ses_ant_rep = ' ' and no_dept != '". $_REQUEST["noDept"]. "'
+		 order by no_session,sigle_cours,grp_cours ";
+
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant() ) {
+		$tableAutreCrs[$ii][1] = $sigare->Record["sigle_cours"];
+		$tableAutreCrs[$ii][2] = $sigare->Record["grp_cours"];
+		$tableAutreCrs[$ii][3] = $sigare->Record["fact_ratio_s"];
+		$tableAutreCrs[$ii][4] = $sigare->Record["nb_inscrits"];
+		$tableAutreCrs[$ii][5] = $sigare->Record["limitevaleur"];
+		$tableAutreCrs[$ii][6] = $sigare->Record["s_nb_act"];
+		$tableAutreCrs[$ii][7] = $sigare->Record["s_nb_superv"];
+		$tableAutreCrs[$ii][8] = $sigare->Record["no_dept"];
+		$tableAutreCrs[$ii][9] = $sigare->Record["no_session"];
+		$tableAutreCrs[$ii][10] = $sigare->Record["s_nb_tache_temp"];
+		$tableAutreCrs[$ii][11] = $sigare->Record["s_nb_superv_temp"];
+	     	$ii++;
+	};
+}
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+/********************
+
+	Fin de l'identification des cours à assigner
+
+**********************/
+
+
+echo "     <p align=center>".$saisons[strpos($sequence,substr($_REQUEST["session"],4,5))]. " " . substr($_REQUEST["session"],0,4) . "</p>\n";
+echo "     <p align=left>$noEmp $prenomEmp $nomEmp</p>\n";
+?>
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="CENTER" >
+	     <A href="entree_taches.html?noDept=<? echo $_REQUEST["noDept"]?>&session=<? echo $_REQUEST["session"] ?>">Retour</A></TD>
+	  </TR>
+	</TABLE>
+     <FORM NAME="Form1" ACTION="validetachesprof.html" METHOD="POST" novalidate="novalidate">
+
+	<TABLE BORDER="2" WIDTH="100%" >
+	  <TR>
+	    <TH ALIGN="CENTER">COURS</TH>
+	    <TH ALIGN="CENTER">NB T&Acirc;CHE</TH>
+	    <TH ALIGN="CENTER">NB &Eacute;TUD.</TH>
+	    <TH ALIGN="CENTER">% T&Acirc;CHE</TH>
+	    <TH ALIGN="CENTER">TRIM.</TH>
+	    <TH ALIGN="CENTER">CODE ENS.</TH>
+	    <TH ALIGN="CENTER">STATUT</TH>
+	  </TR>
+<?
+$ind = 0;
+
+$t3 = "tt_t_3" . $maintenant;
+
+/*	On crée une table contenant les assignations non officialisées pour le prof
+	à cette session	*/
+
+$sql = "declare global temporary table session.$t3 as
+	 select no_dept,no_session,sigle_cours,grp_cours,
+	nb_tache,ses_ant_rep,t.code_ens,nb_superv,flag_off,desc_ens
+	 from entree_taches_prof t, enseignement e
+	 where ((t.no_session = '". $_REQUEST["session"]. "' and (ses_ant_rep = ' ' or (ses_ant_rep != ' ' and t.code_ens = 'C'))) or
+	 (t.no_session != '". $_REQUEST["session"]. "' and ses_ant_rep = '". $_REQUEST["session"]. "' and t.code_ens != 'C'))
+	 and no_emp = '$noEmp' and flag_off != '2' and e.code_ens = t.code_ens
+	 on commit preserve rows
+     	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On ajoute les contrats non officialisés pour ce prof */
+$sql = "insert into session.$t3
+	select c.no_dept,c.no_session,c.sigle_cours,c.grp_cours,
+	nb_tache=c.pourc_tache,ses_ant_rep='',c.code_ens,nb_superv=c.nb_etudiants,
+	flag_off='2',desc_ens
+	 from contrat c, enseignement e where c.no_emp = '$noEmp'
+	 and c.no_session = '". $_REQUEST["session"]."'
+	 and c.phase in ('P','V') and c.code_ens = e.code_ens";
+$sigare->executeSql($sql);
+
+
+/*	On ajoute les cours réguliers officialisés pour ce prof. 	*/
+$sql = "insert into session.$t3
+	select d.no_dept,d.no_session,d.sigle_cours,d.grp_cours,
+	nb_tache=d.pourc_tache+d.pourc_charg,ses_ant_rep,d.code_ens,nb_superv=0.0,
+	flag_off='3',desc_ens
+	from donne d, enseignement e
+	where (d.no_session = '". $_REQUEST["session"]. "' or
+		(d.ses_ant_rep = '". $_REQUEST["session"]. "'
+		and (d.code_ens in ('1','2','3'))))
+	 and d.no_emp = '$noEmp' and d.code_ens=e.code_ens";
+$sigare->executeSql($sql);
+
+/*	On ajoute les supervisions officialisées pour ce prof.	*/
+$sql = "insert into session.$t3
+	select d.no_dept,d.no_session,d.sigle_cours,d.grp_cours,
+	nb_tache=pourc_superv,ses_ant_rep,d.code_ens,nb_superv,
+	flag_off='4',desc_ens
+	from supervise d, enseignement e
+	where (d.no_session = '". $_REQUEST["session"]. "' or
+		(d.ses_ant_rep = '". $_REQUEST["session"]. "'
+		and (d.code_ens in ('1','2','3'))))
+	 and d.no_emp = '$noEmp' and e.code_ens = d.code_ens";
+$sigare->executeSql($sql);
+
+/*	On identifie les tâches anticipées qui ont été utilisées en appoint */
+$sql = "update session.$t3
+	set desc_ens = 'ANTICIPÉ -> APPOINT'
+	where no_session = '". $_REQUEST["session"]. "' and
+	ses_ant_rep != ' ' and code_ens = '3'";
+$sigare->executeSql($sql);
+
+/*	On identifie les tâches anticipées qui ont été utilisées en tâches normales */
+$sql = "update session.$t3
+	set desc_ens = 'ANTICIPÉ -> NORMALE'
+	where no_session = '". $_REQUEST["session"]. "' and
+	ses_ant_rep != ' ' and code_ens = '1'";
+$sigare->executeSql($sql);
+
+/*	On identifie les tâches anticipées qui ont été utilisées en tâches normales partielles */
+$sql = "update session.$t3
+	set desc_ens = 'ANTICIPÉ -> NORMALE PARTIELLE'
+	where no_session = '". $_REQUEST["session"]. "' and
+	ses_ant_rep != ' ' and code_ens = '2'";
+$sigare->executeSql($sql);
+
+
+/*	On compte le nombre d'assignations pour le prof dans son département */
+$sql = "select nbdept=count(*) from session.$t3
+	where no_dept = '$noDept' ";
+//or  ses_ant_rep = '". $_REQUEST["session"]. "'";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$nbDept = $sigare->Record["nbdept"];
+};
+
+
+/*	On compte le nombre d'assignations pour le prof dans d'autres départements */
+
+$sql = "select nbaut=count(*) from session.$t3
+	where no_dept != '".$_REQUEST["noDept"]."'";
+//	and ses_ant_rep = ' '";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$nbAut = $sigare->Record["nbaut"];
+};
+
+/*	nb3 est reçu en paramètre et correspond au nombre de lignes qu'on veut
+	afficher pour assigner	*/
+if ($nb3 < $nbDept ) {$nb3 = $nbDept;};
+if ($nb3 < $nbAut ) {$nb3 = $nbAut;};
+
+$nbDisplayOnly = 0;
+$nbCoursDept = 0;
+
+/*	On lit les assignations du prof. pour les afficher.
+
+	On affichera un tableau contenant des variables identifiées de la façon suivante:
+
+	pour les variables qui ne sont pas HIDDEN:
+		hor[sigle_du_cours-groupe_du_cours-nb_de_crs_ds_le_dépt] [1]
+			= une chaîne de caractères contenant:
+				-sigle
+				-groupe
+				-session
+				-facteur de ratio
+				-nb d'inscrits
+				-nb de crédits
+				-total d'activité
+				-total de supervision
+			toutes ces informations séparées par un blanc
+
+		hor[sigle_du_cours-groupe_du_cours-nb_de_crs_ds_le_dépt] [2] = nb de tâche
+
+		hor[sigle_du_cours-groupe_du_cours-nb_de_crs_ds_le_dépt] [3] = nb de supervisions
+
+		hor[sigle_du_cours-groupe_du_cours-nb_de_crs_ds_le_dépt] [4] = session d'anticipation ou récupération
+
+		hor[sigle_du_cours-groupe_du_cours-nb_de_crs_ds_le_dépt] [5] = code d'enseignement
+
+		hor[sigle_du_cours-groupe_du_cours-nb_de_crs_ds_le_dépt] [6] = % de tâche
+
+	pour les variables HIDDEN:
+
+		hhor[sigle-groupe-session] [1] = une chaîne contenant le sigle groupe session
+							et des 0
+
+		hhor[sigle-groupe-session] [2] = 0
+		hhor[sigle-groupe-session] [3] = 0
+		hhor[sigle-groupe-session] [4] = 0
+		hhor[sigle-groupe-session] [5] = 0
+		hhor[sigle-groupe-session] [6] = code d'enseignement
+
+
+				*/
+
+
+$sql = "select t.*,o.fact_ratio_s from session.$t3 t,
+	offre_crs_gr o
+	where t.no_session = o.no_session and t.sigle_cours = o.sigle_cours
+	 and t.no_dept = '".$_REQUEST["noDept"]."'
+	 and t.grp_cours = o.grp_cours
+	 order by sigle_cours,grp_cours";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$sessionCrs = $sigare->Record["no_session"];
+	$sigleCours = $sigare->Record["sigle_cours"];
+	$grpCours = $sigare->Record["grp_cours"];
+	$nbTache = number_format($sigare->Record["nb_tache"],3);
+	$sesAntRep = trim($sigare->Record["ses_ant_rep"]);
+	$codeEns = trim($sigare->Record["code_ens"]);
+	$nbSuperv = number_format($sigare->Record["nb_superv"],2);
+	$flagOff = trim($sigare->Record["flag_off"]);
+	$descEns = trim($sigare->Record["desc_ens"]);
+	$factRatioS = number_format($sigare->Record["fact_ratio_s"],3);
+?>
+	  <TR>
+	    <TD ALIGN="LEFT">
+<?
+	if ($flagOff != '0' or ($flagOff == '0' and !$onPermetTaches and $nbSuperv == 0 and $sessionCrs == $_REQUEST["session"])
+	    or ($flagOff == '0'  and !$onPermetSuperv and $nbSuperv != 0.0 and $sessionCrs == $_REQUEST["session"])
+	    or ( !$onPermetTaches and !$onPermetSuperv)) {
+
+/*	On ne permet pas de modifier on affiche seulement et on met l'information
+	dans des champs cachés pour validation */
+
+		echo (($sessionCrs != $_REQUEST["session"])?"ANT".$sessionCrs."-":"")."$sigleCours-$grpCours</td>\n";
+		echo '
+	    <TD ALIGN="CENTER">'.$nbTache.'</td>
+	    <TD ALIGN="CENTER">'.$nbSuperv.'</td>
+	    <TD ALIGN="CENTER">'.($factRatioS*$nbSuperv).'</td>
+	    <TD ALIGN="CENTER">'.(($sesAntRep == null) ? "&nbsp;" : $sesAntRep).'</td>
+	    <td>'.$descEns.'</td>';
+	    	echo '<input name="hhor['."$sigleCours-$grpCours-$sessionCrs".'][1]"
+	    	type=hidden value="'."$sigleCours-$grpCours-$sessionCrs $nbTache $nbSuperv ". ($factRatioS*$nbSuperv)." 0 0 0 ".'">
+	    	<input name="hhor['."$sigleCours-$grpCours-$sessionCrs".'][2]"
+	    	type=hidden value="0">
+	    	<input name="hhor['."$sigleCours-$grpCours-$sessionCrs".'][3]"
+	    	type=hidden value="0">
+	    	<input name="hhor['."$sigleCours-$grpCours-$sessionCrs".'][4]"
+	    	type=hidden value="0">
+	    	<input name="hhor['."$sigleCours-$grpCours-$sessionCrs".'][5]"
+	    	type=hidden value="0">
+	    	<input name="hhor['."$sigleCours-$grpCours-$sessionCrs".'][6]"
+	    	type=hidden value="'.$codeEns.'">';
+
+	    $nbDisplayOnly++;
+   	} else {
+/*	On permet de modifier */
+/*	On affiche un selectList contenant les cours réguliers( si permis) et
+	supervisions (si permis) assignables, selected sur celui qui est assigné	*/
+		echo '
+	     <SELECT NAME="hor['."$sigleCours-$grpCours-$nbCoursDept".'][1]">
+	      <OPTION value="0 0 0 0 0 0">Sp&eacute;cifiez le cours';
+		for($k=0; $k < $i; $k++) {
+		    if (($onPermetTaches and $tableCrs[$k][3] == 0.0) or ($onPermetSuperv and $tableCrs[$k][3] != 0.0 ) or ($tableCrs[$k][9]!= $_REQUEST["session"])) {
+		    	echo "	      <OPTION value=\"".$tableCrs[$k][1]."-".
+/*	la valeur de l'option est "sigle-groupe-trimestre facteurDeRatio nbInscrits limitevaleur nbAct nbSuperv noDept" */
+		    	$tableCrs[$k][2]."-".$tableCrs[$k][9]." ".number_format($tableCrs[$k][3],3).
+		    		" ".number_format($tableCrs[$k][4],3)." ".
+		    		number_format($tableCrs[$k][5],3)." ".
+		    		number_format($tableCrs[$k][6],3)." ".
+		    		number_format($tableCrs[$k][7],3)." ".
+		    		$tableCrs[$k][8]." \" ".
+		    		(($sigleCours == $tableCrs[$k][1] && $grpCours == $tableCrs[$k][2] && $sessionCrs == $tableCrs[$k][9])? "selected" : "").">".
+		    		(($tableCrs[$k][9]!= $_REQUEST["session"])?"ANT".$tableCrs[$k][9]."-":""). /* banque d'anticipation */
+		    		trim($tableCrs[$k][1])."-".trim($tableCrs[$k][2]); /* sigle-groupe */
+		    	if ($tableCrs[$k][3]!= 0.0) { /* cours à ratio */
+					if ($tableCrs[$k][9]!= $_REQUEST["session"]) /*banque d'anticipation */
+		    			echo ":".number_format($tableCrs[$k][4],2)." étud."; /* nombre d'inscrits */
+		    		else
+		    			echo ":".number_format(($tableCrs[$k][4]-$tableCrs[$k][7]),2)." étud."; /* nombre d'inscrits - nb de supervisions */
+				};
+		    	if ($tableCrs[$k][9]!= $_REQUEST["session"] and /* banque d'anticipation et non à ratio */
+		    		$tableCrs[$k][3]== 0.0)
+		    		echo ":".number_format(($tableCrs[$k][5]),3)." tâche(s)";
+		    	echo "\n";
+		    };
+		};
+		echo '
+	     </select>
+	    </TD>
+	    <TD ALIGN="CENTER">
+	     <input name = "hor['."$sigleCours-$grpCours-$nbCoursDept".'][2]" type=text size="5" value="'.(($nbTache != 0) ? $nbTache : "").'"></td>
+	    <TD ALIGN="CENTER">
+	     <input name = "hor['."$sigleCours-$grpCours-$nbCoursDept".'][3]"
+	     	type=text size="5"
+	     	value="'.(($nbSuperv != 0) ? $nbSuperv : "").'"
+	     	onchange="valeur=document.Form1.elements[6*'.$nbCoursDept.'].options[document.Form1.elements[6*'.$nbCoursDept.'].selectedIndex].value;
+	     	pattern = \' \';
+	     	tableau=valeur.split (pattern);
+	     	factRatio=parseFloat(tableau[1]);
+	     	nbEtud=document.Form1.elements[(6*'.$nbCoursDept.')+2].value;
+	     	document.Form1.elements[(6*'.$nbCoursDept.')+3].value=nbEtud*factRatio;"></td>
+	    <TD ALIGN="CENTER">
+	     <input name = "hor['."$sigleCours-$grpCours-$nbCoursDept".'][6]" type=text size="5" value="'.(($nbSuperv != 0) ? $nbSuperv*$factRatioS : "").'" readonly></td>
+	    <TD ALIGN="CENTER">
+	     <input name = "hor['."$sigleCours-$grpCours-$nbCoursDept".'][4]" type=text size="5" maxlength="5" value="'.(($sesAntRep != "" and $codeEns == 'C' and $sesAntRep != $_REQUEST["session"]) ? $sesAntRep : "").'"></td>
+	    <td>
+	     <SELECT NAME="hor['."$sigleCours-$grpCours-$nbCoursDept".'][5]">
+	      <OPTION value=1 '.(($codeEns == "1") ? "selected": "").'>T&acirc;che normale
+	      <OPTION value=B '.(($codeEns == "B") ? "selected": "").'>T&acirc;che anticip&eacute;e
+	      <OPTION value=R '.(($codeEns == "R") ? "selected": "").'>Fonds de recherche
+	      <OPTION value=C '.(($codeEns == "C") ? "selected": "").'>T&acirc;che r&eacute;cup&eacute;r&eacute;e	      
+	      <OPTION value=V '.(($codeEns == "V") ? "selected": "").'>Correction banque	      
+	     </select></TD>';
+
+	};
+?>
+	   <td>
+<?
+	$nbCoursDept++;
+
+	if ($flagOff == '0') {
+		if (($sigleCours != null) and ($sigleCours != " ") and ($sigleCours != "")) {
+			 echo "Non officialisé";
+		} else {
+			echo  "Non traité";
+		};
+	};
+	if ($flagOff == '1') {echo  "Officiel";};
+	if ($flagOff > '1') {echo "Officialisé";};
+?>
+	    </td>
+	  </TR>
+<?
+};
+$compteur = 0;
+/* On complète de lignes sans assignations. Pour ces lignes les variables sont identifiées
+
+	hor[zzzzzz-no_de_ligne] 		*/
+
+if ($onPermetTaches or $onPermetSuperv) {
+    while ($compteur+$nbCoursDept < $nb3) {
+	echo '
+	  <TR>
+	    <TD ALIGN="LEFT">
+	     <SELECT NAME="hor[zzzzzz-'.$compteur.'][1]">
+	      <OPTION value="0 0 0 0 0 0" selected >Sp&eacute;cifiez le cours
+	';
+	for($k=0; $k < $i; $k++) {
+	    if (($onPermetTaches and $tableCrs[$k][3] == 0.0) or
+	    	($onPermetSuperv and $tableCrs[$k][3] != 0.0 )
+	    	or ($tableCrs[$k][9]!= $_REQUEST["session"])) {
+   	  	echo "	      <OPTION value=\"".$tableCrs[$k][1]."-".$tableCrs[$k][2]."-".
+			$tableCrs[$k][9]." ".
+   	  	number_format($tableCrs[$k][3],3)." ".
+   	  	number_format($tableCrs[$k][4],3)." ".
+   	  	number_format($tableCrs[$k][5],3)." ".
+   	  	number_format($tableCrs[$k][6],3)." ".
+   	  	number_format($tableCrs[$k][7],3)." ".
+   	  	$tableCrs[$k][8]."\">".
+		(($tableCrs[$k][9]!= $_REQUEST["session"])?"ANT".$tableCrs[$k][9]."-":"").
+   	  	$tableCrs[$k][1]."-".$tableCrs[$k][2];
+		    	if ($tableCrs[$k][3]!= 0.0) {
+				if  ($tableCrs[$k][9]!= $_REQUEST["session"])
+		    			echo ":".number_format($tableCrs[$k][4],2)." étud.";
+		    		else
+		    			echo ":".number_format(($tableCrs[$k][4]-$tableCrs[$k][7]),2)." étud.";
+			};
+		if ($tableCrs[$k][9]!= $_REQUEST["session"] and
+		    		$tableCrs[$k][3]== 0.0)
+		    	echo ":".number_format(($tableCrs[$k][5]),3)." tâche(s)";
+		echo "\n";
+	    };
+	};
+?>
+	     </select>
+	    </TD>
+	    <TD ALIGN="CENTER">
+	     <input name = "hor[zzzzzz-<? echo $compteur ?>][2]" type=text size="5" value=""></td>
+	    <TD ALIGN="CENTER">
+	     <input name = "hor[zzzzzz-<? echo $compteur ?>][3]" type=text size="5" value=""
+	     onchange="valeur=document.Form1.elements[6*(<? echo $compteur+$nbCoursDept ?>)].options[document.Form1.elements[6*(<? echo $compteur+$nbCoursDept ?>)].selectedIndex].value;
+	     	pattern = ' ';
+	     	tableau=valeur.split (pattern);
+	     	factRatio=parseFloat(tableau[1]);
+	     	nbEtud=document.Form1.elements[(6*(<? echo $compteur+$nbCoursDept ?>))+2].value;
+	     	document.Form1.elements[(6*(<? echo $compteur+$nbCoursDept ?>))+3].value=nbEtud*factRatio;"></td>
+	    <TD ALIGN="CENTER">
+	     <input name = "hor[zzzzzz-<? echo $compteur ?>][6]" type=text size="5" value="" readonly></td>
+	    <TD ALIGN="CENTER">
+	     <input name = "hor[zzzzzz-<? echo $compteur ?>][4]" type=text size="5" maxlength="5" value=""></td>
+	    <td>
+	     <SELECT NAME="hor[zzzzzz-<? echo $compteur ?>][5]">
+	      <OPTION value=1 selected>T&acirc;che normale
+	      <OPTION value=B >T&acirc;che anticip&eacute;e
+	      <OPTION value=C >T&acirc;che r&eacute;cup&eacute;r&eacute;e
+	      <OPTION value=V >Correction banque
+	      <OPTION value=R >Fonds recherche	
+	     </select>
+	    </TD>
+	    <td>Non traité</td>
+	  </TR>
+<?
+	$compteur++;
+    };
+}
+$nbCoursDept+=$compteur;
+
+/*  	Si c'est permis, on affiche pour l'assignation des cours des autres départements
+
+	Dans ce cas-ci les variables se nomment  hor1[...] pour les variables
+	non HIDDEN  et hhro1[...] pour la variables HIDDEN	a*/
+
+$debutAutres=true;
+if ($onPermetAutres) {
+	$nbCoursAut = 0;
+	$sql = "select t.*,o.fact_ratio_s
+		from session.$t3 t, offre_crs_gr o
+		where t.no_session = o.no_session and t.sigle_cours = o.sigle_cours
+		 and t.no_dept != '".$_REQUEST["noDept"]."'
+		 and t.grp_cours = o.grp_cours
+		  order by sigle_cours,grp_cours";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+		$sessionCrs = $sigare->Record["no_session"];
+		$sigleCours = $sigare->Record["sigle_cours"];
+		$grpCours = $sigare->Record["grp_cours"];
+		$nbTache = number_format($sigare->Record["nb_tache"],3);
+		$sesAntRep = trim($sigare->Record["ses_ant_rep"]);
+		$codeEns = trim($sigare->Record["code_ens"]);
+		$nbSuperv = number_format($sigare->Record["nb_superv"],2);
+		$flagOff = trim($sigare->Record["flag_off"]);
+		$descEns = trim($sigare->Record["desc_ens"]);
+		$factRatioS = number_format($sigare->Record["fact_ratio_s"],3);
+		if ($debutAutres) {
+			echo '
+			  <TR>
+			    <TD colspan=7 ALIGN="left">
+			     <b>Cours d\'autres départements</b>
+			    <td>
+			  </tr>';
+			$debutAutres=false;
+		}
+?>
+		  <TR>
+		    <TD ALIGN="LEFT">
+<?		if ($flagOff != '0' or ($flagOff == '0' and !$onPermetTaches
+			and $factRatioS == 0.0)
+		    or ($flagOff = '0' and !$onPermetSuperv and $factRatioS != 0.0)
+		    or (!$onPermetTaches and !$onPermetSuperv)) {
+			echo (($sessionCrs != $_REQUEST["session"])?"ANT".$sessionCrs."-":"")."$sigleCours-$grpCours</td>\n";
+?>
+		    </td>
+		    <TD ALIGN="CENTER"><? echo $nbTache ?></td>
+		    <TD ALIGN="CENTER"><? echo $nbSuperv ?></td>
+		    <TD ALIGN="CENTER"><? echo $factRatioS*$nbSuperv ?></td>
+		    <TD ALIGN="CENTER">
+			<? echo ((trim($sesAntRep) != '') ? $sesAntRep:"&nbsp;")?></td>
+		    <td>
+	  		<? echo $descEns ?></td>
+<?			$nbDisplayOnly++;
+		    	echo '<input name="hhor1['."$sigleCours-$grpCours-$sessionCrs".'][1]"
+		    	type=hidden value="'."$sigleCours-$grpCours-$sessionCrs $nbTache $nbSuperv ".($factRatioS*$nbSuperv).' 0 0 0 '.'">
+		    	<input name="hhor1['."$sigleCours-$grpCours-$sessionCrs".'][2]"
+		    	type=hidden value="0">
+		    	<input name="hhor1['."$sigleCours-$grpCours-$sessionCrs".'][3]"
+		    	type=hidden value="0">
+		    	<input name="hhor1['."$sigleCours-$grpCours-$sessionCrs".'][4]"
+		    	type=hidden value="0">
+		    	<input name="hhor1['."$sigleCours-$grpCours-$sessionCrs".'][5]"
+		    	type=hidden value="0">
+		    	<input name="hhor1['."$sigleCours-$grpCours-$sessionCrs".'][6]"
+		    	type=hidden value="'.$codeEns.'">';
+
+
+	   	} else {	?>
+		     <SELECT NAME="hor1[<? echo "$sigleCours-$grpCours-$nbCoursAut"?>][1]">
+		      <OPTION value="0 0 0 0 0 0">Sp&eacute;cifiez le cours
+<?			for($k=0; $k < $ii; $k++) {
+			    if (($onPermetTaches and $tableAutreCrs[$k][3] == 0.0) or
+			    	($onPermetSuperv and $tableAutreCrs[$k][3] != 0.0 )
+			    	or ($tableAutreCrs[$k][9]!= $_REQUEST["session"])) {
+		           	echo "	      <OPTION value=\"".$tableAutreCrs[$k][1]."-".
+		           	$tableAutreCrs[$k][2]."-".$tableAutreCrs[$k][9]." ".
+		           	number_format($tableAutreCrs[$k][3],3)." ".
+		           	number_format($tableAutreCrs[$k][4],3)." ".
+		           	number_format($tableAutreCrs[$k][5],3)." ".
+		           	number_format($tableAutreCrs[$k][6],3)." ".
+		           	number_format($tableAutreCrs[$k][7],3)." ".
+		           	$tableAutreCrs[$k][8]." \" ".
+		           	(($sigleCours == $tableAutreCrs[$k][1] &&
+		           	$grpCours == $tableAutreCrs[$k][2] &&
+		           	$sessionCrs == $tableAutreCrs[$k][9])? "selected" : "").">".
+		           	(($tableAutreCrs[$k][9]!= $_REQUEST["session"])?"ANT".$tableAutreCrs[$k][9]."-":"").
+		           	trim($tableAutreCrs[$k][1])."-".
+		           	trim($tableAutreCrs[$k][2]);
+		    	       if ($tableAutreCrs[$k][3]!= 0.0)
+				if ($tableAutreCrs[$k][9]!= $_REQUEST["session"])
+		    			echo ":".number_format($tableAutreCrs[$k][4],2)." étud.";
+		    		else
+		    			echo ":".number_format(($tableAutreCrs[$k][4]-$tableAutreCrs[$k][7]),2)." étud.";
+			       echo "\n";
+			    };
+			};
+?>
+		     </select>
+		    </TD>
+		    <TD ALIGN="CENTER">
+		     <input name = "hor1[<? echo "$sigleCours-$grpCours-$nbCoursAut"?>][2]" type=text size="5" value="<? echo(($nbTache != 0) ? $nbTache : "")?>"></td>
+		    <TD ALIGN="CENTER">
+		     <input name = "hor1[<? echo "$sigleCours-$grpCours-$nbCoursAut"?>][3]" type=text size="5" value="<? echo(($nbSuperv != 0) ? $nbSuperv : "")?>"
+		     	onchange="valeur=document.Form1.elements[6*(<? echo $nbCoursDept+$nbCoursAut ?>)].options[document.Form1.elements[6*(<? echo $nbCoursDept+$nbCoursAut ?>)].selectedIndex].value;
+		     		pattern = ' ';
+		     		tableau=valeur.split (pattern);
+		     		factRatio=tableau[1];
+		     		document.Form1.elements[(6*(<? echo $nbCoursDept+$nbCoursAut ?>))+3].value=document.Form1.elements[(6*(<? echo $nbCoursDept+$nbCoursAut ?>))+2].value*factRatio;"></td>
+		    <TD ALIGN="CENTER">
+		     <input name = "hor1[<? echo "$sigleCours-$grpCours-$nbCoursAut"?>][6]" type=text size="5" value="<? echo(($nbSuperv != 0) ? $nbSuperv*$factRatioS : "")?>" readonly></td>
+		    <TD ALIGN="CENTER">
+		     <input name = "hor1[<? echo "$sigleCours-$grpCours-$nbCoursAut"?>][4]" type=text size="5" maxlength="5" value="<? echo(($sesAntRep != "" and $sesAntRep != $_REQUEST["session"]) ? $sesAntRep : "")?>"></td>
+		    <td>
+		     <SELECT NAME="hor1[<? echo "$sigleCours-$grpCours-$nbCoursAut"?>][5]">
+		      <OPTION value=1 <? echo (($codeEns == "1") ? "selected": "")?>>T&acirc;che normale
+		      <OPTION value=B <? echo (($codeEns == "B") ? "selected": "")?>>T&acirc;che anticip&eacute;e
+		      <OPTION value=C <? echo (($codeEns == "C") ? "selected": "")?>>T&acirc;che r&eacute;cup&eacute;r&eacute;e
+		      <OPTION value=R <? echo (($codeEns == "R") ? "selected": "")?>>Fonds recherche	
+		      <OPTION value=V <? echo (($codeEns == "V") ? "selected": "")?>>Correction banque		      
+		     </select>
+		    </TD>
+<?
+		};
+		$nbCoursAut++;
+?>
+		    <td>
+<?		if ($flagOff == '0') {
+			if (($sigleCours != null) and ($sigleCours != " ") and ($sigleCours != "")) {
+				 echo "Non officialisé";
+			} else {
+				echo "Non traité";
+			};
+		};
+		if ($flagOff == '1') {echo "Officiel";};
+		if ($flagOff > '1') {echo "Officialisé";};
+?>
+		    </td>
+		  </TR>
+<?
+	};
+	$compteur = 0;
+	$nbCoursDept+=$nbCoursAut;
+
+/*	On ajoute des lignes sans assignations pour avoir le nombre de lignes
+	demandées	*/
+	if  ($onPermetSuperv or $onPermetTaches){
+	    while ($compteur+$nbCoursAut < $nb3) {
+		if ($debutAutres) {
+			echo '
+			  <TR>
+			    <TD colspan=7 ALIGN="left">
+			     <b>Cours d\'autres départements</b>
+			    <td>
+			  </tr>';
+			$debutAutres=false;
+		}
+?>
+		  <TR>
+		    <TD ALIGN="LEFT\">
+		     <SELECT NAME="hor1[wwwwww-<? echo $compteur ?>][1]">
+		      <OPTION value="0 0 0 0 0 0" selected >Sp&eacute;cifiez le cours
+<?
+		for($k=0; $k < $ii; $k++) {
+		    if (($onPermetTaches and $tableAutreCrs[$k][3] == 0.0)
+		    or ($onPermetSuperv and $tableAutreCrs[$k][3] != 0.0 )
+		    or ($tableAutreCrs[$k][9]!= $_REQUEST["session"])) {
+	   	  	echo '      <OPTION value="'.$tableAutreCrs[$k][1].'-'.
+	   	  	$tableAutreCrs[$k][2].'-'.$tableAutreCrs[$k][9].' '.
+	   	  	number_format($tableAutreCrs[$k][3],3).' '.
+	   	  	number_format($tableAutreCrs[$k][4],3).' '.
+	   	  	number_format($tableAutreCrs[$k][5],3).' '.
+	   	  	number_format($tableAutreCrs[$k][6],3).' '.
+	   	  	number_format($tableAutreCrs[$k][7],3).' '.
+		           	$tableAutreCrs[$k][8].' "> '.
+			(($tableAutreCrs[$k][9]!= $_REQUEST["session"])?"ANT".$tableAutreCrs[$k][9]."-":"").
+	   	  	$tableAutreCrs[$k][1]."-".$tableAutreCrs[$k][2];
+		    	if ($tableAutreCrs[$k][3]!= 0.0) {
+				if  ($tableAutreCrs[$k][9]!= $_REQUEST["session"])
+		    			echo ":".number_format($tableAutreCrs[$k][4],2)." étud.";
+		    		else
+		    			echo ":".number_format(($tableAutreCrs[$k][4]-$tableAutreCrs[$k][7]),2)." étud.";
+			};
+			if ($tableAutreCrs[$k][9]!= $_REQUEST["session"] and
+		    		$tableAutreCrs[$k][3]== 0.0)
+		    		echo ":".number_format(($tableAutreCrs[$k][5]),3)." tâche(s)";
+			echo "\n";
+		    };
+		};
+?>
+		     </select></TD>
+		    <TD ALIGN="CENTER">
+		     <input name = "hor1[wwwwww-<? echo $compteur ?>][2]" type=text size="5" value=""></td>
+		    <TD ALIGN="CENTER">
+		     <input name = "hor1[wwwwww-<? echo $compteur ?>][3]" type=text size="5" value=""
+		     	onchange="valeur=document.Form1.elements[6*(<? echo $nbCoursDept+$compteur ?>)].options[document.Form1.elements[6*(<? echo $nbCoursDept+$compteur ?>)].selectedIndex].value;
+		     		pattern = ' ';
+		     		tableau=valeur.split (pattern);
+		     		factRatio=tableau[1];
+		     		nbEtud=document.Form1.elements[(6*(<? echo $nbCoursDept+$compteur ?>))+2].value;
+		     		document.Form1.elements[(6*(<? echo $nbCoursDept+$compteur ?>))+3].value=nbEtud*factRatio;"></td>
+		    <TD ALIGN="CENTER">
+		     <input name = "hor1[wwwwww-<? echo $compteur ?>][6]" type=text size="5" value="" readonly></td>
+		    <TD ALIGN="CENTER">
+		     <input name = "hor1[wwwwww-<? echo $compteur ?>][4]" type=text size="5" maxlength="5" value=""></td>
+		    <td>
+		     <SELECT NAME="hor1[wwwwww-<? echo $compteur ?>][5]">
+		      <OPTION value=1 selected>T&acirc;che normale
+		      <OPTION value=B >T&acirc;che anticip&eacute;e
+		      <OPTION value=R >Fonds de recherche
+		      <OPTION value=C >T&acirc;che r&eacute;cup&eacute;r&eacute;e		      
+		      <OPTION value=V >Correction banque		      
+		     </select></TD>
+		    <td>Non traité</td>
+		  </TR>
+<?
+		$compteur++;
+	    };
+	};
+	$nbCoursDept +=$compteur;
+}
+echo '
+	</table>
+	';
+/**********************************************************************
+		 on traite les dégagements
+
+***********************************************************************/
+
+/*	On  met dans un tableau les descriptions de dégagements qui ne sont pas déjà
+	assignées officiellement à ce prof.	*/
+
+$sql = "select d.* from degagement d
+	where not exists (
+	select e.* from est_degage e where
+		d.code_degage = e.code_degage and
+		e.no_session = '".$_REQUEST["session"]."' and
+		e.no_emp = '$noEmp')
+		order by desc_degage";
+$totalDegage=0;
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant() ) {
+	$tableDegage[$totalDegage][1] = $sigare->Record["code_degage"];
+	$tableDegage[$totalDegage][2] = $sigare->Record["desc_degage"];
+  	$totalDegage++;
+};
+
+echo '
+	     <BR>
+	<B>D&Eacute;GAGEMENTS</B>
+	     <BR>
+	<TABLE border=1>
+	  <TR>
+	    <TH>TYPE</TH>
+	    <TH>NB. D&Eacute;GAGEMENTS</TH>
+	    <TH>REMARQUE</TH>
+	    <TH>STATUT</TH>
+	  </TR>';
+
+/*	On va lister les dégagements officialisés et non officialisé du prof
+
+	Les variables de la forme se nomment hhordeg[code_de_dégagement][ ] pour les
+	variables HIDDEN et hordeg[code_de_dégagement][ ] pour les variables non
+	HIDDEN		*/
+
+$sql="select e.*,flag_off='2',desc_degage from est_degage e, degagement d
+	where e.no_session = '". $_REQUEST["session"]."' and
+	e.no_emp = '$noEmp' and e.code_degage = d.code_degage
+	union
+	select e.no_emp,e.code_degage,e.no_session,e.nb_degage,e.remarque_degage,
+	e.flag_off,d.desc_degage from entree_degage_prof e, degagement d
+	where e.no_session = '". $_REQUEST["session"]."' and
+	e.no_emp = '$noEmp' and d.code_degage= e.code_degage
+	and e.flag_off != '2'
+	order by desc_degage";
+$nbDeg=0;
+$totDegage=0;
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$codeDegage = $sigare->Record["code_degage"];
+	$descDegage = $sigare->Record["desc_degage"];
+	$remDegage = trim($sigare->Record["remarque_degage"]);
+	$nbDegage = number_format($sigare->Record["nb_degage"],3);
+	$flagOff = trim($sigare->Record["flag_off"]);
+	echo '
+	  <TR>
+	    <TD ALIGN="LEFT">';
+	if ($flagOff != '0' ) {
+/*	On ne peut modifier	*/
+		echo $descDegage.'</TD>
+	    <TD ALIGN="CENTER">'.$nbDegage.'</td>
+	    <td>'.(($remDegage != "")?$remDegage:"&nbsp;").'</td>
+	    <input type=hidden name="hhordeg['.$codeDegage.'][1]"
+	    	value="'.$codeDegage.'">
+	    <input type=hidden name="hhordeg['.$codeDegage.'][2]"
+	    	value='.$nbDegage.'>
+	    <input type=hidden name="hhordeg['.$codeDegage.'][3]"
+	    	value="'.(($remDegage!= "")?"OUI":"NON").'">
+	    <input type=hidden name="hhordeg['.$codeDegage.'][4]"
+	    	value="'.$remDegage.'">';
+		$nbDeg++;
+	} else {
+/*	On peut modifier 	*/
+		echo '
+		     <SELECT NAME="hordeg['.$codeDegage.'][1]">
+		      <OPTION value="0 0 0 0 0 0">Sp&eacute;cifiez le d&eacute;gagement';
+			for($k=0; $k < $totalDegage; $k++) {
+		           	echo '
+		      <OPTION value="'.$tableDegage[$k][1].'"'.
+		           	(($codeDegage == $tableDegage[$k][1])? "selected" : "").'>'.$tableDegage[$k][1].":".$tableDegage[$k][2]."\n";
+			};
+			echo '
+		     </select>
+	    </TD>
+	    <TD ALIGN="CENTER">
+		     <input name = "hordeg['.$codeDegage.'][2]" type=text size="5" value="'.
+		     (($nbDegage != 0) ? $nbDegage : "").'" onchange="valideNombre(this,\'deg\');"></td>
+	    <td>
+	      <select name="hordeg['.$codeDegage.'][3]" onchange="questionne(this)">
+	        <OPTION '.(($remDegage=="")?"selected":"") .' VALUE="N"><font size=-4>NON</font>
+	        <OPTION '.(($remDegage!="")?"selected":"") .' VALUE="O"><font size=-4>OUI</font>
+	      </select>
+		<input type="hidden" name="hordeg['.$codeDegage.'][4]" value="'.stripslashes($remDegage).'">	    </td>';
+		$nbDeg++;
+	};
+	$totDegage++;
+	echo '
+	    <TD>';
+	if ($flagOff == '0') {
+		if (($codeDegage != null) and ($codeDegage != " ") and ($codeDegage != "")) {
+			echo "Non officialisé";
+		} else {
+			echo "Non traité";
+		};
+	};
+	if ($flagOff == '1') echo "Officiel";
+	if ($flagOff > '1') echo "Officialisé";
+	echo '
+	    </td>
+	  </TR>';
+
+};
+$compteur = 0;
+/* On complète par des lignes sans assignation */
+while ($compteur+$totDegage < $nb3) {
+	echo '
+	  <TR>
+	    <TD ALIGN="LEFT">
+	     <SELECT NAME="hordeg[dddddd-'.$compteur.'][1]">
+		      <OPTION value="0 0 0 0 0 0" selected >Sp&eacute;cifiez le d&eacute;gagement';
+	for($k=0; $k < $totalDegage; $k++) {
+		echo '      <OPTION value="'.$tableDegage[$k][1].'">'.$tableDegage[$k][1].":".$tableDegage[$k][2]."\n";
+	};
+	echo '
+	     </select>
+	    </TD>
+	    <TD ALIGN="CENTER">
+		     <input name = "hordeg[dddddd-'.$compteur.'][2]" type=text size="5" value="" onchange="valideNombre(this,\'deg\');">
+	    </td>
+	    <td>
+	      <select name="hordeg[dddddd-'.$compteur.'][3]" onchange="questionne(this)">
+	        <OPTION selected VALUE="N"><font size=-4>NON</font>
+	        <OPTION VALUE="O"><font size=-4>OUI</font>
+	      </select>
+		<input type="hidden" name="hordeg[dddddd-'.$compteur.'][4]" value="">
+	    </td>
+	    <TD>Non traité</TD>
+	  </TR>';
+	$compteur++;
+	$nbDeg++;
+};
+echo '
+	</TABLE>';
+
+/*	fin des dégagements */
+
+/* jumelages pour les supervisions d'autres départements */
+
+$nbCours=0;
+
+/*	On met dans un tableau, les cours assignés non officiels, les supervisions
+	officialisées et les contrats non officialisés que le prof donne dans
+	d'autres départements	*/
+$sql = "select distinct e.sigle_cours,e.grp_cours,nb_inscrits from
+		entree_taches_prof e,offre_crs_gr o
+	 where ((e. no_session = '". $_REQUEST["session"]. "' and (ses_ant_rep = ' ' or (ses_ant_rep != ' ' and e.code_ens = 'C'))) or
+	 (e.no_session != '". $_REQUEST["session"]. "' and ses_ant_rep = '". $_REQUEST["session"]. "' and code_ens != 'C'))
+		 and no_emp = '$noEmp' and e.no_dept != '". $_REQUEST["noDept"]. "'
+		 and nb_superv != 0 and e.no_session = o.no_session and
+		 e.sigle_cours = o.sigle_cours and
+		 e.grp_cours = o.grp_cours and flag_off = '0'
+	union
+	select distinct e.sigle_cours,e.grp_cours,nb_inscrits
+	from supervise e,offre_crs_gr o
+		where e.no_session = '". $_REQUEST["session"]. "'
+		 and no_emp = '$noEmp' and e.no_dept != '". $_REQUEST["noDept"]. "'
+		 and e.no_session = o.no_session and
+		 e.sigle_cours = o.sigle_cours and
+		 e.grp_cours = o.grp_cours
+	union
+		select distinct e.sigle_cours,e.grp_cours,nb_inscrits
+		from contrat e,offre_crs_gr o
+		where e.no_session = '". $_REQUEST["session"]. "'
+		 and no_emp = '$noEmp' and e.no_dept != '". $_REQUEST["noDept"]. "'
+		 and e.no_session = o.no_session and
+		 e.sigle_cours = o.sigle_cours and
+		 e.grp_cours = o.grp_cours and phase in ('P','V')";
+$sigare->executeSql($sql);
+while ($sigare->RecordSuivant()) {
+	$tableCours[$nbCours][1]=$sigare->Record["sigle_cours"];
+	$tableCours[$nbCours][2]=$sigare->Record["grp_cours"];
+	$tableCours[$nbCours][3]=$sigare->Record["nb_inscrits"];
+	$nbCours++;
+};
+$totEtudiants=0;
+$totDisplay=0;
+$nbModif=0;
+$nbHidden=0;
+if ($nbCours > 0) {
+    echo '
+	     <BR>
+	<B>JUMELAGE DES &Eacute;TUDIANTS POUR LES COURS DANS D\'AUTRES D&Eacute;PARTEMENTS</B>
+	     <BR>
+		<TABLE border=1>
+	       	  <TR>
+	            <TH>COURS</TH>
+	            <TH>&Eacute;TUDIANT</TH>
+	          <TH>ENSEIGNANT</TH>
+	          <TH>NB. SUPERVISION</TH>
+	          </TR>
+	';
+    for ($x=0;$x < $nbCours;$x++) {
+/*	Pour chaque cours d'autres départements qui sont dans tableauCours */
+
+/*	On crée un tableau contenant les étudiants qui y sont inscrits */
+	$sql = "select i.cdperm,e.nom_etud,e.prenom_etud from
+		est_inscrit i, etudiant e
+		where i.no_session = '". $_REQUEST["session"]. "'
+		 and i.sigle_cours = '".$tableCours[$x][1]."'
+		 and i.grp_cours = '".$tableCours[$x][2]."'
+		 and i.sta_ins in ('A','N') and
+		 e.cdperm = i.cdperm and not exists (
+		 select j.cdperm from jumel_etud_ens j
+		 where j.no_session = i.no_session
+		 and j.sigle_cours = i.sigle_cours
+		 and j.grp_cours = i.grp_cours and
+		 j.cdperm = i.cdperm and
+		 j.no_emp != '$noEmp' and j.nb_superv >= 1.0)
+		  order by i.cdperm";
+	$sigare->executeSql($sql);
+	$nbEtudiant=0;
+	$totDisplay=0;
+	while ($sigare->recordSuivant()) {
+		$tableEtud[$nbEtudiant][0]=$sigare->Record["cdperm"];
+		$tableEtud[$nbEtudiant][1] = trim($sigare->Record["nom_etud"]).','.trim($sigare->Record["prenom_etud"]);
+		$nbEtudiant++;
+	}
+	$totEtudiants+=$nbEtudiant;
+/*	On va lister les étudiants qui sont déjà jumelés */
+	$sql = "select i.cdperm,e.nom_etud,e.prenom_etud,nb_superv,
+		ei.resultat_crs,i.type_ens,i.no_emp,em.nom_emp,em.prenom_emp from
+		jumel_etud_ens i, etudiant e, est_inscrit ei, employe em
+		where i.no_session = '". $_REQUEST["session"]. "'
+		 and i.sigle_cours = '".$tableCours[$x][1]."'
+		 and i.grp_cours = '".$tableCours[$x][2]."'
+		 and i.no_emp = em.no_emp and i.cdperm = e.cdperm
+		 and i.no_session = ei.no_session and
+		 i.sigle_cours = ei.sigle_cours and
+		 i.grp_cours = ei.grp_cours and
+		 i.cdperm = ei.cdperm and ei.sta_ins in ('A','N')
+		  order by i.cdperm";
+	$sigare->executeSql($sql);
+
+	$debut=true;
+	$compteur=0;
+	$increment=0;
+	while ($sigare->recordSuivant()) {
+		$cdperm=$sigare->Record["cdperm"];
+		$nomEtud = trim($sigare->Record["nom_etud"]).','.trim($sigare->Record["prenom_etud"]);
+		$nbSuperv=number_format($sigare->Record["nb_superv"],1);
+		$resultat=$sigare->Record["resultat_crs"];
+		$typeEns=$sigare->Record["type_ens"];
+		$noEns=$sigare->Record["no_emp"];
+		$nom_emp=$sigare->Record["nom_emp"];
+		$prenom_emp=$sigare->Record["prenom_emp"];
+		if ($debut) {
+			echo '
+		<TR>
+		  <TD>'.$tableCours[$x][1].'-'.$tableCours[$x][2].'</TD>
+		  ';
+		  	$debut=false;
+		} else {
+		 	echo '
+		<TR>
+		  <TD>&nbsp;</TD>
+		  ';
+		};
+		if ((trim($resultat) == '' || $grosMonsieur) and $typeEns == 'A' and $noEns == $noEmp) {
+/*	si ( aucun résultat n'a été entré ou que c'est le dga ou dba)ee que le jumelage n'a pas été fait par
+	les contrats (type_ens = 'A') et que le jumelage n'est pas à un autre enseignant ,
+	on permet de modifier	 */
+			echo '
+			  <TD>
+			     <SELECT NAME="horjum['.($nbModif).'][1]">
+			      <OPTION value="'.$tableCours[$x][1].' '.$tableCours[$x][2].' 0" '.((trim($cdperm) == "") ? "selected" : "").' >Sp&eacute;cifiez l\'&eacute;tudiant
+				';
+		    	for($k=0; $k < $nbEtudiant; $k++) {
+		  			echo "
+		  	      <OPTION value=\"".$tableCours[$x][1].' '.$tableCours[$x][2].' '.$tableEtud[$k][0]."\"". (($cdperm == $tableEtud[$k][0])? "selected" : ""). ">".$tableEtud[$k][1]."-".$tableEtud[$k][0]."\n";
+		    	};
+		    	echo '
+		             </select>
+		           </TD>
+		           <TD>'."$nom_emp,$prenom_emp($noEns)</TD>".'
+			  <TD>
+			    <input name="horjum['.$nbModif.'][2]" value='.$nbSuperv.' onchange="valideNombre(this,\'jum\');">
+			    <input type=hidden name="horjum['.$nbModif.'][3]" value='.$noEns.' ></TD>
+			';
+	    		$compteur++;
+	    		$nbModif++;
+		} else {
+			echo '
+		    <TD>'.$nomEtud.'-'.$cdperm.'</td>
+		           <TD>'."$nom_emp,$prenom_emp($noEns)".'</TD>
+		    <TD>'.$nbSuperv.'
+		    <input type=hidden name= "hhorjum['.$nbHidden.'][1]" value="'.$tableCours[$x][1].' '.$tableCours[$x][2].' '.$cdperm.'">
+		    <input type=hidden name="hhorjum['.$nbHidden.'][2]"value='.$nbSuperv.'>
+		    <input type=hidden name="hhorjum['.$nbHidden.'][3]" value='.$noEns.' ></TD>';
+			$totDisplay++;
+			$nbHidden++;
+		}
+		$increment++;
+		echo '
+		  </TR>
+	            	';
+	};
+	$totEtudiants += $totDisplay;
+
+/*	On complète avec des ligne sans jumelage */
+
+	while ($compteur < $nbEtudiant) {
+
+		if ($debut) {
+			echo '
+		<TR>
+		  <TD>'.$tableCours[$x][1].'-'.$tableCours[$x][2].'</TD>
+		  ';
+		  	$debut=false;
+		} else {
+		 	echo '
+		<TR>
+		  <TD>&nbsp;</TD>
+		  ';
+		};
+		echo '
+		  <TD>
+		     <SELECT NAME="horjum['.$nbModif.'][1]">
+		      <OPTION value="'.$tableCours[$x][1].' '.$tableCours[$x][2].' 0" >Sp&eacute;cifiez l\'&eacute;tudiant
+			';
+	    	for($k=0; $k < $nbEtudiant; $k++) {
+	  			echo "	      <OPTION value=\"".$tableCours[$x][1].' '.$tableCours[$x][2].' '.$tableEtud[$k][0]."\">".$tableEtud[$k][1]."-".$tableEtud[$k][0]."\n";
+	    	};
+	    	echo '
+	             </select>
+	           </TD>
+	           <TD>&nbsp;</TD>
+		  <TD>
+		    <input name="horjum['.$nbModif.'][2]" value="" onchange="valideNombre(this,\'jum\');"></TD>
+		    <input type=hidden name="horjum['.$nbModif.'][3]" value='.$noEmp.' ></TD>
+		  </TR>
+	            	';
+	    $compteur++;
+	    $increment++;
+	    $nbModif++;
+	};
+
+    };
+echo '
+	</TABLE>';
+ };
+echo '
+    <INPUT TYPE="hidden" NAME="session1" VALUE="'.$_REQUEST["session"].'" >
+     <INPUT TYPE="hidden" NAME="noDept1" VALUE="'.$_REQUEST["noDept"].'" >
+     <INPUT TYPE="hidden" NAME="noEmp" VALUE="'.$_REQUEST["select4"].'" >
+     <INPUT TYPE="hidden" NAME="vers1" VALUE="'.(isset($_REQUEST["vers"])?$_REQUEST["vers"]:"").'" >
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="CENTER" WIDTH="50%">
+	     <INPUT TYPE="BUTTON" NAME="Submit1" VALUE="Enregistrer" ONCLICK="valideForme(\'temp\','.(($onPermetAutres)?"2":"1").','.($nbCoursDept).','.$nbDeg.','.$totEtudiants.',\''.$noEmp.'\');">
+	     <BR><b>Important! Ne cliquez qu\'une fois pour enregistrer vos modifications.</b></TD>
+	  </TR>
+	</TABLE>
+     </form>
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="CENTER" >
+	     <A href="entree_taches.html?noDept='.$_REQUEST["noDept"].'&session='.$_REQUEST["session"].'">Retour</A></TD>
+	  </TR>
+	</TABLE>
+	';
+
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+
+include($fin_page);
+
+
+
+// Impression de l'output
+ob_end_flush();
+?>

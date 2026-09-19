@@ -1,0 +1,2008 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. gap_4_1 initial.
+*>*
+*>*******************************************************************************
+*>* Modifications :
+*>*
+*>*  13/07/99 (A.D.) : Changement du format de la date.
+*>*
+*>*		Ancien format : JJ/MM/AAAA
+*>*		Nouveau format : AAAA/MM/JJ
+*>*
+*>*  08/06/99 (A.D.) : Ajout de 2 caractères à l'année
+*>*
+*>*******************************************************************************
+*>*
+ENVIRONMENT DIVISION.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+## DECLARE
+## 01 no_mess pic 9999 usage comp.
+## 01  DATE-N.
+##     02 DATE-A.
+##        03 DAT-AN PIC 9999.
+##     02 DATE-M.
+##        03 DAT-MS PIC 99.
+##     02 DATE-J.
+##       03 DAT-JR PIC 99.
+## 01 DATE_ECLATE.
+##      03 DATE-A PIC XXXX.
+##      03 FILLER PIC X VALUE "/".
+##      03 DATE-M PIC XX.
+##      03 FILLER PIC X VALUE "/".
+##      03 DATE-J PIC XX.
+##	01 table_ent_trouv .
+##		03 r_no_entite pic x(6) occurs 1500 .
+##	01 table_reso_trouv.
+##		03 r_no_reso pic x(8) occurs 1500.
+##	01 date_a_valider pic x(10) value spaces.
+		01 resultat pic 9 usage comp value 0.
+##	01 erreur pic 9 value 0.
+##	01 no_record pic s9(9) usage comp value 0.
+##	01 nombre_occ pic 9(9) usage comp.
+##	01 champs_modifie pic s9(9) usage comp-5 .
+##	01 var_tab pic s9(9) usage comp-5 value 0.
+##	01 var_command pic s9(9) usage comp-5 value 0.
+##	01 nom_colonne pic x(12) value spaces.
+##	01 VAR_FORMES.
+##		03 f_no_emp pic x(6) value spaces.
+##		03 f_nom_emp pic x(20) value spaces.
+##		03 f_prenom_emp pic x(20) value spaces.
+##		03 f_dat_nais_emp pic x(10) value spaces.
+##		03 f_nas_emp pic x(9) value spaces.
+##		03 f_sexe_emp pic x value space.
+##		03 f_dateform pic x(10) value spaces.
+##		03 f_no_reso_perf pic x(8) value spaces.
+##		03 f_anc_no_reso_perf pic x(8) value spaces.
+##		03 f_dat_deb_perf pic x(10) value spaces.
+##		03 f_dat_fin_perf pic x(10) value spaces.
+##		03 f_endroit_perf pic x(30) value spaces.
+##		03 f_ind_ren_perf pic x value space.
+##		03 f_ref_res_perf pic x(8) value spaces.
+##		03 f_dip_perf_pos pic x(25) value spaces.
+##		03 f_dat_obt_dip pic x(10) value spaces.
+##		03 f_dat_rap_per1 pic x(10) value spaces.
+##		03 f_dat_rap_per2 pic x(10) value spaces.
+##		03 f_dat_re_dep_p pic x(10) value spaces.
+##		03 f_dat_ev_dir_t pic x(10) value spaces.
+##		03 f_no_trs pic 99 usage comp value 0.
+##		03 f_anc_no_trs pic 99 usage comp value 0.
+##		03 f_anc_mnt_perf_tra pic s9(9)v99 usage comp-3.
+##		03 f_code_frais_2 pic x value space.
+##		03 f_mt_prev_perf pic s9(9)v99 usage comp-3.
+##		03 f_mt_dep_perf pic s9(9)v99 usage comp-3.
+##		03 f_mt_sold_perf pic s9(9)v99 usage comp-3.
+##		03 f_anc_code_frais_1 pic x value space.
+##		03 f_anc_code_frais_2 pic x value space.
+##		03 f_anc_code_trs pic x value space.
+##		03 f_to_prev_perf pic s9(9)v99 usage comp-3.
+##		03 f_to_dep_perf pic s9(9)v99 usage comp-3.
+##		03 f_to_sold_perf pic s9(9)v99 usage comp-3.
+##		03 v_mnt_perf_tra pic s9(9)v99 usage comp-3.
+##		03 v_code_fra_2 pic x value space.
+##	01 f_gesacad_id pic x(7) value "GESACAD".
+##	01 f_raison_cong pic xx value spaces.
+##	01 nom_champ pic x(20) value spaces.
+##	01 tous_les_operateurs.
+##		03 filler  pic xxx value "=  ".
+##		03 filler  pic xxx value "!= ".
+##		03 filler  pic xxx value "<  ".
+##		03 filler  pic xxx value ">  ".
+##		03 filler  pic xxx value "<= ".
+##		03 filler  pic xxx value ">= ".
+##	01 tab_operateurs redefines tous_les_operateurs.
+##		03 taboper pic xxx occurs 6 .
+##	01 operateur pic s9(9) usage is comp.
+##	01 dern_ligne pic s9(9) usage is comp.
+##	01 whereclause pic x(600) value spaces.
+##	01 nomform pic x(12) value "gaf_4_1".
+##	01 f_nom_table pic x(20) value spaces.
+##	01 f_dern_num pic s9(9) usage is comp.
+##	01 statut pic s9(9) usage is comp.
+##	01 finprog pic 9 value 0.
+##	01 onfinit pic 9 value 0.
+##	01 finboucle pic 9 value 0.
+##	01 operation pic s9(9) usage is comp.
+##	01 j pic s9(9) usage is comp.
+##	01 n pic s9(9) usage is comp.
+##	01 rcount pic s9(9) usage is comp.
+##	01 compteur pic s9(9) usage is comp.
+##	01 nb_lign pic s9(9) usage is comp-5.
+##	01 poubelle pic x(20) value spaces.
+##	01 mes_erreur.
+		03 mes_r_1 pic x(17) value "** erreur no. : ".
+		03 mes_r_2 pic z999.
+	03 mes_r_3 pic x(29) value " transaction annulée ""return""".
+##	01 mes_r_erreur redefines mes_erreur pic x(50).
+##	01 mes_perf.
+		03 mes_per1 pic x(29) value "** le perfectionnement no. : ".
+		03 mes_per2 pic x(8).
+		03 mes_per3 pic x(37) value " n'a pas de date de fin ** ""RETURN""".
+##	01 mes_perfect redefines mes_perf pic x(74).
+##	01 no_erreur pic 9999 value 0.
+##	01 ecran pic x(6) value spaces.
+	01	flag-valide		pic xxx	value 'non'.
+		88   valide			value 'oui'.
+
+LINKAGE SECTION.
+##	01 l_no_emp	pic x(6).
+
+
+PROCEDURE DIVISION using l_no_emp.
+
+TIMESTAMP SECTION.
+	call "SYSTEM" USING "/ln/current/bin/system/timestamp.sh gap_4_1.qcb".
+END-TIMESTAMP.
+
+
+
+DEBUT.
+	call 'add_gaf_4_1'.
+	call 'setfrs' using 'frs', NULL, 'previousfield', 'activate', '1'
+	perform 60_identifie_date.
+	move 0 to finprog .
+	move 0 to operation.
+	perform 10_execute_lecture until (finprog = 1).
+	EXIT program.
+
+10_EXECUTE_LECTURE.
+		move 0 to operation.
+		perform 50_lecture through 50_exit.
+		evaluate operation
+			when 1 perform 20_recherche_TABLE_PRINCIPALE through
+						20_exit
+			when 2 perform 30_modifier_TABLE_PRINCIPALE through
+						30_exit
+			when 3 perform 40_enlever_table_principale through
+						40_exit.
+
+20_RECHERCHE_TABLE_PRINCIPALE.
+		move 1 to n.
+##		retrieve (r_no_entite(n)=employe.no_emp,
+##				r_no_reso(n)=perfectionne.no_reso_perf)
+##				where whereclause
+##		{
+			add 1 to n.
+			if n > 500 then
+			move 135  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+				move 1 to n
+##				endretrieve.
+##		}
+		subtract 1 from n.
+		move 1 to j.
+		move 1 to finboucle .
+		if n > 0 then
+			perform 80_balaie_table_principale thru 80_exit
+					until finboucle = 0
+			move 105  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		else
+			move 10  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			continue.
+20_EXIT.
+	EXIT.
+
+30_MODIFIER_TABLE_PRINCIPALE.
+##		retrieve (f_no_emp=employe.no_emp,
+##			f_nom_emp=employe.nom_emp,
+##			f_prenom_emp=employe.prenom_emp,
+##			f_dat_nais_emp=date_gmt(employe.dat_nais_emp),
+##			f_nas_emp=employe.nas_emp,
+##			f_sexe_emp=employe.sexe_emp)
+## 				where employe.no_emp = f_no_emp
+
+##		INQUIRE_EQUEL (rcount=rowcount)
+
+		if rcount = 0 then
+			move 55  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		else
+		        if f_dat_nais_emp not = ' '
+		                call "affiche_date" using f_dat_nais_emp
+
+			perform 160_recherche_les_perf thru 160_exit
+
+##			INQUIRE_EQUEL (rcount=rowcount)
+
+			if rcount = 0 then
+			move 82  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			else
+
+				perform 70_display_pour_modifier thru 70_exit.
+
+30_EXIT.
+	EXIT.
+40_ENLEVER_TABLE_PRINCIPALE.
+##	retrieve (f_no_emp=employe.no_emp,
+##		f_nom_emp=employe.nom_emp,
+##		f_prenom_emp=employe.prenom_emp,
+##		f_dat_nais_emp=date_gmt(employe.dat_nais_emp),
+##		f_nas_emp=employe.nas_emp,
+##		f_sexe_emp=employe.sexe_emp)
+## 			where employe.no_emp = f_no_emp
+
+##	INQUIRE_EQUEL (rcount=rowcount)
+
+	if rcount = 0 then
+			move 55  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+	else
+		perform 160_recherche_les_perf thru 160_exit
+	        if f_dat_nais_emp not = ' '
+	                call "affiche_date" using f_dat_nais_emp
+
+##		INQUIRE_EQUEL (rcount=rowcount)
+		if rcount = 0 then
+			move 81  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		else
+			perform 210_recherche_les_ref thru 210_exit
+			if compteur not = 0 then
+			move 101  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			else
+				perform 140_display_pour_enlever thru 140_exit.
+40_EXIT.
+	EXIT.
+
+50_LECTURE.
+##	inittable nomform gat_4_1_2 fill
+##	display nomform query
+##	initialize (dateform=f_dateform,gesacad_id=f_gesacad_id)
+##	{
+		if l_no_emp not = spaces
+			perform 85_retrieve-emp thru 85_exit
+			move spaces to l_no_emp
+			if rcount = 0   then
+##				resume field no_emp
+			else
+##				resume field no_reso_perf.
+
+##	}
+
+##	activate field no_emp
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##	resume next.
+##	}
+##	activate field prenom_emp
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##	resume next.
+##	}
+##	activate field nom_emp
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##	resume next.
+##	}
+##	activate field no_reso_perf
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##	resume next.
+##	}
+##	activate field ind_ren_perf:
+##	{
+##	getform nomform (f_ind_ren_perf=ind_ren_perf)
+	if f_ind_ren_perf not = spaces then
+		if f_ind_ren_perf not = "O" then
+##			prompt
+##		('** l''indicateur de renouvellement doit être O ** "return"',
+##			poubelle)
+##		clear field ind_ren_perf
+##		resume
+		end-if
+	end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##   	   resume next.
+##	}
+##	activate field ref_res_perf:
+##	{
+##	getform nomform (f_ref_res_perf=ref_res_perf,
+##			f_ind_ren_perf=ind_ren_perf)
+	if f_ref_res_perf = spaces then
+		if f_ind_ren_perf = "O" then
+			move 133  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			move 73  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		resume field ind_ren_perf
+		end-if
+	else
+		move 0 to compteur
+		perform 101_verif_reso_exis thru 101_exit
+##		inquire_equel  (rcount=rowcount)
+		if rcount not > 0 then
+			move 82  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field ref_res_perf
+##			resume field ref_res_perf
+		else
+##			putform nomform (endroit_perf=f_endroit_perf,
+##					dip_perf_pos=f_dip_perf_pos)
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume field dat_deb_perf.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##	resume next
+##	}
+##	activate field dip_perf_pos
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##	resume next.
+##	}
+##	activate field endroit_perf
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##	resume next.
+##	}
+##	activate field dat_deb_perf
+##	{
+##	getform nomform (f_dat_deb_perf=dat_deb_perf)
+	if f_dat_deb_perf not = spaces then
+
+		move f_dat_deb_perf to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_deb_perf
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+##	activate field dat_fin_perf
+##	{
+##	getform nomform (f_dat_fin_perf=dat_fin_perf)
+	if f_dat_fin_perf not = spaces then
+
+		move f_dat_fin_perf to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_fin_perf
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+##	activate field dat_obt_dip
+##	{
+##	getform nomform (f_dat_obt_dip=dat_obt_dip)
+	if f_dat_obt_dip not = spaces then
+
+		move f_dat_obt_dip to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_obt_dip
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+##	activate field dat_rap_per1
+##	{
+##	getform nomform (f_dat_rap_per1=dat_rap_per1)
+	if f_dat_rap_per1 not = spaces then
+
+		move f_dat_rap_per1 to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_rap_per1
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+##	activate field dat_rap_per2
+##	{
+##	getform nomform (f_dat_rap_per2=dat_rap_per2)
+	if f_dat_rap_per2 not = spaces then
+
+		move f_dat_rap_per2 to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_rap_per2
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+##	activate field dat_re_dep_p
+##	{
+##	getform nomform (f_dat_re_dep_p=dat_re_dep_p)
+	if f_dat_re_dep_p not = spaces then
+
+		move f_dat_re_dep_p to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_re_dep_p
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+##	activate field dat_ev_dir_t
+##	{
+##	getform nomform (f_dat_ev_dir_t=dat_ev_dir_t)
+	if f_dat_ev_dir_t not = spaces then
+
+		move f_dat_ev_dir_t to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_ev_dir_t
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+
+##	activate column gat_4_1_2 code_frais_2
+##	{
+##	getrow nomform gat_4_1_2 (f_code_frais_2=code_frais_2)
+	if f_code_frais_2 not = spaces then
+		perform 130_verif_frais2_exis thru 130_exit
+		if compteur not > 0 then
+			move 29  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clearrow nomform gat_4_1_2 (code_frais_2)
+##			resume
+		end-if
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##      	resume next
+	else
+##			resume next.
+##	}
+
+##	activate column gat_4_1_2 mt_prev_perf
+##	{
+##	getrow nomform gat_4_1_2 (f_code_frais_2=code_frais_2,
+##				f_mt_prev_perf=mt_prev_perf)
+	if f_code_frais_2 not = spaces then
+		if f_mt_prev_perf not > 0 then
+			move 71  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next
+##	}
+
+##	activate menuitem "ajouter"
+##	{
+	   call 'inquirefrs' using 'form', nomform, NULL, 'change', champs_modifie
+	   if champs_modifie = 1 then
+	   	move SPACES to  nom_champ
+	   	call 'inquirefrs' using 'form', NULL, NULL, 'field', nom_champ
+	   	if nom_champ not = "endroit_perf" and "dip_perf_pos"
+			and "no_reso_perf" then
+			if nom_champ not = "gat_4_1_2" then
+			move 23  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		           resume
+	   		else
+			   move SPACES to  nom_colonne
+			   call 'inquirefrs' using 'table', nomform, NULL, 'column', nom_colonne
+			   if nom_colonne not = "mt_prev_perf" then
+			move 23  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		           	resume
+			   end-if
+		end-if.
+##		getform nomform (f_no_emp=no_emp,
+##			f_no_reso_perf=no_reso_perf,
+##			f_ind_ren_perf=ind_ren_perf,
+##			f_ref_res_perf=ref_res_perf,
+##			f_dat_deb_perf=dat_deb_perf,
+##			f_dat_fin_perf=dat_fin_perf,
+##			f_endroit_perf=endroit_perf,
+##			f_dip_perf_pos=dip_perf_pos,
+##			f_dat_obt_dip=dat_obt_dip,
+##			f_dat_rap_per1=dat_rap_per1,
+##			f_dat_rap_per2=dat_rap_per2,
+##			f_dat_re_dep_p=dat_re_dep_p,
+##			f_dat_ev_dir_t=dat_ev_dir_t)
+
+		if f_no_emp = spaces then
+			move 120  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume
+		else
+			perform 180_verif_emp_exis thru 180_exit
+			if compteur = 0 then
+			move 55  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##				resume
+			end-if
+		end-if
+		if f_no_reso_perf = spaces then
+			move 89  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume
+		else
+			move 0 to compteur
+			perform 100_verif_reso_exis THRU 100_exit
+			if compteur not = 0 then
+			move 81  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		   	   clear field no_reso_perf
+##		   	   resume field no_reso_perf
+			end-if.
+
+	        if f_dat_deb_perf not = ' '
+	                call "enregistre_date" using f_dat_deb_perf
+        	end-if
+	        if f_dat_fin_perf not = ' '
+	                call "enregistre_date" using f_dat_fin_perf
+        	end-if
+	        if f_dat_obt_dip not = ' '
+	                call "enregistre_date" using f_dat_obt_dip
+        	end-if
+	        if f_dat_rap_per1 not = ' '
+	                call "enregistre_date" using f_dat_rap_per1
+        	end-if
+	        if f_dat_rap_per2 not = ' '
+	                call "enregistre_date" using f_dat_rap_per2
+        	end-if
+	        if f_dat_re_dep_p not = ' '
+	                call "enregistre_date" using f_dat_re_dep_p
+        	end-if
+	        if f_dat_ev_dir_t not = ' '
+	                call "enregistre_date" using f_dat_ev_dir_t
+        	end-if
+
+##	begin transaction
+##		append to perfectionne(no_reso_perf=f_no_reso_perf,
+##			ind_ren_perf=f_ind_ren_perf,
+##			ref_res_perf=f_ref_res_perf,
+##			dat_deb_perf=f_dat_deb_perf,
+##			dat_fin_perf=f_dat_fin_perf,
+##			endroit_perf=f_endroit_perf,
+##			dip_perf_pos=f_dip_perf_pos,
+##			dat_obt_dip=f_dat_obt_dip,
+##			dat_rap_per1=f_dat_rap_per1,
+##			dat_rap_per2=f_dat_rap_per2,
+##			dat_re_dep_p=f_dat_re_dep_p,
+##			dat_ev_dir_t=f_dat_ev_dir_t,
+##			no_emp=f_no_emp)
+##		inquire_equel (rcount=rowcount)
+		if rcount not > 0 then
+			move 126  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			abort
+##			resume field no_reso_perf
+		else
+		   perform 250_replace_employe thru 250_exit
+##		   inquire_equel (rcount=rowcount,no_erreur=errorno)
+		   if rcount < 0 then
+			move no_erreur to mes_r_2
+##			prompt (mes_r_erreur,poubelle)
+##			abort
+##			resume
+		   else
+			move 0 to erreur
+			call 'inquirefrs' using 'table', nomform, 'gat_4_1_2', 'datarows', nb_lign
+			if nb_lign > 0 then
+			perform 175_decharg_table2_pour_ajouter thru 175_exit
+			if erreur = 1 then
+			move 30  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##				scroll nomform gat_4_1_2 to no_record
+##				resume
+			end-if
+			if erreur = 2 then
+			move 78  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##				scroll nomform gat_4_1_2 to no_record
+##				resume
+			end-if
+			if erreur = 3 then
+##				prompt (mes_r_erreur,poubelle)
+##				scroll nomform gat_4_1_2 to no_record
+##				resume
+		      	END-IF
+			if erreur = 4 then
+
+			move 77  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##				scroll nomform gat_4_1_2 to no_record
+##				resume
+			end-if
+			end-if
+
+##	end transaction
+			move 127  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		enddisplay.
+
+##	}
+##	activate menuitem "modifier"
+##	{
+##		getform nomform (f_no_emp=no_emp,
+##			f_no_reso_perf=no_reso_perf)
+		if f_no_emp = space then
+			move 120  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume field no_emp
+		end-if.
+		if f_no_reso_perf = spaces then
+			move 89  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume field no_reso_perf
+		end-if.
+		MOVE 2 TO OPERATION
+##		enddisplay.
+##	}
+##	activate menuitem "rechercher"
+##	{
+		move 1 to operation.
+##		getform nomform (f_no_emp=no_emp,operateur=getoper(no_emp),
+##				f_nom_emp=nom_emp,
+##				f_prenom_emp=prenom_emp,
+##				f_no_reso_perf=no_reso_perf)
+
+		move spaces to whereclause.
+
+		if operateur = 0  then
+			if  ((f_prenom_emp = " " or "*")
+ 				and (f_nom_emp = "*" or " ")
+				and (f_no_reso_perf = "*" or " "))
+			then
+			move 135  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##				resume field no_emp
+			else
+			 move 6 to operateur
+			move "660000" to f_no_emp.
+
+		if f_nom_emp = " " then move "*" to f_nom_emp.
+		if f_prenom_emp = " " then move "*" to f_prenom_emp.
+		if f_no_reso_perf = " " then move "*" to f_no_reso_perf.
+		string "employe.no_emp " delimited by size ,
+			taboper(operateur) delimited by spaces ,
+" """ delimited by size,
+			f_no_emp delimited by size,
+""" and employe.nom_emp = """ delimited by size,
+			f_nom_emp delimited by size ,
+""" and employe.prenom_emp = """ delimited by size,
+			f_prenom_emp delimited by size ,
+"""" delimited by size ,
+" and employe.no_emp = perfectionne.no_emp "
+				delimited by size,
+" and perfectionne.no_reso_perf = """
+				delimited by size,
+			f_no_reso_perf delimited by size,
+"""" delimited by size,
+				into whereclause.
+
+##		enddisplay
+##	}
+##	activate menuitem "enlever"
+##	{
+##		getform nomform (f_no_emp=no_emp,
+##			f_no_reso_perf=no_reso_perf)
+		if f_no_emp = space then
+			move 120  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume field no_emp
+		end-if.
+		if f_no_reso_perf = spaces then
+			move 89  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume field no_reso_perf
+		end-if.
+		MOVE 3 TO OPERATION
+##		enddisplay.
+##	}
+##	activate menuitem "aide",frskey1:
+##	{
+		call 'inquirefrs' using 'field', nomform, NULL, 'table', var_tab
+		if var_tab = 1 then
+			move SPACES to  nom_colonne
+			call 'inquirefrs' using 'table', nomform, NULL, 'column', nom_colonne
+			if nom_colonne="code_frais_1" OR "code_fraiS_2" then
+			   call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t frais"
+			   call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+##			   resume
+			end-if
+			move 95  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		resume.
+##	}
+##	activate menuitem "écran-préc",frskey7:
+##	{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_154", BY REFERENCE poubelle
+		if poubelle(1:1) = "o" or "O" then
+			move 126  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			call "gerepile" using "depile" poubelle poubelle
+			call "gerepile" using "empile" "3_2   " poubelle
+			move 1 to finprog
+##			getform nomform (l_no_emp=no_emp)
+##			enddisplay
+		else
+##			resume
+##	}
+##	activate menuitem "écran",frskey4:
+##	{
+	move SPACES to ecran
+	CALL "prompt_message" USING "mes_qes_161", BY REFERENCE ecran
+		call "validecran" using ecran flag-valide.
+		if valide
+
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_154", BY REFERENCE poubelle
+			if poubelle(1:1) = "o" or "O" then
+			move 126  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+				call "gerepile" using "depile" poubelle poubelle
+				call "gerepile" using "empile" ecran poubelle
+##				getform nomform (l_no_emp=no_emp)
+				move 1 to finprog
+##				enddisplay
+			else
+##				resume
+
+		else
+			move 140  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		end-if.
+##	}
+
+##	activate menuitem "terminer",frskey3:
+##	{
+		move 1 to finprog .
+		call 'gerepile' using 'depile' poubelle poubelle.
+##		enddisplay
+##	}
+##	finalize()
+
+50_EXIT.
+	EXIT.
+
+RIEN.
+	continue.
+
+60_IDENTIFIE_DATE.
+
+                MOVE FUNCTION CURRENT-DATE TO  DATE-N.
+		MOVE CORRESPONDING DATE-N TO DATE_ECLATE.
+		MOVE DATE_ECLATE TO F_DATEFORM.
+
+70_DISPLAY_POUR_MODIFIER.
+##	inittable nomform gat_4_1_2 fill (anc_co_fra_2=c1 not null with default)
+##	display nomform fill
+##	initialize (dateform=f_dateform,gesacad_id=f_gesacad_id,
+##			no_emp=f_no_emp,
+##			nom_emp=f_nom_emp,
+##			prenom_emp=f_prenom_emp,
+##			dat_nais_emp=f_dat_nais_emp,
+##			nas_emp=f_nas_emp,
+##			sexe_emp=f_sexe_emp,
+##			no_reso_perf=f_no_reso_perf,
+##			ind_ren_perf=f_ind_ren_perf,
+##			ref_res_perf=f_ref_res_perf,
+##			dat_deb_perf=f_dat_deb_perf,
+##			dat_fin_perf=f_dat_fin_perf,
+##			endroit_perf=f_endroit_perf,
+##			dip_perf_pos=f_dip_perf_pos,
+##			dat_obt_dip=f_dat_obt_dip,
+##			dat_rap_per1=f_dat_rap_per1,
+##			dat_rap_per2=f_dat_rap_per2,
+##			dat_re_dep_p=f_dat_re_dep_p,
+##			dat_ev_dir_t=f_dat_ev_dir_t)
+##	{
+		move 0 to f_to_prev_perf f_to_dep_perf f_to_sold_perf.
+
+##		retrieve (f_code_frais_2=perf_coute.code_frais,
+##				f_mt_prev_perf=perf_coute.mt_prev_perf,
+##				f_mt_dep_perf=perf_coute.mt_dep_perf,
+##				f_mt_sold_perf=perf_coute.mt_prev_perf -
+##				perf_coute.mt_dep_perf,
+##				f_anc_code_frais_2=perf_coute.code_frais)
+##			where perf_coute.no_reso_perf = f_no_reso_perf
+##				and perf_coute.no_emp = f_no_emp
+##		{
+
+			add f_mt_prev_perf to f_to_prev_perf.
+			add f_mt_dep_perf to f_to_dep_perf.
+			add f_mt_sold_perf to f_to_sold_perf.
+
+##			loadtable nomform gat_4_1_2 (
+##				code_frais_2=f_code_frais_2,
+##				mt_prev_perf=f_mt_prev_perf,
+##				mt_dep_perf=f_mt_dep_perf,
+##				mt_sold_perf=f_mt_sold_perf,
+##				anc_co_fra_2=f_anc_code_frais_2)
+##		}
+
+##		putform nomform (to_prev_perf=f_to_prev_perf,
+##				 to_dep_perf =f_to_dep_perf,
+##				 to_sold_perf=f_to_sold_perf)
+
+##	resume field no_reso_perf
+##	}
+
+
+##	activate field no_emp
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##	resume next.
+##	}
+
+
+##	activate field prenom_emp
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##	resume next.
+##	}
+
+
+##	activate field nom_emp
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##	resume next.
+##	}
+
+
+##	activate field no_reso_perf
+##	{
+##	getform nomform (f_no_reso_perf=no_reso_perf)
+	if f_no_reso_perf not = f_anc_no_reso_perf then
+		if f_no_reso_perf = spaces then
+			move 89  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume
+		else
+			move 0 to compteur
+			perform 100_verif_reso_exis THRU 100_exit
+			if compteur not = 0 then
+			move 81  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			      clear field no_reso_perf
+##			      resume
+			end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+	call 'inquirefrs' using 'frs', NULL, NULL, 'command', var_command
+##		resume next.
+##	}
+
+
+##	activate field ind_ren_perf:
+##	{
+##	getform nomform (f_ind_ren_perf=ind_ren_perf)
+	if f_ind_ren_perf not = spaces then
+		if f_ind_ren_perf not = "O" then
+##			prompt
+##		('** l''indicateur de renouvellement doit être O ** "return"',
+##			poubelle)
+##		clear field ind_ren_perf
+##		resume
+		end-if
+	end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##   	   resume next.
+##	}
+
+
+##	activate field ref_res_perf:
+##	{
+##	getform nomform (f_ref_res_perf=ref_res_perf,
+##			f_ind_ren_perf=ind_ren_perf)
+	if f_ref_res_perf = spaces then
+		if f_ind_ren_perf = "O" then
+			move 133  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			move 73  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		resume field ind_ren_perf
+		end-if
+	else
+		move 0 to compteur
+		perform 101_verif_reso_exis thru 101_exit
+##		INQUIRE_EQUEL (rcount=rowcount)
+		if rcount = 0 then
+			move 82  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field ref_res_perf
+##			resume field ref_res_perf
+		else
+##			putform nomform (endroit_perf=f_endroit_perf,
+##					dip_perf_pos=f_dip_perf_pos)
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume field dat_deb_perf.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##	resume next
+##	}
+
+
+##	activate field dip_perf_pos
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##	resume next.
+##	}
+
+
+##	activate field endroit_perf
+##	{
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##	resume next.
+##	}
+
+
+##	activate field dat_deb_perf
+##	{
+##	getform nomform (f_dat_deb_perf=dat_deb_perf)
+	if f_dat_deb_perf not = spaces then
+		move f_dat_deb_perf to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_deb_perf
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+
+
+##	activate field dat_fin_perf
+##	{
+##	getform nomform (f_dat_fin_perf=dat_fin_perf)
+	if f_dat_fin_perf not = spaces then
+		move f_dat_fin_perf to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_fin_perf
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+
+
+##	activate field dat_obt_dip
+##	{
+##	getform nomform (f_dat_obt_dip=dat_obt_dip)
+	if f_dat_obt_dip not = spaces then
+		move f_dat_obt_dip to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_obt_dip
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+
+
+##	activate field dat_rap_per1
+##	{
+##	getform nomform (f_dat_rap_per1=dat_rap_per1)
+	if f_dat_rap_per1 not = spaces then
+		move f_dat_rap_per1 to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_rap_per1
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+
+
+##	activate field dat_rap_per2
+##	{
+##	getform nomform (f_dat_rap_per2=dat_rap_per2)
+	if f_dat_rap_per2 not = spaces then
+		move f_dat_rap_per2 to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_rap_per2
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+
+
+##	activate field dat_re_dep_p
+##	{
+##	getform nomform (f_dat_re_dep_p=dat_re_dep_p)
+	if f_dat_re_dep_p not = spaces then
+		move f_dat_re_dep_p to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_re_dep_p
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+
+
+##	activate field dat_ev_dir_t
+##	{
+##	getform nomform (f_dat_ev_dir_t=dat_ev_dir_t)
+	if f_dat_ev_dir_t not = spaces then
+		move f_dat_ev_dir_t to date_a_valider
+		call "validdate" using date_a_valider giving resultat
+		if resultat = 0 then
+			move 47  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field dat_ev_dir_t
+##			resume
+		end-if.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next.
+##	}
+
+##	activate column gat_4_1_2 code_frais_2
+##	{
+##	getrow nomform gat_4_1_2 (f_code_frais_2=code_frais_2,
+##				f_anc_code_frais_2=anc_co_fra_2)
+	if f_code_frais_2 not = f_anc_code_frais_2 then
+		if f_code_frais_2 = spaces then
+			move 30  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume
+		else
+			perform 130_verif_frais2_exis thru 130_exit
+			if compteur not > 0 then
+			move 29  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##				clearrow nomform gat_4_1_2 (code_frais_2)
+##				resume
+			else
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##      			resume next
+			end-if
+		end-if
+	else
+##		resume next.
+##	}
+##	activate column gat_4_1_2 mt_prev_perf
+##	{
+##	getrow nomform gat_4_1_2 (f_code_frais_2=code_frais_2,
+##				f_mt_prev_perf=mt_prev_perf)
+	if f_code_frais_2 not = spaces then
+		if f_mt_prev_perf not > 0 then
+			move 71  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume.
+	call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##      resume next
+##	}
+##	activate menuitem "ok"
+##	{
+	   call 'inquirefrs' using 'form', nomform, NULL, 'change', champs_modifie
+	   if champs_modifie = 1 then
+	   	move SPACES to  nom_champ
+	   	call 'inquirefrs' using 'form', NULL, NULL, 'field', nom_champ
+	   	if nom_champ not = "endroit_perf" and "dip_perf_pos" then
+			if nom_champ not = "gat_4_1_2" then
+			move 23  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		           resume
+	   		else
+			   move SPACES to  nom_colonne
+			   call 'inquirefrs' using 'table', nomform, NULL, 'column', nom_colonne
+			   if nom_colonne not = "mnt_perf_tra" then
+			move 23  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		           	resume
+			   end-if
+		end-if.
+##		getform nomform (f_no_reso_perf=no_reso_perf,
+##			f_ind_ren_perf=ind_ren_perf,
+##			f_ref_res_perf=ref_res_perf,
+##			f_dat_deb_perf=dat_deb_perf,
+##			f_dat_fin_perf=dat_fin_perf,
+##			f_endroit_perf=endroit_perf,
+##			f_dip_perf_pos=dip_perf_pos,
+##			f_dat_obt_dip=dat_obt_dip,
+##			f_dat_rap_per1=dat_rap_per1,
+##			f_dat_rap_per2=dat_rap_per2,
+##			f_dat_re_dep_p=dat_re_dep_p,
+##			f_dat_ev_dir_t=dat_ev_dir_t)
+
+
+		if f_no_reso_perf not = f_anc_no_reso_perf
+		then
+			if f_no_reso_perf = spaces then
+			move 89  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume
+			else
+				move 0 to compteur
+				perform 100_verif_reso_exis THRU 100_exit
+				if compteur not = 0 then
+			move 81  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			   	   clear field no_reso_perf
+##			   	   resume field no_reso_perf
+				end-if.
+##	begin transaction
+
+	move 0 to erreur
+	perform 95_decharg_table2_pour_modifier thru 95_exit
+	if erreur = 1 then
+			move 30  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		scroll nomform gat_4_1_2 to no_record
+##		resume
+	end-if
+	if erreur = 2 then
+			move 71  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		scroll nomform gat_4_1_2 to no_record
+##		resume
+	end-if
+	if erreur = 3 then
+##		prompt (mes_r_erreur,poubelle)
+##		scroll nomform gat_4_1_2 to no_record
+##		resume
+	end-if
+	if erreur = 4 then
+			move 78  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		scroll nomform gat_4_1_2 to no_record
+##		resume
+	end-if
+	MOVE 0 TO ERREUR
+	if f_no_reso_perf not = f_anc_no_reso_perf then
+##		replace perfectionne(no_reso_perf=f_no_reso_perf)
+##			where perfectionne.no_reso_perf=f_anc_no_reso_perf
+##				and perfectionne.no_emp = f_no_emp
+##		inquire_equel (rcount=rowcount,no_erreur=errorno)
+		if rcount < 0 then
+			move no_erreur to mes_r_2
+##			prompt (mes_r_erreur,poubelle)
+##			abort
+##			resume
+		else
+##		   replace perf_coute(no_reso_perf=f_no_reso_perf)
+##			where perf_coute.no_reso_perf=f_anc_no_reso_perf
+##			and perf_coute.no_emp = f_no_emp
+##		   inquire_equel (rcount=rowcount,no_erreur=errorno)
+		   if rcount < 0 then
+			move no_erreur to mes_r_2
+##			prompt (mes_r_erreur,poubelle)
+##			abort
+##			resume
+		   end-if.
+	        if f_dat_deb_perf not = ' '
+	                call "enregistre_date" using f_dat_deb_perf
+        	end-if
+	        if f_dat_fin_perf not = ' '
+	                call "enregistre_date" using f_dat_fin_perf
+        	end-if
+	        if f_dat_obt_dip not = ' '
+	                call "enregistre_date" using f_dat_obt_dip
+        	end-if
+	        if f_dat_rap_per1 not = ' '
+	                call "enregistre_date" using f_dat_rap_per1
+        	end-if
+	        if f_dat_rap_per2 not = ' '
+	                call "enregistre_date" using f_dat_rap_per2
+        	end-if
+	        if f_dat_re_dep_p not = ' '
+	                call "enregistre_date" using f_dat_re_dep_p
+        	end-if
+	        if f_dat_ev_dir_t not = ' '
+	                call "enregistre_date" using f_dat_ev_dir_t
+        	end-if
+
+##		replace perfectionne(no_reso_perf=f_no_reso_perf,
+##			ind_ren_perf=f_ind_ren_perf,
+##			ref_res_perf=f_ref_res_perf,
+##			dat_deb_perf=f_dat_deb_perf,
+##			dat_fin_perf=f_dat_fin_perf,
+##			endroit_perf=f_endroit_perf,
+##			dip_perf_pos=f_dip_perf_pos,
+##			dat_obt_dip=f_dat_obt_dip,
+##			dat_rap_per1=f_dat_rap_per1,
+##			dat_rap_per2=f_dat_rap_per2,
+##			dat_re_dep_p=f_dat_re_dep_p,
+##			dat_ev_dir_t=f_dat_ev_dir_t)
+##		where perfectionne.no_reso_perf = f_no_reso_perf
+##			and perfectionne.no_emp = f_no_emp
+##		inquire_equel (rcount=rowcount,no_erreur=errorno)
+		if rcount < 0 then
+			move no_erreur to mes_r_2
+##			prompt (mes_r_erreur,poubelle)
+##			abort
+##			resume
+		else
+		   perform 250_replace_employe thru 250_exit
+##		   inquire_equel (rcount=rowcount,no_erreur=errorno)
+		   if rcount < 0 then
+			move no_erreur to mes_r_2
+##			prompt (mes_r_erreur,poubelle)
+##			abort
+##			resume
+		   else
+##	end transaction
+			move 127  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##	  enddisplay
+##	}
+##	activate menuitem "non"
+##	{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_151", BY REFERENCE poubelle
+	if poubelle(1:1) = "O" or "o" then
+			move 126  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		enddisplay
+	else
+##		resume
+##	}
+##	activate menuitem "enlèvprév":
+##	{
+		move SPACES to  nom_champ
+		call 'inquirefrs' using 'form', NULL, NULL, 'field', nom_champ
+		if nom_champ not = "gat_4_1_2" then
+			move 148  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		else
+##			getrow nomform gat_4_1_2 (v_code_fra_2=code_frais_2)
+			move 0 to erreur
+##			deleterow nomform gat_4_1_2.
+##	}
+##	activate menuitem "aide",frskey1:
+##	{
+		call 'inquirefrs' using 'field', nomform, NULL, 'table', var_tab
+		if var_tab = 1 then
+			move SPACES to  nom_colonne
+			call 'inquirefrs' using 'table', nomform, NULL, 'column', nom_colonne
+			if nom_colonne="code_frais_1" OR "code_frais_2" then
+			   call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t frais"
+			   call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+##			   resume
+			end-if
+			move 95  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		resume.
+##	}
+
+##	activate menuitem "écran-préc",frskey7:
+##	{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_154", BY REFERENCE poubelle
+		if poubelle(1:1) = "o" or "O" then
+			move 126  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			call "gerepile" using "depile" poubelle poubelle
+			call "gerepile" using "empile" "3_2   " poubelle
+			move 1 to finprog
+##			getform nomform (l_no_emp=no_emp)
+##			enddisplay
+		else
+##			resume
+##	}
+
+##	activate menuitem "écran",frskey4:
+##	{
+	move SPACES to ecran
+	CALL "prompt_message" USING "mes_qes_161", BY REFERENCE ecran
+		call "validecran" using ecran flag-valide.
+		if valide
+
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_154", BY REFERENCE poubelle
+			if poubelle(1:1) = "o" or "O" then
+			move 126  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+				call "gerepile" using "depile" poubelle poubelle
+				call "gerepile" using "empile" ecran poubelle
+##				getform nomform (l_no_emp=no_emp)
+				move 1 to finprog
+##				enddisplay
+			else
+##				resume
+
+		else
+			move 140  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		end-if.
+##	}
+
+##	finalize()
+
+70_EXIT.
+	EXIT.
+
+80_balaie_table_principale.
+
+##		retrieve (f_no_emp=employe.no_emp,
+##			f_nom_emp=employe.nom_emp,
+##			f_prenom_emp=employe.prenom_emp,
+##			f_dat_nais_emp=date_gmt(employe.dat_nais_emp),
+##			f_nas_emp=employe.nas_emp,
+##			f_sexe_emp=employe.sexe_emp)
+## 				where employe.no_emp = r_no_entite(j)
+
+	        if f_dat_nais_emp not = ' '
+	                call "affiche_date" using f_dat_nais_emp
+
+##		retrieve (f_no_reso_perf=perfectionne.no_reso_perf,
+##			f_ind_ren_perf=perfectionne.ind_ren_perf,
+##			f_ref_res_perf=perfectionne.ref_res_perf,
+##			f_dat_deb_perf=date_gmt(perfectionne.dat_deb_perf),
+##			f_dat_fin_perf=date_gmt(perfectionne.dat_fin_perf),
+##			f_endroit_perf=perfectionne.endroit_perf,
+##			f_dip_perf_pos=perfectionne.dip_perf_pos,
+##			f_dat_obt_dip=date_gmt(perfectionne.dat_obt_dip),
+##			f_dat_rap_per1=date_gmt(perfectionne.dat_rap_per1),
+##			f_dat_rap_per2=date_gmt(perfectionne.dat_rap_per2),
+##			f_dat_re_dep_p=date_gmt(perfectionne.dat_re_dep_p),
+##			f_dat_ev_dir_t=date_gmt(perfectionne.dat_ev_dir_t),
+##			f_anc_no_reso_perf=perfectionne.no_reso_perf)
+##			where
+##				perfectionne.no_reso_perf = r_no_reso(j)
+##				and perfectionne.no_emp = r_no_entite(j).
+
+        if f_dat_deb_perf not = ' '
+                call "affiche_date" using f_dat_deb_perf.
+        if f_dat_fin_perf not = ' '
+                call "affiche_date" using f_dat_fin_perf.
+        if f_dat_obt_dip not = ' '
+                call "affiche_date" using f_dat_obt_dip.
+        if f_dat_rap_per1 not = ' '
+                call "affiche_date" using f_dat_rap_per1.
+        if f_dat_rap_per2 not = ' '
+                call "affiche_date" using f_dat_rap_per2.
+        if f_dat_re_dep_p not = ' '
+                call "affiche_date" using f_dat_re_dep_p.
+        if f_dat_ev_dir_t not = ' '
+                call "affiche_date" using f_dat_ev_dir_t.
+
+		perform 150_display_pour_recherche thru 150_exit.
+80_exit.
+	exit.
+
+85_retrieve-emp.
+
+##		retrieve (f_no_emp=employe.no_emp,
+##			f_nom_emp=employe.nom_emp,
+##			f_prenom_emp=employe.prenom_emp,
+##			f_dat_nais_emp=date_gmt(employe.dat_nais_emp),
+##			f_nas_emp=employe.nas_emp,
+##			f_sexe_emp=employe.sexe_emp)
+## 				where employe.no_emp = l_no_emp
+
+		        if f_dat_nais_emp not = ' '
+		                call "affiche_date" using f_dat_nais_emp.
+
+##		inquire_equel(rcount=rowcount)
+		if rcount = 0   go to 85_exit.
+
+##		putform nomform (
+##			no_emp=f_no_emp,
+##			nom_emp=f_nom_emp,
+##			prenom_emp=f_prenom_emp,
+##			dat_nais_emp=f_dat_nais_emp,
+##			nas_emp=f_nas_emp,
+##			sexe_emp=f_sexe_emp)
+
+	continue.
+
+85_exit.
+	exit.
+
+
+95_DECHARG_TABLE2_POUR_MODIFIER.
+##	unloadtable nomform gat_4_1_2 (F_code_frais_2=code_frais_2,
+##			f_mt_prev_perf=mt_prev_perf,
+##			f_mt_dep_perf=mt_dep_perf,
+##			f_anc_code_frais_2=anc_co_fra_2,
+##			statut=_state,
+##			no_record=_record)
+##	{
+	if ((statut = 0) or (statut = 2)) then
+		perform RIEN
+	else
+	if no_record not = 0 then
+		if f_code_frais_2 = spaces and f_mt_prev_perf = 0 then
+			perform rien
+		else
+		if f_code_frais_2 = spaces
+			then
+			move 1 to erreur
+##			abort
+##			endloop
+		else
+			if f_mt_prev_perf not > 0 then
+				move 2 to erreur
+##				abort
+##				endloop
+		end-if
+		if statut = 1 then
+			perform 230_verif_si_prev_exis_deja thru 230_exit
+			if compteur > 0 then
+				move 4 to erreur
+##				abort
+##				endloop
+			end-if
+##			append to perf_coute(code_frais=f_code_frais_2,
+##				mt_prev_perf=f_mt_prev_perf,
+##				mt_dep_perf=f_mt_dep_perf,
+##				no_reso_perf=f_no_reso_perf,
+##				no_emp=f_no_emp)
+##			inquire_equel (rcount=rowcount,no_erreur=errorno)
+			if rcount < 0 then
+				move no_erreur to mes_r_2
+				move 3 to erreur
+##				abort
+##				endloop
+			end-if
+		else
+		    if statut = 3 then
+			if f_anc_code_frais_2 not = f_code_frais_2 then
+			perform 230_verif_si_prev_exis_deja thru 230_exit
+			if compteur > 0 then
+				move 4 to erreur
+##				abort
+##				endloop
+			end-if
+			end-if
+##			replace perf_coute (code_frais=f_code_frais_2,
+##				mt_prev_perf=f_mt_prev_perf,
+##				mt_dep_perf=f_mt_dep_perf,
+##				no_reso_perf=f_no_reso_perf)
+##			where
+##				perf_coute.code_frais = f_anc_code_frais_2 and
+##				perf_coute.no_reso_perf = f_no_reso_perf
+##				and perf_coute.no_emp = f_no_emp
+##			inquire_equel (rcount=rowcount,no_erreur=errorno)
+			if rcount < 0 then
+			   move no_erreur to mes_r_2
+			   move 3 to erreur
+##			   abort
+##			   endloop
+			end-if
+	    	   	else
+		      if statut = 4 then
+##		          delete perf_coute where
+##				perf_coute.code_frais = f_anc_code_frais_2 and
+##				perf_coute.no_reso_perf = f_no_reso_perf
+##				and perf_coute.no_emp = f_no_emp
+##			inquire_equel (rcount=rowcount,no_erreur=errorno)
+			if rcount < 0 then
+				move no_erreur to mes_r_2
+				move 3 to erreur
+##				abort
+##				endloop
+			end-if
+##	}
+95_EXIT.
+	EXIT.
+
+100_VERIF_RESO_EXIS.
+##	retrieve (compteur=count(perfectionne.no_reso_perf
+##		where perfectionne.no_reso_perf =
+##			f_no_reso_perf
+##			and perfectionne.no_emp = f_no_emp))
+100_EXIT.
+	exit.
+
+101_VERIF_RESO_EXIS.
+##	retrieve (f_endroit_perf=perfectionne.endroit_perf,
+##			f_dip_perf_pos=perfectionne.dip_perf_pos)
+##		where perfectionne.no_reso_perf = f_ref_res_perf
+##			and perfectionne.no_emp = f_no_emp
+
+101_EXIT.
+	exit.
+
+130_VERIF_FRAIS2_EXIS.
+##	retrieve (compteur=count (frais.code_frais where
+##			frais.code_frais = f_code_frais_2))
+130_EXIT.
+	exit.
+
+140_DISPLAY_POUR_ENLEVER.
+##	inittable nomform gat_4_1_2 fill
+##	display nomform fill
+##	initialize (dateform=f_dateform,gesacad_id=f_gesacad_id,
+##			no_emp=f_no_emp,
+##			nom_emp=f_nom_emp,
+##			prenom_emp=f_prenom_emp,
+##			dat_nais_emp=f_dat_nais_emp,
+##			nas_emp=f_nas_emp,
+##			sexe_emp=f_sexe_emp,
+##			no_reso_perf=f_no_reso_perf,
+##			ind_ren_perf=f_ind_ren_perf,
+##			ref_res_perf=f_ref_res_perf,
+##			dat_deb_perf=f_dat_deb_perf,
+##			dat_fin_perf=f_dat_fin_perf,
+##			endroit_perf=f_endroit_perf,
+##			dip_perf_pos=f_dip_perf_pos,
+##			dat_obt_dip=f_dat_obt_dip,
+##			dat_rap_per1=f_dat_rap_per1,
+##			dat_rap_per2=f_dat_rap_per2,
+##			dat_re_dep_p=f_dat_re_dep_p,
+##			dat_ev_dir_t=f_dat_ev_dir_t)
+##	{
+		move 0 to f_to_prev_perf f_to_dep_perf f_to_sold_perf.
+
+##		retrieve (f_code_frais_2=perf_coute.code_frais,
+##				f_mt_prev_perf=perf_coute.mt_prev_perf,
+##				f_mt_dep_perf=perf_coute.mt_dep_perf,
+##				f_mt_sold_perf=perf_coute.mt_prev_perf -
+##						perf_coute.mt_dep_perf)
+
+##			where perf_coute.no_reso_perf = f_no_reso_perf
+##				and perf_coute.no_emp = f_no_emp
+##		{
+			add f_mt_prev_perf to f_to_prev_perf.
+			add f_mt_dep_perf to f_to_dep_perf.
+			add f_mt_sold_perf to f_to_sold_perf.
+
+##			loadtable nomform gat_4_1_2 (
+##				code_frais_2=f_code_frais_2,
+##				mt_prev_perf=f_mt_prev_perf,
+##				mt_dep_perf=f_mt_dep_perf,
+##				mt_sold_perf=f_mt_sold_perf)
+##		}
+
+##		putform nomform (to_prev_perf=f_to_prev_perf,
+##				 to_dep_perf =f_to_dep_perf,
+##				 to_sold_perf=f_to_sold_perf)
+
+##	}
+##	activate menuitem "ok"
+##	{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_152", BY REFERENCE poubelle
+	if poubelle(1:1) not = "O" and "o" then
+			move 126  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		enddisplay
+	else
+
+##	begin transaction
+##		delete perfectionne
+##			where
+##				perfectionne.no_reso_perf = f_no_reso_perf
+##				and perfectionne.no_emp = f_no_emp
+##		inquire_equel (rcount=rowcount,no_erreur=errorno)
+		if rcount < 0 then
+			move no_erreur to mes_r_2
+##			prompt (mes_r_erreur,poubelle)
+##			abort
+##			resume
+	      	END-IF
+
+		perform 260_blanchir_employe thru 260_exit
+##		inquire_equel (rcount=rowcount,no_erreur=errorno)
+		if rcount < 0 then
+			move no_erreur to mes_r_2
+##			prompt (mes_r_erreur,poubelle)
+##			abort
+##			resume
+	      	END-IF
+
+##		delete perf_coute
+##			where
+##				perf_coute.no_reso_perf = f_no_reso_perf
+##				and perf_coute.no_emp = f_no_emp
+##	        inquire_equel (rcount=rowcount,no_erreur=errorno)
+		if rcount < 0 then
+			move no_erreur to mes_r_2
+##			prompt (mes_r_erreur,poubelle)
+##			abort
+##			resume
+		END-IF
+##	end transaction
+			move 149   to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		enddisplay.
+##	}
+##	activate menuitem "non"
+##	{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_151", BY REFERENCE poubelle
+	if poubelle(1:1) = "O" or "o" then
+			move 126  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		enddisplay
+	else
+##		resume.
+##	}
+##	finalize()
+
+140_EXIT.
+	exit.
+
+150_DISPLAY_POUR_RECHERCHE.
+##	inittable nomform gat_4_1_2 fill
+##	display nomform fill
+##	initialize (dateform=f_dateform,gesacad_id=f_gesacad_id,
+##			no_emp=f_no_emp,
+##			nom_emp=f_nom_emp,
+##			prenom_emp=f_prenom_emp,
+##			dat_nais_emp=f_dat_nais_emp,
+##			nas_emp=f_nas_emp,
+##			sexe_emp=f_sexe_emp,
+##			no_reso_perf=f_no_reso_perf,
+##			ind_ren_perf=f_ind_ren_perf,
+##			ref_res_perf=f_ref_res_perf,
+##			dat_deb_perf=f_dat_deb_perf,
+##			dat_fin_perf=f_dat_fin_perf,
+##			endroit_perf=f_endroit_perf,
+##			dip_perf_pos=f_dip_perf_pos,
+##			dat_obt_dip=f_dat_obt_dip,
+##			dat_rap_per1=f_dat_rap_per1,
+##			dat_rap_per2=f_dat_rap_per2,
+##			dat_re_dep_p=f_dat_re_dep_p,
+##			dat_ev_dir_t=f_dat_ev_dir_t)
+##	{
+		move 0 to f_to_prev_perf f_to_dep_perf f_to_sold_perf.
+
+##		retrieve (f_code_frais_2=perf_coute.code_frais,
+##				f_mt_prev_perf=perf_coute.mt_prev_perf,
+##				f_mt_dep_perf=perf_coute.mt_dep_perf,
+##				f_mt_sold_perf=perf_coute.mt_prev_perf -
+##						perf_coute.mt_dep_perf)
+##			where perf_coute.no_reso_perf = f_no_reso_perf
+##				and perf_coute.no_emp = f_no_emp
+##		{
+			add f_mt_prev_perf to f_to_prev_perf.
+			add f_mt_dep_perf to f_to_dep_perf.
+			add f_mt_sold_perf to f_to_sold_perf.
+
+##			loadtable nomform gat_4_1_2 (
+##				code_frais_2=f_code_frais_2,
+##				mt_prev_perf=f_mt_prev_perf,
+##				mt_dep_perf=f_mt_dep_perf,
+##				mt_sold_perf=f_mt_sold_perf)
+##		}
+
+##		putform nomform (to_prev_perf=f_to_prev_perf,
+##				 to_dep_perf =f_to_dep_perf,
+##				 to_sold_perf=f_to_sold_perf)
+
+##	}
+
+##	activate menuitem "précédent":
+##	{
+		if j > 1 then
+			subtract 1 from j.
+##			enddisplay
+##	}
+##	activate menuitem "suivant":
+##	{
+		if j < n then
+			add  1 to j.
+##		enddisplay
+##	}
+##	activate menuitem "écran-préc",frskey7:
+##	{
+		call "gerepile" using "depile" poubelle poubelle.
+		call "gerepile" using "empile" "3_2   " poubelle.
+		move 1 to finprog.
+		move 0 to finboucle.
+##		getform nomform (l_no_emp=no_emp)
+##		enddisplay
+##	}
+
+##	activate menuitem "écran",frskey4:
+##	{
+	move SPACES to ecran
+	CALL "prompt_message" USING "mes_qes_161", BY REFERENCE ecran
+		call "validecran" using ecran flag-valide.
+		if valide
+			call "gerepile" using "depile" poubelle poubelle
+			call "gerepile" using "empile" ecran poubelle
+##			getform nomform (l_no_emp=no_emp)
+			move 0 to finboucle
+			move 1 to finprog
+##			enddisplay
+		else
+			move 140  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		end-if.
+##	}
+##	activate menuitem "terminer",frskey3:
+##	{
+		move 0 to finboucle .
+##		enddisplay
+##	}
+
+##	finalize()
+
+150_EXIT.
+	exit.
+
+160_RECHERCHE_LES_PERF.
+
+##			retrieve (f_no_reso_perf=perfectionne.no_reso_perf,
+##				f_ind_ren_perf=perfectionne.ind_ren_perf,
+##				f_ref_res_perf=perfectionne.ref_res_perf,
+##			f_dat_deb_perf=date_gmt(perfectionne.dat_deb_perf),
+##			f_dat_fin_perf=date_gmt(perfectionne.dat_fin_perf),
+##			f_endroit_perf=perfectionne.endroit_perf,
+##			f_dip_perf_pos=perfectionne.dip_perf_pos,
+##			f_dat_obt_dip=date_gmt(perfectionne.dat_obt_dip),
+##			f_dat_rap_per1=date_gmt(perfectionne.dat_rap_per1),
+##			f_dat_rap_per2=date_gmt(perfectionne.dat_rap_per2),
+##			f_dat_re_dep_p=date_gmt(perfectionne.dat_re_dep_p),
+##			f_dat_ev_dir_t=date_gmt(perfectionne.dat_ev_dir_t),
+##				f_anc_no_reso_perf=perfectionne.no_reso_perf)
+##			where
+##				perfectionne.no_emp=f_no_emp and
+##				perfectionne.no_reso_perf=f_no_reso_perf
+
+        if f_dat_deb_perf not = ' '
+                call "affiche_date" using f_dat_deb_perf.
+        if f_dat_fin_perf not = ' '
+                call "affiche_date" using f_dat_fin_perf.
+        if f_dat_obt_dip not = ' '
+                call "affiche_date" using f_dat_obt_dip.
+        if f_dat_rap_per1 not = ' '
+                call "affiche_date" using f_dat_rap_per1.
+        if f_dat_rap_per2 not = ' '
+                call "affiche_date" using f_dat_rap_per2.
+        if f_dat_re_dep_p not = ' '
+                call "affiche_date" using f_dat_re_dep_p.
+        if f_dat_ev_dir_t not = ' '
+                call "affiche_date" using f_dat_ev_dir_t.
+
+160_EXIT.
+	exit.
+
+175_DECHARG_TABLE2_POUR_AJOUTER.
+##	unloadtable nomform gat_4_1_2 (f_code_frais_2=code_frais_2,
+##			f_mt_prev_perf=mt_prev_perf,
+##			f_mt_dep_perf=mt_dep_perf,
+##			statut=_state,
+##			no_record=_record)
+##	{
+
+	if no_record not = 0 then
+		if f_code_frais_2 = spaces and f_mt_prev_perf = 0 then
+			perform rien
+		else
+			if f_code_frais_2 = spaces
+					then
+				move 1 to erreur
+##				abort
+##				endloop
+			else
+			   if f_mt_prev_perf = 0 then
+				move 4 to erreur
+##				abort
+##				endloop
+			end-if
+
+		if statut = 1 then
+			perform 230_verif_si_prev_exis_deja thru 230_exit
+			if compteur > 0 then
+				move 2 to erreur
+##				abort
+##				endloop
+			end-if
+##			append to perf_coute(code_frais=f_code_frais_2,
+##				mt_prev_perf=f_mt_prev_perf,
+##				mt_dep_perf=f_mt_dep_perf,
+##				no_reso_perf=f_no_reso_perf,
+##				no_emp=f_no_emp)
+##		      inquire_equel (rcount=rowcount,no_erreur=errorno)
+		      if rcount < 0 then
+			move no_erreur to mes_r_2
+			move 3 to erreur
+##			abort
+##			endloop
+		      END-IF
+##	}
+
+175_EXIT.
+	EXIT.
+
+180_VERIF_EMP_EXIS.
+
+##	retrieve (compteur=count(employe.no_emp where
+##		employe.no_emp = f_no_emp))
+
+180_EXIT.
+	exit.
+
+210_RECHERCHE_LES_REF.
+
+##	retrieve (compteur= count(perfectionne.ref_res_perf where
+##	perfectionne.ref_res_perf = f_no_reso_perf and
+##	perfectionne.no_emp = f_no_emp))
+
+210_EXIT.
+	exit.
+
+230_VERIF_SI_PREV_EXIS_DEJA.
+##	retrieve (compteur=count(perf_coute.code_frais where
+##				perf_coute.code_frais = f_code_frais_2 and
+##				perf_coute.no_reso_perf=f_no_reso_perf
+##				and perf_coute.no_emp = f_no_emp))
+
+230_EXIT.
+	exit.
+
+
+250_REPLACE_EMPLOYE.
+	if f_dat_deb_perf = spaces  and  f_dat_fin_perf = spaces   then
+		go to 250_exit
+	end-if.
+
+	if f_dat_deb_perf = spaces  or  f_dat_fin_perf = spaces   then
+##	    prompt
+##	("** le perfectionnement n'a pas de date de début ou de fin ** ""RETURN""",
+##		poubelle)
+	end-if.
+
+	move "55" to f_raison_cong.
+	if f_ref_res_perf = spaces   then
+
+##	    replace employe(
+##			dat_deb_cong=f_dat_deb_perf,
+##			dat_fin_cong=f_dat_fin_perf,
+##			raison_cong=f_raison_cong)
+##		where
+##			employe.no_emp = f_no_emp
+	else
+	  if f_dat_fin_perf not = spaces   then
+       	        call "enregistre_date" using f_dat_fin_perf
+
+##	     replace employe(
+##			dat_fin_cong=f_dat_fin_perf,
+##			raison_cong=f_raison_cong)
+##		where
+##			employe.no_emp = f_no_emp
+	end-if.
+250_EXIT.     EXIT.
+
+
+260_BLANCHIR_EMPLOYE.
+	if f_dat_deb_perf = spaces  and   f_dat_fin_perf = spaces   then
+		go to 260_exit
+	end-if.
+
+	if f_ref_res_perf = spaces   then
+	   move spaces to f_raison_cong  f_dat_deb_perf  f_dat_fin_perf
+
+        if f_dat_deb_perf not = ' '
+       	        call "enregistre_date" using f_dat_deb_perf
+        end-if
+        if f_dat_fin_perf not = ' '
+       	        call "enregistre_date" using f_dat_fin_perf
+        end-if
+
+##	   replace employe(
+##			dat_deb_cong=f_dat_deb_perf,
+##			dat_fin_cong=f_dat_fin_perf,
+##			raison_cong=f_raison_cong)
+##		where
+##			employe.no_emp = f_no_emp
+   			go to 260_exit
+	end-if.
+
+	move spaces to f_dat_fin_perf.
+##	retrieve (f_dat_fin_perf=date_gmt(perfectionne.dat_fin_perf))
+##		where perfectionne.no_reso_perf = f_ref_res_perf
+##			and perfectionne.no_emp = f_no_emp.
+
+	if f_dat_fin_perf  = spaces   then
+	    move f_ref_res_perf to mes_per2
+##	    prompt (mes_perfect,poubelle)
+	else
+            call "affiche_date" using f_dat_fin_perf
+	end-if.
+
+   	move "55" to f_raison_cong
+
+        if f_dat_fin_perf not = ' '
+       	        call "enregistre_date" using f_dat_fin_perf
+        end-if
+
+##	replace employe(
+##			dat_fin_cong=f_dat_fin_perf,
+##			raison_cong=f_raison_cong)
+##		where
+##			employe.no_emp = f_no_emp.
+260_EXIT.     EXIT.

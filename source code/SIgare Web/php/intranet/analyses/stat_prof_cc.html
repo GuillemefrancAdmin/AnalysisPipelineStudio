@@ -1,0 +1,723 @@
+<?
+/*********************************************************************************
+
+	Cette page permet d'afficher un rapport statistiques sur les tâches de professeurs
+	et chargés de cours pour l'évaluation annuelle des programmes. 
+	Un fichier excel est aussi créé contenant le rapport.
+	 
+	L'année est déterminée à partir du trimestre d'été demandé en paramètre lorsque 
+	la page est appelée.
+	
+	Auteur: S.L.	15-05-2009
+	
+	modifié le:
+	
+	01-10-2010  S.L. Ajout du centre NAD
+
+*********************************************************************************/
+require_once "../php_writeexcel/class.writeexcel_workbook.inc.php";
+require_once "../php_writeexcel/class.writeexcel_worksheet.inc.php";
+
+
+/* Fonction pour imprimer la fin de la page	*/
+
+function imprimeFin(){
+
+	global $footer,$fin_page;
+	global $barre_fin;
+	$chaineParam = ob_get_contents() ;
+	$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+	$_SESSION["chaineParam"]=$chaineParam;
+
+	
+	// Pied de page
+	include ($footer);
+
+//inclure les fichiers importants apres le footer
+	include($fin_page);
+	exit;
+}
+// Header à ajouter en début de page
+ob_start();
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16);
+/*	Le nom du fichier excel qui contiendra l'information */
+$nomFich_tableau1="../Fichiers/".$matricule."_".$maintenant."tableau_1.xls";
+
+if(eregi("demande_trimestre", $_SERVER["HTTP_REFERER"])){
+	$_SESSION["affiche_tab1"]="";
+	$_SESSION["affiche_tab2"]="";
+}
+
+if ($_REQUEST["type"] == "tab1" and $_SESSION["affiche_tab1"] != "") {
+	echo $_SESSION["affiche_tab1"];
+	imprimeFin();
+}
+if ($_REQUEST["type"] == "tab2" and $_SESSION["affiche_tab2"]!="") {
+	echo $_SESSION["affiche_tab2"];
+	imprimeFin();
+}
+
+$tableTrim=array("1"=>"Hiver","2"=>"Été","3"=>"Automne");
+$tableDept=array("1"=>"DSF","2"=>"DSEA","3"=>"DSEP","4"=>"DSH","6"=>"DSA","7"=>"DAL","8"=>"DIM","M"=>"MÉTA");
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//lien version imprimable
+$page = "analyses/profil_charge_cc.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage du début de la page
+**********************************************************************/
+
+
+echo '
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l\'enseignement le '.$aujourdhui.' 			
+     </FONT>
+    </TD>
+  </TR>
+</TABLE>';
+
+$chaineDebut = ob_get_contents() ;
+
+
+$exercice=substr($sessionEte,0,4);
+
+/* On met dans la table t1 les charges de cours données comme cours réguliers  */
+
+$sql = "declare global temporary table session.t1 as
+     select no_emp,no_session,no_dept,
+     pourc_tache=pourc_tache+pourc_charg 
+     from donne
+     where no_session >= '". $sessionEte . "' and
+     no_session <= '". ($sessionEte+9) ."' and
+     code_ens not in ('1','2','3','B','C') and
+     sigle_cours not in (select sigle_act_cc from activites_cc)
+        and
+     sigle_cours not in (select sigle_act_ss from activites_ss)
+     and etat_cours in (' ','1')
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/* On  ajoute les charges de cours données comme supervisions  */
+
+$sql="insert into session.t1
+     	select no_emp,no_session,no_dept,
+     pourc_tache=pourc_superv
+     from supervise
+     where no_session >= '". $sessionEte . "' and
+     no_session <= '". ($sessionEte+9) ."' and
+     code_ens not in ('1','2','3','B','C') and
+     sigle_cours not in (select sigle_act_cc from activites_cc)
+        and
+     sigle_cours not in (select sigle_act_ss from activites_ss)";
+$sigare->executeSql($sql);
+
+/* On met dans la table t100 les cours données comme cours réguliers  par les professeurs*/
+
+$sql = "declare global temporary table session.t100 as
+     select no_emp,no_session,no_dept,code_ens,ses_ant_rep,
+     pourc_tache=pourc_tache+pourc_charg 
+     from donne
+     where no_session >= '". $sessionEte . "' and
+     no_session <= '". ($sessionEte+9) ."' and
+     code_ens in ('1','2','3','B','C')  
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/* On  ajoute les cours données comme supervisions  par les professeurs */
+
+$sql="insert into session.t100
+     	select no_emp,no_session,no_dept,code_ens,ses_ant_rep,
+     pourc_tache=pourc_superv
+     from supervise
+     where no_session >= '". $sessionEte . "' and
+     no_session <= '". ($sessionEte+9) ."' and
+     code_ens in ('1','2','3','B','C') ";
+$sigare->executeSql($sql);
+
+
+/*      On totalise les  charges de cours par trimestre  pour le tableau 1 */
+
+$sql = "declare global temporary table session.t44 as
+     	select no_session,money(0) as tot_norm,money(0) as tot_app,nb=sum(pourc_tache)
+		from session.t1 
+		group by no_session
+	 	on commit preserve rows
+	 	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On totalise les taches données par les professeurs autres qu'en appoint */
+
+$sql="declare global temporary table session.t444 as
+		select no_session,nb_taches=sum(pourc_tache)
+		from session.t100
+		where code_ens in ('1','2','B','C') or (code_ens = '3' and ses_ant_rep != ' ')
+		group by no_session
+		on commit preserve rows
+	 	with norecovery";
+$sigare->executeSql($sql);
+
+/* On totalise les taches données par les professeurs en appoint */
+$sql="declare global temporary table session.t445 as
+		select no_session,nb_taches=sum(pourc_tache)
+		from session.t100
+		where code_ens = '3' and ses_ant_rep = ' '
+		group by no_session
+		on commit preserve rows
+	 	with norecovery";
+$sigare->executeSql($sql);
+
+/* On ajoute les tâches des professeurs aux tâches des chargés de cours */
+$sql="update session.t44 t44
+	from session.t444 t444
+		set tot_norm=t444.nb_taches
+	where t44.no_session = t444.no_session";
+$sigare->executeSql($sql);
+
+$sql="update session.t44 t44
+	from session.t445 t445
+		set tot_app=t445.nb_taches
+	where t44.no_session = t445.no_session";
+$sigare->executeSql($sql);
+//$sql = "create table tt_t_sl_100 as
+//		select * from session.t1";
+//$sigare->executeSql($sql);
+//$sql = "create table tt_t_sl_101 as
+//		select * from session.t100";
+//$sigare->executeSql($sql);
+
+
+/*      On totalise les  charges de cours par trimestre  et départements pour le tableau 2 */
+
+$sql = "declare global temporary table session.t55 as
+     	select no_session,no_dept,money(0) as tot_tache,money(0) as nb
+		from sessions s, departement d
+		where s.no_session between '$sessionEte' and '".($sessionEte+9)."'
+		and no_dept not in ('9','A','C','E') 
+	 	on commit preserve rows
+	 	with norecovery";
+$sigare->executeSql($sql);
+$sql = "declare global temporary table session.t551 as
+     	select no_session,no_dept,nb=sum(pourc_tache)
+		from session.t1 
+		group by no_session,no_dept
+	 	on commit preserve rows
+	 	with norecovery";
+$sigare->executeSql($sql);
+$sql = "update session.t55 t55
+		from session.t551 t551
+		set nb=t551.nb
+		where t55.no_session = t551.no_session and t55.no_dept = t551.no_dept";
+$sigare->executeSql($sql);
+
+/* On totalise les taches données par les professeurs */
+$sql="declare global temporary table session.t555 as
+		select no_session,no_dept,nb_taches=sum(pourc_tache)
+		from session.t100
+		group by no_session,no_dept
+		on commit preserve rows
+	 	with norecovery";
+$sigare->executeSql($sql);
+
+/* On ajoute les tâches des professeurs aux tâches des chargés de cours */
+$sql="update session.t55 t55
+	from session.t555 t555
+		set tot_tache=t555.nb_taches
+	where t55.no_session = t555.no_session and
+		t55.no_dept = t555.no_dept";
+$sigare->executeSql($sql);
+
+/*******************************************************************/
+
+/****	Fonctions d'affichage					****/
+
+
+function afficheligne() {
+	global $myxls2, $compteurLigne, $affiche_tab2, $dec_format, $int_format, $col_format;
+	global $abrevDept, $noDept, $tot_tache, $nb_cc, $tot_tout;
+	$col_format->set_border(1);
+	$col_format->set_right(2);
+	$myxls2->write($compteurLigne, 0, $abrevDept,$col_format);	
+	$dec_format->set_border(1);
+	$myxls2->write($compteurLigne, 1, floatval($nb_cc),$dec_format );	
+	$myxls2->write($compteurLigne, 2, floatval(100*(($tot_tout!=0)?($nb_cc/$tot_tout):0)),$dec_format);	
+	$myxls2->write($compteurLigne, 3, floatval($tot_tache),$dec_format );	
+	$myxls2->write($compteurLigne, 4, floatval(100*(($tot_tout!=0)?($tot_tache/$tot_tout):0)),$dec_format );	
+	$myxls2->write($compteurLigne, 5, floatval($tot_tout),$dec_format );	
+	$dec_format->set_left(2);
+	$compteurLigne++;
+	
+	$affiche_tab2.= "
+		<TR>
+		  <TD align=center>$abrevDept</TD>
+		  <TD align=center>$nb_cc</TD>
+		  <TD align=center>".number_format(100*(($tot_tout!=0)?($nb_cc/$tot_tout):0),2)."</TD>
+		  <TD align=center>$tot_tache</TD>
+		  <TD align=center>".number_format(100*(($tot_tout!=0)?($tot_tache/$tot_tout):0),2)."</TD>
+		  <TD align=center>$tot_tout</TD>
+		</TR>";
+}
+function afficheTot() {
+	global $myxls2, $compteurLigne, $affiche_tab2, $g_tot_cc, $g_tot_tache;
+	global $tot_col_format, $tot_col_int_format, $tot_col_dec_format;
+	$myxls2->write($compteurLigne, 0," TOTAL",$tot_col_format);	
+	$myxls2->write($compteurLigne, 1, floatval($g_tot_cc),$tot_col_dec_format);	
+	$myxls2->write($compteurLigne, 2, ((($g_tot_cc+$g_tot_tache)!= 0)?floatval(100*($g_tot_cc/($g_tot_cc+$g_tot_tache))):0),$tot_col_dec_format);	
+	$myxls2->write($compteurLigne, 3, floatval($g_tot_tache),$tot_col_dec_format);	
+	$myxls2->write($compteurLigne, 4, ((($g_tot_cc+$g_tot_tache)!= 0)?floatval(100*($g_tot_tache/($g_tot_cc+$g_tot_tache))):0),$tot_col_dec_format);	
+	$myxls2->write($compteurLigne, 5, floatval($g_tot_cc+$g_tot_tache),$tot_col_dec_format);	
+	$compteurLigne++;
+	
+	$affiche_tab2.= "
+			<TR>
+			  <TD align=center><B>TOTAL</B></TD>
+			  <TD align=center><B>$g_tot_cc</B></TD>
+			  <TD align=center><B>".((($g_tot_cc+$g_tot_tache)!=0)?number_format(100*($g_tot_cc/($g_tot_cc+$g_tot_tache)),2):0)."</B></TD>
+			  <TD align=center><B>$g_tot_tache</B></TD>
+			  <TD align=center><B>".((($g_tot_cc+$g_tot_tache)!=0)?number_format(100*(($g_tot_norm+$g_tot_app)/($g_tot_cc+$g_tot_tache)),2):0)."</B></TD>
+			  <TD align=center><B>".($g_tot_cc+$g_tot_tache)."</B></TD>
+			</TR>
+			<tr>
+				<td colspan=6>&nbsp;</td>
+			</tr>";
+}
+function afficheEntete() {
+	global $trimestre, $myxls2, $compteurLigne, $affiche_tab2, $tit_col_format, $tit_col_format_merg;
+	$myxls2->merge_cells($compteurLigne,1,$compteurLigne,2);
+	$myxls2->write($compteurLigne, 1, "CHARGÉS DE COURS",$tit_col_format_merg);
+	$myxls2->write_blank($compteurLigne, 2,$tit_col_format_merg);
+	$myxls2->merge_cells($compteurLigne,3,$compteurLigne,4);
+	$myxls2->write($compteurLigne, 3, "PROFESSEURS",$tit_col_format_merg);
+	$myxls2->write_blank($compteurLigne, 4,$tit_col_format_merg);
+	$compteurLigne++;
+	
+	
+	$myxls2->write($compteurLigne, 0, $trimestre,$tit_col_format);
+	$tit_col_format->set_left(3);
+	$tit_col_format->set_bottom(3);
+	$myxls2->write($compteurLigne, 1, "Nombre de charges de cours",$tit_col_format);
+	$tit_col_format->set_left(2);
+	$myxls2->write($compteurLigne, 2, "%",$tit_col_format);
+	$tit_col_format->set_left(3);
+	$tit_col_format->set_bottom(3);
+	$myxls2->write($compteurLigne, 3, "Nombre de cours",$tit_col_format);
+	$tit_col_format->set_left(2);
+	$myxls2->write($compteurLigne, 4, "%",$tit_col_format);
+	$myxls2->write($compteurLigne, 5, "TOTAL",$tit_col_format);
+	$tit_col_format->set_left(1);
+	$tit_col_format->set_bottom(1);
+	$compteurLigne++;
+	$affiche_tab2 .= "
+			<TR>
+			  <TH>&nbsp;</TH>
+			  <TH colspan=2 align=center>CHARGÉS DE COURS</TH>
+			  <TH colspan=2 align=center>PROFESSEURS</TH>
+			  <TH >&nbsp;</TH>
+			</TR>
+			<TR>
+			  <TH align=center>$trimestre</TH>
+			  <TH align=center>Nombre de charges de cours</TH>
+			  <TH align=center>%</TH>
+			  <TH align=center>Nombre de cours</TH>
+			  <TH align=center>%</TH>
+			  <TH align=center>Total</TH>
+			</TR>
+	";
+}
+
+
+/**************************   AFFICHAGE DU PREMIER TABLEAU   ********************************************/
+
+$workbook =& new writeexcel_workbook($nomFich_tableau1);
+
+$myxls =& $workbook->addworksheet('Tableau 1');
+$heading  =& $workbook->addformat(array(
+                                        bold    => 1,
+                                        color   => 'blue',
+                                        size    => 14,
+                                        align	=> 'center',
+                                        merge   => 1,
+                                        border	=> 3
+                                        ));
+
+$col_format =& $workbook->addformat(array(
+                                        align 	=> 'center'
+                                        ));
+                                        
+$tit_col_format  =& $workbook->addformat(array(
+                                        bold    => 1,
+                                        size    => 12,
+                                        align 	=> 'vjustify',
+                                        align 	=> 'center',
+										border	=> 2,
+                                        text_wrap => 1
+                                        ));
+$tit_col_format_merg  =& $workbook->addformat(array(
+                                        bold    => 1,
+                                        size    => 12,
+                                        align 	=> 'vjustify',
+                                        align 	=> 'center',
+                                        merge	=> 1,
+                                        border	=> 2,
+                                        text_wrap => 1
+                                        ));
+
+$tot_col_format  =& $workbook->addformat(array(
+										bold    => 1,
+										border	=> 2,
+										align	=> 'center'));
+$tot_col_int_format  =& $workbook->addformat(array(
+                                        bold    => 1,
+										border	=> 2,
+                                        num_format => '###',
+                                        align	=> 'center'
+                                        ));
+$tot_col_dec_format  =& $workbook->addformat(array(
+                                        bold    => 1,
+										border	=> 2,
+                                        num_format => '##0.00',
+                                        align	=> 'center'
+                                        ));
+
+$dec_format =& $workbook->addformat(array(
+										num_format => '#,##0.00',
+										align	=> 'center'));
+$int_format =& $workbook->addformat(array(
+										num_format => '###',
+										align	=> 'center'));
+
+
+$chaineMenu1 = '	
+	°<table border=0 width="100%">
+	  <tr> 
+	    <td align=center><A href="stat_prof_cc.html?type=tab2" onmouseover="return overlib('."'Tableau donnant la charge d'enseignement par trimestre et département.'".');" onmouseout="return nd();">Tableau 2</A></td>
+	  </tr>
+	</table>
+¬';
+$compteurLigne=1;
+$myxls->write($compteurLigne, 3, "Répartition de la charge d'enseignement pour l'année ".$exercice.'-'.($exercice+1),$heading);
+$myxls->write_blank($compteurLigne, 4,$heading);
+$compteurLigne++;
+$myxls->write($compteurLigne, 2, "Tableau 1",$heading);
+$compteurLigne+=2;
+
+$affiche_tab1= '	   
+     		<P align=center><FONT size=3>Répartition de la charge d\'enseignement pour l\'ann&eacute;e 
+			 <B>'.$exercice.'-'.($exercice+1).' <BR>Tableau 1</B></font> (<A href="'.$nomFich_tableau1.'" target="blank">Fichier Excel</A>)</P>';
+
+$affiche_tab1 .= $chaineMenu1;
+$myxls->merge_cells(4,1,5,2);
+$myxls->write($compteurLigne, 1, "CHARGÉS DE COURS",$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 2,$tit_col_format_merg);
+$myxls->merge_cells(4,3,5,4);
+$myxls->write($compteurLigne, 3, "PROFESSEURS",$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 4,$tit_col_format_merg);
+$myxls->merge_cells(4,5,5,5);
+$myxls->write($compteurLigne, 5, " ",$tit_col_format_merg);
+$myxls->merge_cells(4,6,4,9);
+$myxls->write($compteurLigne, 6, "PROFESSEURS",$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 7,$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 8,$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 9,$tit_col_format_merg);
+$compteurLigne++;
+$myxls->write_blank($compteurLigne, 1,$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 2,$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 3,$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 4,$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 5,$tit_col_format_merg);
+
+$myxls->write($compteurLigne, 6, "EN TÂCHES NORMALES",$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 7,$tit_col_format_merg);
+$myxls->write($compteurLigne, 8, "EN APPOINT",$tit_col_format_merg);
+$myxls->write_blank($compteurLigne, 9,$tit_col_format_merg);
+$compteurLigne++;
+
+
+$myxls->write($compteurLigne, 0, "Trimestre",$tit_col_format);
+$tit_col_format->set_left(3);
+$tit_col_format->set_bottom(3);
+$myxls->write($compteurLigne, 1, "Nombre de charges de cours",$tit_col_format);
+$tit_col_format->set_left(2);
+$myxls->write($compteurLigne, 2, "%",$tit_col_format);
+$tit_col_format->set_left(3);
+$tit_col_format->set_bottom(3);
+$myxls->write($compteurLigne, 3, "Nombre de cours",$tit_col_format);
+$tit_col_format->set_left(2);
+$myxls->write($compteurLigne, 4, "%",$tit_col_format);
+$myxls->write($compteurLigne, 5, "TOTAL",$tit_col_format);
+$myxls->write($compteurLigne, 6, "Nombre de cours",$tit_col_format);
+$myxls->write($compteurLigne, 7, "%",$tit_col_format);
+$myxls->write($compteurLigne, 8, "Nombre de cours",$tit_col_format);
+$myxls->write($compteurLigne, 9, "%",$tit_col_format);
+$myxls->write($compteurLigne, 10, "TOTAL",$tit_col_format);
+$tit_col_format->set_left(1);
+$tit_col_format->set_bottom(1);
+$compteurLigne++;
+$affiche_tab1 .= '
+	<center><TABLE border=1>
+		<TR>
+		  <TH rowspan=3 align=center>TRIMESTRE</TH>
+		  <TH rowspan=2 colspan=2 align=center>CHARGÉS DE COURS</TH>
+		  <TH rowspan=2 colspan=2 align=center>PROFESSEURS</TH>
+		  <TH rowspan=2 align=center>&nbsp;</TH>
+		  <TH align=center colspan=4>PROFESSEURS</TH>
+		  <TH rowspan=3 align=center>TOTAL</TH>
+		</TR>
+		<TR>
+		  <TH align=center colspan=2>EN TÂCHE NORMALE</TH>
+		  <TH align=center colspan=2>EN APPOINT</TH>
+		</TR>
+		<TR>
+		  <TH align=center>Nombre de charges de cours</TH>
+		  <TH align=center>%</TH>
+		  <TH align=center>Nombre de cours</TH>
+		  <TH align=center>%</TH>
+		  <TH align=center>Total</TH>
+		  <TH align=center>Nombre de cours</TH>
+		  <TH align=center>%</TH>
+		  <TH align=center>Nombre de cours</TH>
+		  <TH align=center>%</TH>
+		</TR>
+';
+$g_tot_cc=0;
+$g_tot_norm=0;
+$g_tot_app=0;
+
+$sql="select * from session.t44
+		order by no_session";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()){
+	$noSession=$sigare->Record['no_session'];
+	$nb_cc=number_format($sigare->Record['nb'],2);
+	$tot_norm=number_format($sigare->Record['tot_norm'],2);
+	$tot_app=number_format($sigare->Record['tot_app'],2);
+	$tot_tout=$nb_cc+$tot_norm+$tot_app;
+
+	$col_format->set_border(1);
+	$col_format->set_right(2);
+	$myxls->write($compteurLigne, 0, $tableTrim[substr($noSession,4,1)]." ".substr($noSession,0,4),$col_format);	
+	$dec_format->set_border(1);
+	$myxls->write($compteurLigne, 1, floatval($nb_cc),$dec_format );	
+	$myxls->write($compteurLigne, 2, floatval(100*($nb_cc/$tot_tout)),$dec_format);	
+	$myxls->write($compteurLigne, 3, floatval($tot_norm+$tot_app),$dec_format );	
+	$myxls->write($compteurLigne, 4, floatval(100*(($tot_norm+$tot_app)/$tot_tout)),$dec_format );	
+	$myxls->write($compteurLigne, 5, floatval($tot_tout),$dec_format );	
+	$myxls->write($compteurLigne, 6, floatval($tot_norm),$dec_format );	
+	$myxls->write($compteurLigne, 7, floatval(100*($tot_norm/$tot_tout)),$dec_format );	
+	$myxls->write($compteurLigne, 8, floatval($tot_app),$dec_format );	
+	$myxls->write($compteurLigne, 9, floatval(100*($tot_app/$tot_tout)),$dec_format);	
+	$dec_format->set_left(2);
+	$myxls->write($compteurLigne, 10, floatval($tot_tout),$dec_format);	
+	$dec_format->set_left(1);
+	$compteurLigne++;
+	
+	$affiche_tab1.= "
+		<TR>
+		  <TD align=center>$noSession</TD>
+		  <TD align=center>$nb_cc</TD>
+		  <TD align=center>".number_format(100*($nb_cc/$tot_tout),2)."</TD>
+		  <TD align=center>".($tot_norm+$tot_app)."</TD>
+		  <TD align=center>".number_format(100*(($tot_norm+$tot_app)/$tot_tout),2)."</TD>
+		  <TD align=center>$tot_tout</TD>
+		  <TD align=center>$tot_norm</TD>
+		  <TD align=center>".number_format(100*($tot_norm/$tot_tout),2)."</TD>
+		  <TD align=center>$tot_app</TD>
+		  <TD align=center>".number_format(100*($tot_app/$tot_tout),2)."</TD>
+		  <TD align=center>$tot_tout</TD>
+		</TR>";
+	$g_tot_cc+=$nb_cc;
+	$g_tot_norm+=$tot_norm;
+	$g_tot_app+=$tot_app;
+};
+$g_tot_tot=$g_tot_cc+$g_tot_norm+$g_tot_app;
+
+$myxls->write($compteurLigne, 0," TOTAL",$tot_col_format);	
+$myxls->write($compteurLigne, 1, floatval($g_tot_cc),$tot_col_dec_format);	
+$myxls->write($compteurLigne, 2, floatval(100*($g_tot_cc/$g_tot_tot)),$tot_col_dec_format);	
+$myxls->write($compteurLigne, 3, floatval($g_tot_norm+$g_tot_app),$tot_col_dec_format);	
+$myxls->write($compteurLigne, 4, floatval(100*(($g_tot_norm+$g_tot_app)/$g_tot_tot)),$tot_col_dec_format);	
+$myxls->write($compteurLigne, 5, floatval($g_tot_tot),$tot_col_dec_format);	
+$myxls->write($compteurLigne, 6, floatval($g_tot_norm),$tot_col_dec_format);	
+$myxls->write($compteurLigne, 7, floatval(100*($g_tot_norm/$g_tot_tot)),$tot_col_dec_format);	
+$myxls->write($compteurLigne, 8, floatval($g_tot_app),$tot_col_dec_format);	
+$myxls->write($compteurLigne, 9, floatval(100*($g_tot_app/$g_tot_tot)),$tot_col_dec_format);	
+$myxls->write($compteurLigne, 10, floatval($g_tot_tot),$tot_col_dec_format);	
+$compteurLigne++;
+
+$affiche_tab1.= "
+		<TR>
+		  <TD align=center><B>TOTAL</B></TD>
+		  <TD align=center><B>$g_tot_cc</B></TD>
+		  <TD align=center><B>".number_format(100*($g_tot_cc/$g_tot_tot),2)."</B></TD>
+		  <TD align=center><B>".($g_tot_norm+$g_tot_app)."</B></TD>
+		  <TD align=center><B>".number_format(100*(($g_tot_norm+$g_tot_app)/$g_tot_tot),2)."</B></TD>
+		  <TD align=center><B>$g_tot_tot</B></TD>
+		  <TD align=center><B>$g_tot_norm</B></TD>
+		  <TD align=center><B>".number_format(100*($g_tot_norm/$g_tot_tot),2)."</B></TD>
+		  <TD align=center><B>$g_tot_app</B></TD>
+		  <TD align=center><B>".number_format(100*($g_tot_app/$g_tot_tot),2)."</B></TD>
+		  <TD align=center><B>$g_tot_tot</B></TD>
+		</TR>";
+$affiche_tab1 .= "
+	</TABLE>";
+
+/**************************   AFFICHAGE DU TABLEAU 2  ********************************************/
+
+$myxls2 =& $workbook->addworksheet('Tableau 2');
+
+
+$chaineMenu2 = '	
+	°<table border=0 width="100%">
+	  <tr> 
+	    <td align=center><A href="stat_prof_cc.html?type=tab1" onmouseover="return overlib('."'Tableau donnant la charge d'enseignement par trimestre et département.'".');" onmouseout="return nd();">Tableau 1</A></td>
+	  </tr>
+	</table>
+¬';
+$compteurLigne=1;
+$myxls2->write($compteurLigne, 3, "Répartition de la charge d'enseignement pour l'année ".$exercice.'-'.($exercice+1),$heading);
+$myxls2->write_blank($compteurLigne, 4,$heading);
+$compteurLigne++;
+$myxls2->write($compteurLigne, 2, "Tableau 2",$heading);
+$compteurLigne+=2;
+
+$affiche_tab2= '	   
+     		<P align=center><FONT size=3>Répartition de la charge d\'enseignement pour l\'ann&eacute;e 
+			 <B>'.$exercice.'-'.($exercice+1).' <BR>Tableau 2</B></font> (<A href="'.$nomFich_tableau1.'" target="blank">Fichier Excel</A>)</P>';
+
+$affiche_tab2 .= $chaineMenu2;
+$affiche_tab2 .= "
+		<center><TABLE border=1>";
+
+$g_tot_cc=0;
+$g_tot_tache=0;
+
+$no_session_avant="";
+
+$sql="select t55.*,d.abrev_dept 
+	from session.t55 t55, departement d
+	where t55.no_dept = d.no_dept
+		order by no_session,no_dept";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()){
+	$noSession=$sigare->Record['no_session'];
+	$abrevDept=$sigare->Record['abrev_dept'];
+	$trimestre=$tableTrim[substr($noSession,4,1)]." ".substr($noSession,0,4);
+	$nb_cc=number_format($sigare->Record['nb'],2);
+	$tot_tache=number_format($sigare->Record['tot_tache'],2);
+	$tot_tout=$nb_cc+$tot_tache;
+	if ($noSession != $no_session_avant){
+		if ($no_session_avant != ""){
+			afficheTot();
+			$compteurLigne+=3;
+		};
+		afficheEntete();
+		$g_tot_cc=0;
+		$g_tot_tache=0;
+		$no_session_avant = $noSession;
+	}
+	afficheligne();
+	$g_tot_cc+=$nb_cc;
+	$g_tot_tache+=$tot_tache;
+};
+$g_tot_tot=$g_tot_cc+$g_tot_norm+$g_tot_app;
+afficheTot();
+$compteurLigne+=3;
+
+/************************** TOTAL ANNUEL PAR DÉPT. TABLEAU 2 *************************/
+
+$g_tot_cc=0;
+$g_tot_tache=0;
+
+$no_session_avant="";
+$trimestre=$exercice.'-'.($exercice+1);
+afficheEntete();
+$sql="select t55.no_dept,d.abrev_dept,nb_cc=sum(nb),tot_tache=sum(tot_tache)
+	 from session.t55 t55, departement d
+	 where d.no_dept = t55.no_dept
+	 group by t55.no_dept,abrev_dept";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()){
+	$abrevDept=$sigare->Record['abrev_dept'];
+	$nb_cc=number_format($sigare->Record['nb_cc'],2);
+	$tot_tache=number_format($sigare->Record['tot_tache'],2);
+	$tot_tout=$nb_cc+$tot_tache;
+	afficheligne();
+	$g_tot_cc+=$nb_cc;
+	$g_tot_tache+=$tot_tache;
+};
+$g_tot_tot=$g_tot_cc+$g_tot_norm+$g_tot_app;
+afficheTot();
+
+
+$affiche_tab2 .= "
+	</TABLE>";
+
+
+
+
+
+$workbook->close();
+
+
+/***************************** FIN DE L'AFFICHAGE DU TABLEAU 7  ***********************************/
+
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+
+//fermer les bases de données
+include ($ferme_base);
+
+if ($_REQUEST["type"]=="tab1") echo $affiche_tab1.$chaineMenu1;
+elseif ($_REQUEST["type"]=="tab2") echo $affiche_tab2.$chaineMenu2;
+
+$affiche_tab1 = $chaineDebut.$affiche_tab1.$chaineMenu1;
+$affiche_tab2 = $chaineDebut.$affiche_tab2.$chaineMenu2;
+
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$_SESSION["affiche_tab1"]=$affiche_tab1;
+$_SESSION["affiche_tab2"]=$affiche_tab2;
+
+// Impression de l'output
+imprimeFin();
+
+//ob_end_flush();
+
+?>	                               

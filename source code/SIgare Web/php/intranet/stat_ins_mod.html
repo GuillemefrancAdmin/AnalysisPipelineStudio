@@ -1,0 +1,508 @@
+<?php
+/************************************************************************************
+
+	Cette page permet d'afficher les statistiques sur les étudiants inscrits.
+	
+	Note: Pour cette page, on va chercher l'information sur le VXCHB2 et non 
+	sur AXPCHC.*/	
+// Header à ajouter en début de page
+ob_start();
+//titre et lien de la page
+$titrePage="Statistiques sur les inscrits à un regroupement de programmes";
+
+
+// Inclure le fichier de configuration
+include("config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinSigare=1;
+
+$redirection_bd = false;
+
+
+//lien version imprimable
+$page = "stat_ins_mod.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?php
+include($header);
+?>¬<?php
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+/*	par défaut le tri se fait par code permanent */
+if (!isset($_REQUEST["codeProg"])) $codeProg=""; else $codeProg = $_REQUEST["codeProg"];
+if (!isset($_REQUEST["module"])) $module=""; else $module = urldecode($_REQUEST["module"]);
+
+if (!isset($_REQUEST["majeure"])) $majeure=""; else $majeure = $_REQUEST["majeure"];
+if (!isset($_REQUEST["min"])) $min=""; else $min = $_REQUEST["min"];
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+
+/*	Le nom du fichier excel qui contiendra l'information */
+$nomFich="./Fichiers/".$matricule."_".$maintenant.".xls";
+if(!$fich= fopen("$nomFich","w")) {
+	$url="erreurs/erreur_fichier.html";
+	//fermer les bases de données
+	include ($ferme_base);
+	header("Location: $url");
+	exit;
+}
+
+/*	On va chercher le dernier trimestre fermé */
+
+$sql="select dern_ses_fermee from parametres_divers";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$dernSesFermee = $sigare->Record["dern_ses_fermee"];
+};		
+
+/*	On va chercher le trimestre de l'affichage horaire (trimestre courant) */
+
+$sql="select session_aff_hor from parametres_divers";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$sessionAffHor = $sigare->Record["session_aff_hor"];
+};		
+
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+
+/*** On détermine le trimestre d'affichage  ****/
+
+if ((!isset($_REQUEST["session"])) or ($_REQUEST["session"]=="TRIMESTRE")) 
+	$session = $sessionAffHor;
+else $session = $_REQUEST["session"];
+
+/*	On détermine la limite inférieure des trimestres à mettre dans le selectList 
+	des trimestres 	(10 ans en arrière) */
+$sess = substr($session,-1,1);
+//if ($sess == '1') {
+//     	$sessionSelect = (string) (((int) $session) - 8);
+//} else {
+//     	$sessionSelect = (string) (((int) $session) - 1);
+//};
+
+$sessionSelect = (string) (((int) $sessionAffHor) - 100);
+
+/*	On va chercher le nom du programme s'il y a lieu */
+$flagCycle='';
+
+$queueCodeModule="";
+$queueCodeModule=substr($module,strpos(".",$module)+2);
+
+if ($codeProg != 'TOUS') {
+     $sql = " select nom_long_pro from programme where  code_prog  = '$codeProg'";
+} elseif (!ereg('\.',$module)) {
+	if ($module!='0')		
+		$sql = " select nom_long_pro=nom_long_module from modules where  code_module  = '$module'";
+	else {
+		$sql="";
+		$nomLongPro="Tous les programmes";
+		$identCycle="Premier cycle et cycles supérieurs";
+	}     	
+} elseif ( trim($queueCodeModule) == "" or trim($queueCodeModule) == "0" or trim($queueCodeModule) == "00") {
+	$sql = " select nom_long_pro=nom_long_dept from departement where no_dept = '".substr($module,0,1)."'";
+	if (strlen($module) == 2) {
+		$flagCycle="('1','2','3')";
+		$identCycle="Premier cycle et cycles supérieurs";
+	} elseif (strlen($module) == 3) {
+		$flagCycle="('1')";
+		$identCycle="Premier cycle";
+	} elseif (strlen($module) == 4) {
+		$flagCycle="('2','3')";
+		$identCycle="Cycles supérieurs";
+	}
+} else {
+     $sql = " select nom_long_pro=nom_long_module from modules where  code_module  = '$module'";     	
+}
+if ($sql != ""){
+	$sigare->executeSql($sql);     	
+	while ($sigare->recordSuivant()) {
+		$nomLongPro = $sigare->Record["nom_long_pro"];
+	};
+}
+echo '
+<SCRIPT>
+function popUp(url) {
+sealWin=window.open(url,"win","toolbar=0,location=0,directories=0,status=1,menubar=1,scrollbars=1,resizable=1,width=500,height=450");
+sealWin.focus();
+self.name = "mainWin"; 
+}';
+
+/*  	soumetForme permet d'appeler une partie du dossier de l'étudiant selon ce qui
+	a été sélectionné dans le selectList	*/
+echo '
+	function alerte(mess)
+{
+	alert(mess);
+}
+function questionne(objet,rem)
+{
+	indice=getIndex(objet);
+	if (document.Form1.elements[indice].value == "R") {
+		document.Form1.elements[indice+1].value=prompt("Remarque s.v.p.",rem);
+	}	
+}
+function getIndex(what) {
+    for (var i=0;i<document.Form1.elements.length;i++)
+        if (what == document.Form1.elements[i])
+            return i;
+    return -1;
+}
+
+
+
+</SCRIPT>	
+
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+   	     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l\'enseignement
+	 	le <B>' . $aujourdhui .' </B>			
+	     </FONT>
+    </TD>
+  </TR>
+</TABLE>';
+
+$rec= '<P>STATISTIQUES SUR LES INSCRIPTIONS  ';
+if ($flagCycle == "") 
+		$rec .= 'AU '. (($codeProg=="TOUS")?"REGROUPEMENT DE PROGRAMMES":"PROGRAMME").': <BR><B>' . $nomLongPro . '</B></P>';
+else 
+		$rec .= 'EN <BR><B>'.$nomLongPro.'<BR>'.$identCycle.'</B></P>';
+echo $rec;
+$rec=strip_tags($rec);
+$rec .="\n";
+fwrite($fich,$rec);
+
+echo '	
+<form name="Form1" method="POST" action="stat_ins_mod.html?codeProg='.$codeProg.'&module='.$module.'&majeure='.$majeure.'&min='.$min.'">
+	<table width="100%">
+	  <tr>
+	    <td width="50%" align=right valign=top>Trimestre</td>
+	    <td width="50%" align=left>';
+
+/*	Un selectList contenant les trimestres à sélectionner */
+
+$sql4 = "SELECT distinct no_session  FROM offre_crs_gr where no_session >= '$sessionSelect' order by no_session desc";
+$compteur = 1;
+
+$sigare->executeSql($sql4);
+while ($sigare->recordSuivant()) {
+	$noSession = $sigare->Record["no_session"];
+
+	if ($compteur == 1) {
+ 		echo '
+     	°<SELECT NAME="session" onchange="document.Form1.submit();fenetreAttente();">¬';
+		};	
+      		echo '
+      	  °<OPTION value="'.$noSession.'" ';
+      	  	echo (($noSession == $session) ? "selected" : "").'>¬';
+      	  	echo (($noSession != $session) ? "°" : "");
+      	  	echo ($saisons[strpos($sequence,substr($noSession,4,5))]) . " " . substr($noSession,0,4);
+      	  	echo (($noSession != $session) ? "¬" : "");
+      	  	echo '°</OPTION>¬';
+		$compteur++;
+};
+echo '
+     °</SELECT>¬
+        </td>
+	  </tr>
+';
+
+/*	Un hyperlien sur le fichier EXCEL	*/	 
+
+echo '
+	  <tr>
+	    <td colspan=2 align=right>°<a href="'.$nomFich.'" target="_blank">Fichier EXCEL</a>¬</td>
+	  </tr>
+	</table></form>	
+';
+	     
+   
+
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+$t1 = "tt_t_1" . $maintenant;
+$t2 = "tt_t_2" . $maintenant;
+
+$cond1 = "";
+if($majeure != "")
+    $cond1 .= " and ea.code_majeure = '". $majeure ."' ";
+if($min != "")
+     $cond1 .= " and ea.code_mineure = '". $min ."' ";
+
+if ($codeProg!='TOUS') 
+	$cond1 .= " and b.code_prog = '$codeProg' and b.code_prog = p.code_prog";
+else 
+	if ($module != '0')
+		$cond1 .= " and b.code_prog = p.code_prog and p.code_module_p like '".(($flagCycle != '')?substr($module,0,2)."%' and p.cycle_prog in $flagCycle ":"$module' ");
+	else 	
+		$cond1 .= " and b.code_prog = p.code_prog ";
+
+/*	On crée une table contenant l'information voulue.*
+
+Tous les étudiants inscrits
+*/
+
+$sql = "declare global temporary table session.avant_$t1 as 
+        select distinct b.cdperm, ea.code_majeure,ea.code_mineure,b.code_prog,p.nom_long_pro,b.code_reg,tot_nouv=0,tot_plein=0,tot_partiel=0,tot_recherche=0,
+            tot_inscrits=0
+        from programme p, BILAN_SESS_PROG b 
+        left join detail_charge_fin d on (b.cdperm = d.cdperm and b.no_session = d.no_session)   
+        left join est_admis ea on (b.cdperm = ea.cdperm AND b.code_prog = ea.code_prog)
+	where b.ind_etat_prog in ('I','F','A','B') 
+		and b.no_session = '$session' and nb_crs_act_prg > 0 $cond1
+	on commit preserve rows
+	with norecovery";        
+$sigare->executeSql($sql);  
+
+
+/* 09-07-13 D.S. */
+$index = "CREATE INDEX session.idx_cdperm
+             ON session.avant_$t1(cdperm ASC)";
+$sigare->executeSql($index);            
+
+$index = "CREATE INDEX session.idx_code_prog
+             ON session.avant_$t1(code_prog ASC)";
+$sigare->executeSql($index);
+
+$index = "CREATE INDEX session.idx_regime
+             ON session.avant_$t1(code_reg ASC)";
+$sigare->executeSql($index);        
+
+$index = "CREATE INDEX session.nom_long
+             ON session.avant_$t1(nom_long_pro ASC)";
+$sigare->executeSql($index);
+
+$sql = "declare global temporary table session.$t1 as 
+	select code_prog,nom_long_pro,tot_nouv=0,tot_plein=0,tot_partiel=0,tot_recherche=0,
+	tot_inscrits=count(distinct cdperm)
+	from session.avant_$t1 
+	group by code_prog,nom_long_pro 
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/* 09-07-13 D.S. */
+$index = "CREATE INDEX session.idx_code_prog
+             ON session.$t1(code_prog ASC)";
+$sigare->executeSql($index);
+
+$index = "CREATE INDEX session.idx_nom_long
+             ON session.$t1(nom_long_pro ASC)";
+$sigare->executeSql($index);
+
+
+
+/* Les nouveaux seulement */   
+//changer la table bilan_sess_prog pour la vue v_bilan_sess_prog
+//billet no 37289
+$sql = "declare global temporary table session.avant_$t2 as 
+	select b.cdperm,ea.code_majeure,ea.code_mineure,b.code_prog,tot_nouv=0
+	from programme p, bilan_sess_prog b
+    left join est_admis ea on (b.cdperm = ea.cdperm AND b.code_prog = ea.code_prog)
+	where b.ind_etat_prog in ('I','F','A','B') and type_adm != '9'
+		and b.no_session = '$session' and nb_crs_act_prg > 0 $cond1
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);     	
+
+/* 09-07-13 D.S. */
+$index = "CREATE INDEX session.idx_cdperm
+             ON session.avant_$t2(cdperm ASC)";
+$sigare->executeSql($index);            
+
+$index = "CREATE INDEX session.idx_code_prog
+             ON session.avant_$t2(code_prog ASC)";
+$sigare->executeSql($index);        
+
+$sql = "declare global temporary table session.$t2 as 
+	select code_prog,tot_nouv=count(distinct cdperm) 
+	from session.avant_$t2 
+		group by code_prog 
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);   
+
+/* 09-07-13 D.S. */
+$index = "CREATE INDEX session.idx_code_prog
+             ON session.$t2(code_prog ASC)";
+$sigare->executeSql($index);
+  	
+    
+/*	On incorpore les nouveaux inscrits à la première table	*/
+$sql = "update session.$t1 t from session.$t2 a
+	set tot_nouv = a.tot_nouv where 
+	 t.code_prog = a.code_prog ";
+$sigare->executeSql($sql);   
+
+$sql = "drop table session.$t2 ";
+$sigare->executeSql($sql);   
+
+/*	Les TEMPS PLEIN ET PARTIEL et RECHERCHE*/    
+$sql = "declare global temporary table session.$t2 as 
+	select code_prog,code_reg,tot_reg=count(distinct cdperm) 
+	from session.avant_$t1 
+		group by code_prog,code_reg 
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);     	
+
+/* 09-07-13 D.S. */
+$index = "CREATE INDEX session.idx_code_prog
+             ON session.$t2(code_prog ASC)";
+$sigare->executeSql($index);
+    
+/*	On incorpore les temps plein à la première table	*/
+$sql = "update session.$t1 t from session.$t2 a
+	set tot_plein=tot_reg where 
+	 t.code_prog = a.code_prog 
+	and code_reg = '1'";
+$sigare->executeSql($sql);   
+
+/*	On incorpore les temps partiel à la première table	*/
+$sql = "update session.$t1 t from session.$t2 a
+	set tot_partiel=tot_reg where 
+	 t.code_prog = a.code_prog 
+	and code_reg = '2'";
+$sigare->executeSql($sql);   
+/*	On incorpore les recherches à la première table	*/
+$sql = "update session.$t1 t from session.$t2 a
+	set tot_recherche=tot_reg where 
+	 t.code_prog = a.code_prog 
+	and code_reg = '3'";
+$sigare->executeSql($sql);   
+
+$sql = "drop table session.$t2 ";
+$sigare->executeSql($sql);   
+
+/*	On prépare le select final  */
+$sql = "select * from session.$t1";
+$sigare->executeSql($sql);     	
+$nbOcc=0;
+$totIns=0;
+$totNouv=0;
+$totPl=0;
+$totPa=0;
+$totRe=0;
+while ($sigare->recordSuivant()) {
+	$code_prog = $sigare->Record["code_prog"];	     	
+    $nom_long_pro = $sigare->Record["nom_long_pro"];
+    $tot_inscrits = $sigare->Record["tot_inscrits"];
+ 	$tot_nouv = $sigare->Record["tot_nouv"];
+ 	$tot_plein = $sigare->Record["tot_plein"];
+ 	$tot_partiel = $sigare->Record["tot_partiel"];
+ 	$tot_recherche = $sigare->Record["tot_recherche"];
+ 	if ($nbOcc == 0) {
+		$rec = "";
+		echo '
+		<TABLE BORDER=2 width="100%">
+   			<TR>';
+		if ($flagCycle != "" or $codeProg == "TOUS"){
+			$rec .="CODE	PROGRAMME	";
+			echo '<TH>CODE</TH>
+				  <TH>PROGRAMME</TH>';
+		} else {
+			$rec.="		";
+			echo '
+			    <TH colspan=2>&nbsp;</TH>';
+		}
+		$rec.="INSCRITS	NOUVEAUX	T. PLEIN	T. PARTIEL	RECHERCHE\n";
+		echo '
+			<TH>INSCRITS</TH>
+			<TH>NOUVEAUX</TH>
+			<TH>T. PLEIN</TH>
+			<TH>T. PARTIEL</TH>
+			<TH>RECHERCHE</TH>
+		</TR>';
+		fwrite($fich,$rec);
+ 	}	
+ 	
+ 	echo '
+	  <TR>';
+	if ($flagCycle != "" or $codeProg == "TOUS"){
+		$rec = "$code_prog	$nom_long_pro	";
+		echo '
+	    <TD ALIGN="LEFT" nowrap>' . $code_prog.'</TD>
+	    <TD ALIGN="LEFT" nowrap>' . $nom_long_pro.'</TD>';
+	} else {
+		$rec="		";
+		echo '
+	    <TD colspan=2>&nbsp;</TD>';
+	}
+	$rec.="$tot_inscrits	$tot_nouv	$tot_plein	$tot_partiel	$tot_recherche\n";
+	fwrite($fich,$rec);
+	echo'
+	    <TD ALIGN="CENTER">°<A href="liste_etud_prog.html?session='.$session.'&codeProg='.$code_prog.'&majeure='.$majeure.'&min='.$min.'" title="Liste des &eacute;tudiants" onclick="fenetreAttente()">¬' . $tot_inscrits . '°</A>¬</TD>
+		<TD ALIGN="CENTER">' . $tot_nouv . '</TD>
+		<TD ALIGN="CENTER">' . $tot_plein . '</TD>
+		<TD ALIGN="CENTER">' . $tot_partiel . '</TD>
+		<TD ALIGN="CENTER">' . $tot_recherche . '</TD>';
+	echo'
+	  </TR>';
+	$nbOcc++;
+	$totIns += $tot_inscrits;
+	$totNouv += $tot_nouv;
+	$totPl += $tot_plein;
+	$totPa += $tot_partiel;
+	$totRe += $tot_recherche;	
+}; /* while */
+
+if ($nbOcc > 0) {
+	echo "
+		  <TR>
+			<TD colspan=2 align=right>TOTAL</TD>
+			<TD align = center>$totIns</TD>
+			<TD align = center>$totNouv</TD>
+			<TD align = center>$totPl</TD>
+			<TD align = center>$totPa</TD>
+			<TD align = center>$totRe</TD>
+		  </TR>
+		</TABLE>";
+	$rec ="	TOTAL	$totIns	$totNouv	$totPl	$totPa	$totRe\n";
+	fwrite($fich,$rec);
+} else 
+	echo '<H3>Aucun étudiant inscrit</H3>';
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+fclose($fich);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

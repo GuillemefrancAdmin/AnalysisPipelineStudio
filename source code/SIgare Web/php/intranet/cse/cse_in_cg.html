@@ -1,0 +1,365 @@
+<?
+/*******************************************************************************
+	Vérifier les certificats de garanti (sur le modèle de cse_in_contact.html
+	
+	-Importe le ficher 
+	-Décode avec PGP
+	-Insère l'information dans la table cse_cg (réinitialisation)
+	-Inscrit le nb.trans. dans la table cse_info_cg (réinitialisation)
+*******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Vérification des certificats de garanti";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+?>
+
+<STYLE>
+    SELECT {font-family:sans-serif;color:black;font-size: 7pt}
+</STYLE>
+
+<?
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+$couleur_gris = '"#CCCCCC"';
+
+if(!isset($PGP)) $PGP = false;
+
+// Si aucune erreur
+if(!isset($erreur) && $PGP) {
+
+//$localFich = $path_app . "Fichiers/cse.txt";
+$localFich = $localFichCSE . "cse.txt";
+//$localFichPGP = $path_app . "Fichiers/csep";
+$localFichPGP = $localFichCSE . "csep";
+    
+    // On supprime les fichiers locaux
+    unlink($localFichPGP);
+    unlink($localFich);
+    
+    // On récupère tous les fichiers de chaque type
+    $contents = scandir($melsFichCSEContactIn);
+
+    /* Pour chaque fichier */
+    $ct = 0;
+    foreach($contents as $key => $fileName) {
+        if($PGP && !isset($erreur)) {
+            if(substr($fileName, 0, 2) == "LE" && pathinfo($fileName,PATHINFO_EXTENSION)) {
+            	
+                // On récupère le fichier sur le MELS
+                $meqFichInit= $melsFichCSEContactIn.$fileName;	
+                if (!copy($meqFichInit,$localFichPGP)) $erreur = 15;
+
+                // Décryption du fichier
+                exec("GNUPGHOME=/etc/gnupg; export GNUPGHOME; /bin/echo \"" .trim(stripslashes($key_pgp)). "\" | /usr/bin/gpg --batch --passphrase-fd 0 -o ".$localFich." --decrypt ".$localFichPGP);
+				
+                // Si la décryption fonctionne
+                if (is_file($localFich)) { 	
+                    /* On garde une copie du fichier sur le vax */
+
+                    if(!$fichierCompteur= fopen($localFich,"r")) {
+                        $url=$erreur_fichier;
+                        include ($ferme_base);
+                        header("Location: $url");
+                        exit;
+                    };
+
+                    if($ct == 0) {
+                        /* Enregistrement dans la base de donnée */
+                        $sql = "delete from cse_info_cg";
+                        $sigare->executeSql($sql);
+
+                        $sql = "delete from cse_cg";
+                        $sigare->executeSql($sql);
+                    }
+
+                    $nb_trans=0;
+                    while (!feof($fichierCompteur)) 
+                    {
+                        $filler = fgets($fichierCompteur, 200);
+                        $code_trans_sys = substr($filler, 0, 3);
+                        $code_org = substr($filler, 3, 6);
+                        if ($code_trans_sys == 'CGT')
+                        {
+                            $nb_trans++;	   	
+                            $ind = substr($filler, 3, 1);
+                            $annee = substr($filler, 4, 4);
+                            $no_ident_cg = substr($filler, 8, 12);
+                            $cdperm_meq = substr($filler, 20, 12);
+                            $no_ass_soc = substr($filler, 32, 9);
+                            $nom_prenom = substr($filler, 41, 60);
+                            $nom_prenom = ereg_replace("'","''", $nom_prenom);
+                            $code_postal_meq = substr($filler, 101, 6);
+                            $code_org = substr($filler, 107, 6);
+                            $date_emission = substr($filler, 113, 8);
+                            $date_perempt = substr($filler, 121, 8);
+                            $type_formation = substr($filler, 129, 2);
+                            $code_prog_meq = substr($filler, 131, 5);
+                            $nb_unit_crs = substr($filler, 136, 5);
+                            $ind_avance_fin = substr($filler, 141, 1);
+                            $reput_tplein = substr($filler, 142, 1);
+
+                            $no_session = substr($annee, 0, 4) . '3';
+                            $trimestre = 'AU';
+                            $sql = "insert into cse_cg(
+                                        code_trans_sys,
+                                        ind,
+                                        annee,
+                                        no_ident_cg,
+                                        cdperm_meq,
+                                        no_ass_soc,
+                                        nom_prenom,
+                                        code_postal_meq,
+                                        code_org,
+                                        date_emission,
+                                        date_perempt,
+                                        type_formation,
+                                        code_prog_meq,
+                                        nb_unit_crs,
+                                        ind_avance_fin,
+                                        reput_tplein,
+                                        no_session,
+                                        trimestre
+                                    ) 
+                                    values (
+                                        '$code_trans_sys',
+                                        '$ind',
+                                        '$annee',
+                                        '$no_ident_cg',
+                                        '$cdperm_meq',
+                                        '$no_ass_soc',
+                                        '$nom_prenom',
+                                        '$code_postal_meq',
+                                        '$code_org',
+                                        '$date_emission',
+                                        '$date_perempt',
+                                        '$type_formation',
+                                        '$code_prog_meq',
+                                        '$nb_unit_crs',
+                                        '$ind_avance_fin',
+                                        '$reput_tplein',
+                                        '$no_session',
+                                        '$trimestre'
+                                    )";
+                            $sigare->executeSql($sql);
+
+                            $annee_plus_1 = $annee + 1;
+                            $no_session = substr($annee_plus_1, 0, 4) . '1';
+                            $trimestre = 'HI';
+                            $sql = "insert into cse_cg (
+                                        code_trans_sys,
+                                        ind,
+                                        annee,
+                                        no_ident_cg,
+                                        cdperm_meq,
+                                        no_ass_soc,
+                                        nom_prenom,
+                                        code_postal_meq,
+                                        code_org,
+                                        date_emission,
+                                        date_perempt,
+                                        type_formation,
+                                        code_prog_meq,
+                                        nb_unit_crs,
+                                        ind_avance_fin,
+                                        reput_tplein,
+                                        no_session,
+                                        trimestre
+                                    ) 
+                                    values (
+                                        '$code_trans_sys',
+                                        '$ind',
+                                        '$annee',
+                                        '$no_ident_cg',
+                                        '$cdperm_meq',
+                                        '$no_ass_soc',
+                                        '$nom_prenom',
+                                        '$code_postal_meq',
+                                        '$code_org',
+                                        '$date_emission',
+                                        '$date_perempt',
+                                        '$type_formation',
+                                        '$code_prog_meq',
+                                        '$nb_unit_crs',
+                                        '$ind_avance_fin',
+                                        '$reput_tplein',
+                                        '$no_session',
+                                        '$trimestre'
+                                    )";
+                            $sigare->executeSql($sql);
+
+                            $no_session = substr($annee_plus_1, 0, 4) . '2';
+                            $trimestre = 'ET';
+                            $sql = "insert into cse_cg (
+                                        code_trans_sys,
+                                        ind,
+                                        annee,
+                                        no_ident_cg,
+                                        cdperm_meq,
+                                        no_ass_soc,
+                                        nom_prenom,
+                                        code_postal_meq,
+                                        code_org,
+                                        date_emission,
+                                        date_perempt,
+                                        type_formation,
+                                        code_prog_meq,
+                                        nb_unit_crs,
+                                        ind_avance_fin,
+                                        reput_tplein,
+                                        no_session,
+                                        trimestre
+                                    ) 
+                                    values (
+                                        '$code_trans_sys',
+                                        '$ind',
+                                        '$annee',
+                                        '$no_ident_cg',
+                                        '$cdperm_meq',
+                                        '$no_ass_soc',
+                                        '$nom_prenom',
+                                        '$code_postal_meq',
+                                        '$code_org',
+                                        '$date_emission',
+                                        '$date_perempt',
+                                        '$type_formation',
+                                        '$code_prog_meq',
+                                        '$nb_unit_crs',
+                                        '$ind_avance_fin',
+                                        '$reput_tplein',
+                                        '$no_session',
+                                        '$trimestre'
+                                    )";
+                            $sigare->executeSql($sql);
+                        }
+                    }
+                    fclose($fichierCompteur);
+
+                    //détruire le fichier local (sur wprod)
+                    unlink($localFich);
+
+                    //Détruire le fichier du MEQ (qui a été ramené sur wprod)
+                    unlink($localFichPGP);
+
+                    echo "<b>Importation du fichier: ". $fileName ."</b>";
+                    echo "<br><hr>";
+                    echo "<br>&nbsp;Année: $annee";
+                    echo "<br>&nbsp;Trimestre: $trimestre";
+                    echo "<br>&nbsp;Nombre d'enregistrements importés: $nb_trans";
+                    echo "<br><hr><br>";
+
+                    $ct++;
+                }
+                else {
+                    $PGP = false;
+                }
+            }
+        }
+    }
+
+    if($PGP) {
+        $sql = "insert into cse_info_cg (date_import) values ('now')";
+        $sigare->executeSql($sql);
+
+        echo "<br><br>&nbsp;<b>Importation complétée avec succès</b>";
+        echo "<br><br>&nbsp;<A HREF=\"cse_maj_cg.html\" title=\"Mise à jour à partir des données de SIGARE\">Cliquez ici pour poursuivre les étapes avec la mise à jour automatique</A></TD>";
+    }
+}
+
+/* On demande la clé PGP */
+if(!isset($erreur) && $essai != 3 && !$PGP)
+{
+	$essai = $essai + 1;
+	
+	if ($display == "on")
+		$type = "text";
+	else
+		$type = "password";
+	?>
+	<form name='pgp' action='cse_in_cg.html' method='post'>
+	<input type='hidden' name='PGP'>
+	<input type='hidden' name='check'>
+	<input type='hidden' name='essai' value='<?=$essai?>'>
+	<table align='center'>
+		<tr><td align='center'>
+			<h2>PGP Décryptage - Fichier du MEQ</h2>
+		</td></tr>
+		<tr><td>
+			<b>* Essai : <?=$essai?></b>
+			<br><br>
+		</td></tr>
+		<tr><td>
+			&nbsp;Veuillez entrer votre phrase :<br>
+			<input type="<?=$type?>" name="key_pgp" size="55" value="<?if($check == 1){echo trim(stripslashes($key_pgp));}?>" onkeypress="if (event.keyCode==13){document.pgp.check.value=0;document.pgp.PGP.value=true;document.pgp.submit();}">
+			<br>
+		</td></tr>
+		<tr><td align='right'>
+			<input type='checkbox' name='display' <?if ($display == "on")echo "checked";?> onclick="document.pgp.check.value=1;document.pgp.essai.value=document.pgp.essai.value - 1;document.pgp.submit();" > Afficher le texte
+			<br><br><br>
+		</td></tr>
+		<tr><td align='center'>
+			<input type='button' name='ok' value='   Ok   ' onclick="document.pgp.check.value=0;document.pgp.PGP.value=true;document.pgp.submit();">&nbsp;&nbsp;&nbsp;&nbsp;<input type='button' name='annuler' value='Annuler' onclick="document.location.href='cse/cse_contact.html'">
+		</td></tr>
+		<tr><td align='left'>
+			<br><br>* Vous avez trois essais.	
+		</td></tr>
+	</table>
+	</form>
+	<?
+}
+elseif (!$PGP)
+{
+	$erreur = 16;
+}
+
+if (isset($erreur))
+{	
+	include ($msg_erreur);
+}
+    
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+//fermer les bases de données
+include ($ferme_base);
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+// Pied de page
+include ($footer);
+//inclure les fichiers importants apres le footer
+include($fin_page);
+?>

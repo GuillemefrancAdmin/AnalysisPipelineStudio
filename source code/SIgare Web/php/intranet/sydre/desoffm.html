@@ -1,0 +1,338 @@
+<?
+/*******************************************************************************************
+
+	Cette page permet de faire l'update ind_off = 0 dans entree_resultats pour les cours-gr reçus du formulaire 
+	de desoff.html
+		
+	Auteur: M.B. nov. 2007
+	
+	Modifications:
+
+	2010-06-16 S.L. Changer le courriel à slambert@uqac.ca par sigare@uqac.ca
+	2010-10-26 M.B. mail: enlever commentaire
+  2010-10-25 M.B. RÉVISION COMPLÈTE selon modèle avis_enseignant.html
+	12-05-08 S.L. Modification pour tenir compte qu'on peut avoir un cours pour lequel on n'a pas
+					de matricule d'employé.
+				
+	
+*******************************************************************************************/
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//BD
+$besoinSigare=1;
+
+$titrePage = "Désofficialiser les résultats dont ind_off = 1 (update)";
+
+//lien version imprimable
+$page = 'sydre/desoffm.html?version=imp&vide=' . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+unset($_SESSION["chaineParam"]);
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+if(eregi("localhost|wsigare|132.212.4",$_SERVER["SERVER_NAME"])) $mail_enabled = false;
+
+$matricule=$_SESSION["matricule"];
+
+
+/* pour créer une table session contentant la sélection des cours-gr-trim-emp sélectionné (checked)
+   la table est d'abord créée vide (tid=0)
+*/
+$sql = "declare global temporary table session.t1 as
+  		select  no_session,  sigle_cours, grp_cours, no_emp='      ' from entree_resultats where tid=0
+	     on commit preserve rows
+	     with norecovery";
+$sigare->executeSql($sql);
+
+
+while(list($key,$value)=each($_GET))
+{
+	//echo "key=$key  value=$value <br>";
+	
+	if ($key == "tableTemp") 
+		$tableTemp = $value;
+	else
+	{
+		list($no_session, $sigle_cours, $grp_cours, $no_emp) = split("-",$key);
+
+		if ($no_emp == "______") $no_emp = '';
+		$sql = "insert into session.t1 (no_session, sigle_cours, grp_cours, no_emp) values ('$no_session', '$sigle_cours', '$grp_cours', '$no_emp')";
+		$sigare->executeSql($sql);	
+	}
+};
+
+
+$sql = "delete from $tableTemp t
+				where not exists 
+					(select * from session.t1 t1
+						where t1.no_session = t.no_session
+							and t1.sigle_cours = t.sigle_cours
+							and t1.grp_cours = t.grp_cours
+							and t1.no_emp = t.no_emp
+					)
+				";
+$sigare->executeSql($sql);
+
+// *****************************************************************
+			//affichage de la page
+// ******************************************************************
+	
+?>
+<B><H2>ANNULER OFFICIALISATION DES RÉSULTATS ENREGISTRÉS OFFICIELLEMENT PAR LES ENSEIGNANTS </H2></B><BR><BR>
+
+
+<B><H2>&nbsp;Cours-groupes et étudiants dont on a défait l'officialisation des enseignants</H2></B>
+<TABLE border="1">
+<TR>
+<TH>TRIMESTRE</TH>
+<TH>CODE DE COURS</TH>
+<TH>GROUPE</TH>
+<TH>MATRICULE</TH>
+<TH>ENSEIGNANT</TH>
+<TH>CODE PERMANENT</TH>
+<TH>RÉSULTAT</TH>
+<TH>FAIBLESSE FRANÇAIS</TH>
+</TR>
+
+
+  <?
+	$sql = "update entree_resultats e  from $tableTemp t 
+		set ind_off = '0'
+		  where t.no_session = e.no_session and t.sigle_cours = e.sigle_cours and t.grp_cours = e.grp_cours
+		  and t.cdperm = e.cdperm
+		  and e.ind_off = '1'"; /* c'est certain que ind_off = '1' car c'est eux qu'on a sélectionné dans desoff.html */
+	$sigare->executeSql($sql);
+	
+
+
+
+	$sql = "select t.no_session, t.sigle_cours, t.grp_cours, t.no_emp, t.nom_emp, e.uid, c.no_dept, d.desc_dept, t.cdperm, t.resultat_crs, t.faib_francais
+					from $tableTemp t left join employe e on (t.no_emp = e.no_emp), cours c, departement d
+					where t.sigle_cours = c.sigle_cours
+					  and c.no_dept = d.no_dept
+					order by t.no_session, t.sigle_cours, t.grp_cours, t.no_emp, t.cdperm";
+
+	$crs_gr_prec = '';
+	$fini = false;
+
+	$sigare->executeSql($sql);
+ 	while (!$fini)
+	{
+		if ($sigare->recordSuivant())
+		{	
+			$no_session = $sigare->Record["no_session"];
+			$sigle_cours = $sigare->Record["sigle_cours"];
+			$grp_cours = $sigare->Record["grp_cours"];
+			$no_emp = $sigare->Record["no_emp"];
+			$nom_emp = trim($sigare->Record["nom_emp"]);
+			$cdperm = $sigare->Record["cdperm"];
+			$resultat_crs = $sigare->Record["resultat_crs"];
+			$faib_francais = $sigare->Record["faib_francais"];
+			$uid = $sigare->Record["uid"];
+			$no_dept=$sigare->Record["no_dept"];
+			$desc_dept=$sigare->Record["desc_dept"];
+	
+			$crs_gr = $no_session.'-'.$sigle_cours.'-'.$grp_cours.'-'.$no_emp;
+		}
+		else
+			$fini = true;
+		
+		if ($crs_gr != $crs_gr_prec or $fini)
+		{
+			if ($crs_gr_prec != '')
+			{
+			  	// Fermeture du fichier et de la connexion FTP  
+			  	fclose($fich);
+		
+					/* NOUVELLE PASSERELLE SUR SD-PASSA DSAVOIE 17-01-2017 */			
+					//if(eregi("localhost|wdev|132.212.4",$_SERVER["SERVER_NAME"]))
+					if(!$is_prod)
+					{
+					 	$ftp_user = "ftp-web-test";
+					 	$ftp_pass = "bae!1fTb1$7787dcf";
+					}
+					else
+					{
+						$ftp_user = "ftp-web";
+						$ftp_pass = "eee!1fdb1$7707dcf";
+					}
+										
+					$ftp_server_win="sd-passabe.uqac.ca";
+					$connection_win=ftp_connect($ftp_server_win);
+					if (!$connection_win)			
+						mail("sigare@uqac.ca","prob. snapshot résultats","Problème de connection sur sd-passabe.uqac.ca pour snapshot résultats(sydre/desoffm)");
+					else
+					{
+						$login = ftp_login($connection_win,$ftp_user,$ftp_pass);
+					 	
+						if ($login)
+						{	
+							$localFich = $path_app . "Fichiers/".$nomFich;
+							// Activation du mode passif
+							ftp_pasv($connection_win, true);
+							
+							$f="sydre/" . $nomFich;
+							
+							//Insérer un rand() dans le nom du fichier pour les différencier						
+							$fichier = substr($f,0, strlen($f)-4) . "_" . rand() . substr($f,strlen($f)-4);
+							
+							ftp_put($connection_win,$fichier,$localFich,FTP_ASCII);			
+							unlink($localFich);
+						}
+						else					
+							mail("sigare@uqac.ca","prob. snapshot résultats","Problème de login sur sd-passabe.uqac.ca pour snapshot résultats(sydre/desoffm)");
+							
+						ftp_close($connection_win);
+										 	 
+					}
+					/* FIN DE NOUVELLE PASSERELLE SUR SD-PASSA */
+
+					// Définition du sujet et du texte du email
+
+					$objet="Défaire l'officialisation de $nom_emp_prec pour le cours-gr: $crs_gr_prec par le Bureau du registraire";
+					$corps="L'officialisation des résultats par l'enseignant $nom_emp_prec pour le cours-gr: $crs_gr_prec a été annulée par le Bureau du registraire ($matricule)\r\n";
+
+			$corps.= $liste_etud_prec;
+			
+			$nomChargeGes = "Robin Tranchant";
+			$courrierCoord = "rtrancha@uqac.ca";
+			$chargeGes_regist="\n\n\nPour toutes questions, Contactez:\n\n";
+			$chargeGes_regist.="$nomChargeGes \n";
+			$chargeGes_regist.="Chargé de gestion\n";
+			$chargeGes_regist.="Bureau du registraire\n";
+			$chargeGes_regist.="UQAC\n";
+			$chargeGes_regist.="(418) 545-5011, poste 2149\n";
+	
+			$corps .= $chargeGes_regist;
+			
+		    //D'autres en-t&ecirc;tes : errors, From cc's, bcc's, etc
+	
+			$headers = "From: $nomChargeGes <$courrierCoord>\r\n";
+			$courrierSec= "sd$no_dept";
+			if ($no_dept == '4') $courrierSec = "s2d$no_dept"; 
+			/* pour test  $courrierSec = "m2bouch@uqac.ca"; */
+			$courrierSigare = "sigare@uqac.ca";
+		 	$copieConforme = "Cc: Secrétaire $desc_dept ($courrierSec) <$courrierSec> , $courrierCoord, $courrierSigare \r\n";
+			$headers .= $copieConforme;
+			
+			//Envoi de tous les emails au bon destinataire
+			$courrierProf = '';
+			if ($uid_prec != '') $courrierProf=trim($uid_prec)."@uqac.ca,";
+
+			$courrierProf = "$nom_emp_prec<$uid@uqac.ca>";
+			/* pour test  $courrierProf = "Bouchard-vs maryse <m2bouch@uqac.ca>";*/
+			//$mail_enabled = false;
+			if ($mail_enabled)
+			{
+				mail("$courrierProf","$objet","$corps","$headers");		
+				echo "<tr><td colspan=8>Courriel ENVOYÉ À: $courrierProf $copieConforme</td></tr>";
+			}
+			else
+			{
+				echo "<tr><td colspan=8>Courriel NON ENVOYÉ À: $courrierProf $copieConforme</td></tr>";
+			};
+			}
+			$liste_etud_prec=''; /* on initialise $liste_etud_prec */
+
+			if (!$fini)
+			{	
+					// Partie pour la création d'un snapshot
+					$nomFich=$no_session."_".$no_emp."_".$sigle_cours."_".$grp_cours."_".$matricule. "_annoff.txt";
+				
+					if(!$fich= fopen($path_app . "Fichiers/".$nomFich,"w")) 
+					{
+						$url=$erreur_fichier;
+						include ($ferme_base);
+						header("Location: $url");
+						exit;
+					};
+								
+					echo "<TR><TD  align='center' > $no_session </TD>";
+					echo "<TD> $sigle_cours</TD>";
+					echo "<TD> $grp_cours</TD>";
+					echo "<TD>".((trim($no_emp)!='')?$no_emp:"&nbsp;")."</TD>";
+					echo "<TD> $nom_emp </TD>";
+			}
+			
+
+		}
+		else	/* donc même cours-gr */	
+		{
+			echo "<TR><TD> &nbsp;</TD>";
+			echo "<TD>&nbsp;</TD>";
+			echo "<TD> &nbsp;</TD>";
+			echo "<TD> &nbsp;</TD>";
+			echo "<TD> &nbsp;</TD>";
+		}
+
+		if (!$fini)
+		{
+			echo "<TD> $cdperm </TD>";
+			echo "<TD> <font color='red'>$resultat_crs </font></TD>";
+			echo "<TD> $faib_francais </TD>
+					</TR>
+					" ;
+
+			$rec = "$cdperm:$resultat_crs:$faib_francais\n";
+			fwrite($fich,$rec);
+
+		}
+	
+
+		$crs_gr_prec = $crs_gr;
+		$no_emp_prec = $no_emp;
+		$nom_emp_prec = $nom_emp;
+		$uid_prec = $uid;
+		$liste_etud_prec.="$cdperm\r\n";
+	}
+	
+$redirection_bd = false;
+$sql = "drop table $tableTemp";
+$sigare->executeSql($sql)
+ ?>
+
+</TABLE>
+
+
+<?
+
+// Pied de page
+
+// Fermeture des bases de données
+include($ferme_base);
+
+// Inclure le footer
+?>°<?
+include($footer);
+?>¬<?
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+
+// Impression de l'output
+ob_end_flush();
+?>

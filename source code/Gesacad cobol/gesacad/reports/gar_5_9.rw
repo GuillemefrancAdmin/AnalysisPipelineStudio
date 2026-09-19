@@ -1,0 +1,77 @@
+/*************************  MODIFICATIONS        ************************
+*
+* 2005-08-12 (FT) Modifier le mot SESSION par TRIMESTRE
+* 99-06-28	A.D.	- Ajout de 2 caractères à l'année lors
+*				  de l'impression
+************************************************************************/
+   /*  GAR_5_9 - LISTE DES PROF.CHERCHEURS SOUS OCTROI- CRDS ENS. PAR ANNÉE
+   */
+.NAME   GAR_5_9
+.output gar_5_9.lis
+.PL 60
+.RM 132
+.QUERY
+
+   retrieve(donne.no_emp,donne.no_session,donne.no_dept,donne.sigle_cours,
+         donne.grp_cours,cours.nb_credits,employe.nom_emp,
+         employe.prenom_emp)
+   where
+         donne.no_emp=employe.no_emp and
+         donne.sigle_cours=cours.sigle_cours and
+         donne.no_emp=TT_T_59.no_emp and
+         donne.no_session=TT_T_59.no_session and
+         donne.no_session>= "$sessd" and
+         donne.no_session<= "$sessf" and
+	 (employe.dat_depart=" " or
+	  employe.dat_depart<="$annee")
+
+
+.SORT	nom_emp,prenom_emp,no_emp,no_session,sigle_cours
+
+
+.FORMFEEDS
+
+.HEADER REPORT
+	.NEWPAGE
+
+.HEADER	PAGE
+	.NL   .PR "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+	       .RT .PR "PAGE " ,PAGE_NUMBER("ZN")
+	.NL     .CE .PR "LISTE DES PROFS.-CHERCHEURS SOUS OCTROI ET CRÉDITS/ENS."
+	.NL .PR "(GAR_5_9)" .tab 53 .PR "POUR L'ANNÉE "
+	.PR  LEFT($SESSD,4)(c4) .PR "-" .PR LEFT($SESSF,4)(c4)
+	.RT .PR  CURRENT_DATE(d'03/02/1901')
+	.NOU .NL 2
+	.UL .TAB 2 .PR "NOM"
+	.TAB 25 .PR "PRÉNOM"
+	.TAB 50 .PR "NO EMP."
+	.TAB 60 .PR "DÉPT."
+	.TAB 67 .PR "TRIMES."
+	.TAB 75 .PR "COURS-GRP"
+	.TAB 90 .PR "NB-CR"
+	.NOU .nl 2
+
+.DETAIL
+	.NL .TAB 2 .PR NOM_EMP(C20)
+	.TAB 25 .PR PRENOM_EMP(C20)
+	.TAB 50 .PR NO_EMP(C6)
+	.TAB 62 .PR NO_DEPT(C1)
+	.TAB 69 .PR NO_SESSION(C5)
+	.TAB 75 .PR SIGLE_COURS(C9)
+	.TAB 85 .PR GRP_COURS(C3)
+	.TAB 92 .PR NB_CREDITS("zzn.n")
+
+.FOOTER NO_EMP
+	.nl 2
+	.TAB 93 .PR "----"
+	.NL .TAB 70 .PR "TOTAL CRÉDITS:"
+	.TAB 92 .PR SUM(NB_CREDITS)("zzn.n")
+	.nl 2
+.FOOTER REPORT
+	.nl 3
+	.TAB 50 .PR "======"
+	.TAB 93 .PR "===="
+	.NL .TAB 40 .PR "NB PROFS:"
+	.TAB 51 .PR COUNTU(NO_EMP)(N3)
+	.TAB 64 .PR "GRAND TOTAL CRÉDITS:"
+	.TAB 92 .PR SUM(NB_CREDITS)("zzn.n")

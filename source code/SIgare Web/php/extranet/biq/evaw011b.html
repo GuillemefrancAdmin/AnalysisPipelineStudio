@@ -1,0 +1,724 @@
+<?
+// =====================================================================
+// Programme      : EVAW011B.HTML
+// Description    : Tableau comparatif par question
+// Auteur         : Daniel Savoie
+// Date           : 2009-02-11
+// Version        : 1.00
+// =====================================================================
+
+$en_session = "";
+$vars = $_POST;
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		   *
+// ******************************************************************
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//Inclure les fichiers importants avant le header
+include($request_var); //récupération des variables de session
+
+// Afin d'inclure le fichier de fonction utile pour les pages EVA
+require_once($fonctions_eva);
+
+//Sélection des bases de données
+$besoinSigare = 1;
+
+//Sert pour la gestion des erreurs
+$besoinSigareBiq = true;
+
+//Titre et lien de la page
+$titrePage = "Tableau comparatif par question";
+
+// Pour la mise en page du formulaire -> CSS
+$fic_css_section = $fic_css_biq;
+
+// Inclure le header
+include($header);
+
+//Inclure les fichiers importants apres le header
+include ($debut_page);
+
+//Inclure le menu
+include($c_menu);
+
+function verifier_droit($code)
+{
+	global $sigare;
+
+	$sql = "SELECT co_categ
+		   FROM tmvusgcateg
+		   WHERE upper(code_usager) = '".$code."'";
+	$sigare->executeSql($sql);
+	if ($sigare->recordSuivant())
+		$categorie = $sigare->Record["co_categ"];
+
+  return $categorie;
+} // verifier_droit
+
+if(!empty($_GET["trm"]))
+{
+	$vars = array();
+
+	$vars["trimestre"] = $_GET["trm"];
+	$vars["sigle"] = $_GET["sc"];
+	$vars["groupe"] = $_GET["gc"];
+	$infoCours = getCours($sigare, $vars["sigle"]);
+	$vars["titre_cours"] = addslashes($infoCours["titre_cours"]);
+	$vars["numerateur"] = $_GET["nu"];
+	$vars["denominateur"] = $_GET["de"];
+	$vars["no_emp"] = $_GET["ne"];
+	$vars["code_module"] = $_GET["cm"];
+	$vars["code_prog"] = $_GET["cp"];
+	$vars["nom_prof"] = getNomEnseignant($sigare, $vars["no_emp"]);
+	$pageRetourArriere = "evaw022B.html?param=".base64_encode("cm=". $_GET["cm"] . "&cp=". $_GET["cp"] . "&nvp=". $_GET["nvp"] . "&trm=". $_GET["trm"] . "&tea=". $_GET["tea"] . "&cyc=". $_GET["cyc"]);
+}
+else{
+	$vars = $_POST;
+}
+
+$categorie = verifier_droit(strtoupper($_SESSION["matricule"]));
+
+if (session_id())
+{
+	$en_session = session_id();
+}
+
+// On rasmmasse les paramêtres de l'URL pour les encoder préservant ainsi la
+// la sécurité et la confidentialité des données
+$encode_param = "cm=" .$vars["code_module"] . "&cp=". $vars["code_prog"] .
+                   "&nvp=". $vars["no_version_prog"] .
+                   "&trm=". $vars["trimestre"] .
+                   "&tea=". $vars["type_eval_actv"] .
+                   "&cycle=". $vars["cycle"] .
+                   "&sc=". $vars["sigle"] .
+                   "&gc=". $vars["groupe"] .
+                   "&ne=". $vars["no_emp"] .
+                   "&nu=". $vars["numerateur"] .
+                   "&de=". $vars["denominateur"] .
+                   "&tc=". stripslashes($vars["titre_cours"]).
+                    "&tf=". $vars['type_form'].
+                   "&en_session=" . $en_session;
+
+// Génération d'un nombre aléatoire compris entre 3 et 15. Ce nombre servira à
+// encoder x fois les paramêtres de l'URL
+   $key = mt_rand(2,7);
+
+   for ($i=0; $i <= $key; $i++)
+   {
+     $encode_param = base64_encode($encode_param); // encodage
+   }
+
+   $key = base64_encode($key); // encodage de la clé (nombre)
+
+   $encode_param .= "!~=_".$key; // Concaténation de la clé encodée aux paramêtres de l'URL
+
+   $encode_param = urlencode($encode_param); // encodage des caratères spéciaux
+   $pageRapportpdf = "rappdf_evaw011b.html?" . $encode_param; // formation de l'URL cible
+
+
+   if(!empty($_POST["code_module"]))
+   {
+      $categorie = verifier_droit(strtoupper($_SESSION["matricule"]));
+
+      if ($categorie == "MODULE_INS" || $categorie == "DBA" || $categorie == "BEPC_PILOTE")
+      {
+        $no_version_prog = $vars["no_version_prog"];
+        $type_eval_actv = $vars["type_eval_actv"];
+	      $pageRetourArriere = "evaw022B.html?param=".base64_encode("cm=". $vars["code_module"] . "&cp=". $vars["code_prog"] . "&nvp=". $no_version_prog . "&trm=". $vars["trimestre"] . "&tea=". $type_eval_actv . "&cyc=". $vars["cycle"]);
+      }
+   }
+   else
+   {
+     $pageRetourArriere = "evaw010a.html";
+   }
+
+
+/* ================================================= */
+/*   FONCTIONS - FONCTIONS - FONCTIONS - FONCTIONS   */
+/* ================================================= */
+
+function recup_detail_module($ses, $sigle, $groupe)
+{
+	global $sigare_biq,$vars;
+
+  $code_module = trim($vars["code_module"]);
+
+  if ($code_module)
+  {
+	   $sql = "SELECT a.code_module,a.no_questionnaire,a.no_version_questionnaire,
+                 b.nom_module
+		         FROM BIQ_QUESTIONNAIRE_COURS a,BIQ_MODULE_QUESTIONNAIRE_COURS b
+		         WHERE
+                b.code_module = '$code_module' AND
+                a.no_session = '$ses' AND
+                a.code_module = b.code_module";
+  }
+  else
+  {
+		$sql = "SELECT a.code_module,a.no_questionnaire,a.no_version_questionnaire,
+                  b.nom_module
+		        FROM BIQ_QUESTIONNAIRE_COURS a,BIQ_MODULE_QUESTIONNAIRE_COURS b
+		        WHERE
+               a.no_session = '$ses' AND
+               a.sigle_cours = '$sigle' AND
+               a.grp_cours = '$groupe' and
+              a.code_module = b.code_module";
+  }
+
+	$sigare_biq->executeSql($sql);
+	if ($sigare_biq->recordSuivant())
+  {
+		$detail_module["code_module"] = $sigare_biq->Record["code_module"];
+		$detail_module["nom_module"] = $sigare_biq->Record["nom_module"];
+		$detail_module["no_questionnaire"] = $sigare_biq->Record["no_questionnaire"];
+		$detail_module["no_version_questionnaire"] = $sigare_biq->Record["no_version_questionnaire"];
+  }
+
+  $detail_module["nb_activites_commande_module"] = getSommaireModuleEVA($sigare_biq,$detail_module["code_module"],$ses,$detail_module["no_questionnaire"]);
+
+	return $detail_module;
+
+} //recup_detail_module
+
+//Sert à récupérer le nombre d'activités évalués au trimestre en cours pour l'uqac
+function recup_nb_activites_uqac($ses,$no_questionnaire,$no_version_questionnaire)
+{
+	global $sigare_biq;
+
+	$nb=0;
+
+	// Requête pour trouver tous les cours évalués à la session en cours
+	$sql = "SELECT count(sigle_cours + grp_cours) as nb_activites_uqac
+		      FROM BIQ_QUESTIONNAIRE_COURS
+		      WHERE
+            no_session = '$ses' and
+            no_questionnaire = '$no_questionnaire' and
+            no_version_questionnaire = '$no_version_questionnaire'";
+	$sigare_biq->executeSql($sql);
+	while ($sigare_biq->recordSuivant())
+	{
+		$nb = $sigare_biq->Record["nb_activites_uqac"];;
+	}
+
+	return $nb;
+
+} //recup_nb_activites_uqac
+
+
+// Sert à récupérer la moyenne de tous les étudiants du prof, pour une question
+function recup_result_question($ses, $no_question, $no_version_question,$sigle,$groupe,$no_emp,
+                               $no_questionnaire,$no_version_questionnaire,$no_section,$no_version_section)
+{
+	global $sigare_biq;
+
+	$sql = "SELECT COUNT(b.no_examen)as nb_repondant,ROUND(AVG(b.nbr_points_accordes),2) AS moyenne,
+          ROUND(STDEVP(b.nbr_points_accordes),2) AS ecart_type
+          FROM BIQ_EXAMEN a,BIQ_EXAMEN_QUESTION b,BIQ_SECTION_QUESTION c
+          WHERE
+            a.no_session = '$ses'  AND
+            a.sigle_cours = '$sigle' AND
+            a.grp_cours = '$groupe' AND
+            a.etat_examen = 'A' AND
+            a.no_emp = '$no_emp' AND
+            a.no_questionnaire = '$no_questionnaire' AND
+            a.no_version_questionnaire = '$no_version_questionnaire' AND
+            b.nbr_points_accordes > 0 AND
+            b.no_question = '$no_question' AND
+            b.no_version_question = '$no_version_question' AND
+            a.no_examen = b.no_examen AND
+            b.no_question = c.no_question AND
+            b.no_version_question = c.no_version_question AND
+            c.no_section = '$no_section' AND
+            c.no_version_section = '$no_version_section'";
+
+	$sigare_biq->executeSql($sql);
+	if ($sigare_biq->recordSuivant())
+  {
+		$moyenne_ecart_type["ecart_type"] = $sigare_biq->Record["ecart_type"];
+		$moyenne_ecart_type["moyenne"] = $sigare_biq->Record["moyenne"];
+		$moyenne_ecart_type["nb_repondant"] = $sigare_biq->Record["nb_repondant"];
+  }
+
+	return $moyenne_ecart_type;
+
+} //recup_result_question
+
+/* ================================================= */
+/*   CSS - CSS - CSS - CSS - CSS - CSS - CSS - CSS   */
+/* ================================================= */
+?>
+<style type="text/css">
+
+	.gauche {
+		text-align: left;
+	}
+
+	.droite {
+		text-align: right;
+	}
+
+	.gras {
+		font-weight: bold;
+	}
+
+	#comment {
+		border: 1px silver solid;
+		margin-left: 0;
+		width: 778px;
+	}
+</style>
+<?
+
+/* ================================================= */
+/* JAVASCRIPT * JAVASCRIPT * JAVASCRIPT * JAVASCRIPT */
+/* ================================================= */
+?>
+<script type="text/javascript">
+
+	function valider_form(action, sigle, groupe, titre_cours, no_emp, nom_prof, ses, numerateur, denominateur, type_form) {
+		document.form1.sender.value = action;
+
+		if (action == 'QUITTER')
+			document.form1.action = "evaw011a.html"; //modifie l'action du form1
+		else
+			if (action == 'COMMENTER') {
+				document.form1.action = "evaw013.html"; //modifie l'action du form1
+				document.form1.type_form.value = type_form;
+				document.form1.form_avant.value = "evaw011b.html";
+			}
+			else
+				if (action == 'PROFIL')
+					document.form1.action = "evaw011d.html" //modifie l'action du form1
+				else
+					if (action == 'TAB_PAR_QUESTION') {
+						document.form1.type_form.value = "question";
+						document.form1.action = "evaw011b.html"; //modifie l'action du form1
+					}
+					else
+						if (action == 'TAB_PAR_SECTION') {
+							document.form1.type_form.value = "section";
+							document.form1.action = "evaw011b.html"; //modifie l'action du form1
+						}
+
+		document.form1.sigle.value = sigle;
+		document.form1.groupe.value = groupe;
+		document.form1.titre_cours.value = titre_cours;
+		document.form1.no_emp.value = no_emp;
+		document.form1.nom_prof.value = nom_prof;
+		document.form1.trimestre.value = ses;
+		document.form1.numerateur.value = numerateur;
+		document.form1.denominateur.value = denominateur;
+		document.form1.submit();
+	}
+</script>
+
+<?
+/* ================================================= */
+/* MAIN - MAIN - MAIN - MAIN - MAIN - MAIN - MAIN    */
+/* ================================================= */
+
+$detail_module = recup_detail_module($vars["trimestre"], $vars["sigle"], $vars["groupe"]);
+
+$nom_module = str_replace("é","É",strtoupper($module["nom_module"]));
+
+$nb_activites_eva_uqac = recup_nb_activites_uqac($vars["trimestre"],$detail_module["no_questionnaire"],$detail_module["no_version_questionnaire"]);
+
+$commentaire = recup_commentaire($vars['trimestre'], $vars['sigle'], $vars['groupe'], $vars['no_emp']);
+
+//Quand il n'y a pas de commentaire pour ce cours groupe, on affiche le message suivant
+if (count($commentaire) == 0)
+	$commentaire_vide =  "Aucun commentaire post-appréciation n'a été formulé par les intervenant(e)s impliqué(e)s
+	          	  (enseignant(e)s, direction de programme, direction du décanat concerné)";
+?>
+<!-- ======================================================== -->
+<!-- DÉBUT DU CODE DE L'ÉCRAN 						  -->
+<!-- ======================================================== -->
+<div id="partie_droite">
+	<h1>Appréciation de la qualité de l'enseignement - Consulter le rapport d'une appréciation</h1>
+
+	<div id="boite_outils">
+		<!-- REVENIR EN ARRIÈRE -->
+		<a HREF="<? echo $pageRetourArriere; ?>">
+			<img src="<?=$url_img;?>retour.gif" title="Revenir en arrière" alt="Revenir en arrière" align="center" />
+		</a> <img src="<?=$url_img;?>separateur.gif" align="center" />
+
+		<!-- RETOUR A SIGARE -->
+		<a HREF="../fenetre_princ.html">
+			<img src="<?=$url_img;?>home.gif" title="Retour à Sigare" alt="Retour à Sigare" align="center" />
+
+			<img src="<?=$url_img;?>separateur.gif" align="center" />
+
+			<a target="_new" href="<? echo $pageRapportpdf;?>">
+				<img src="<?=$url_img;?>adobereader.jpg" alt="Adobe reader" title="Adobe Reader" align="center" />
+			</a>
+
+		</a> <img src="<?=$url_img;?>separateur.gif" align="center" />
+		<!-- DÉCONNECTER -->
+		<a HREF="../fermeturex.html">
+			<img src="<?=$url_img;?>deconnecter.gif" title="Quitter SIGARE" alt="Quitter SIGARE" align="center" />
+		</a> <img src="<?=$url_img;?>separateur.gif" align="center" />
+
+		<?
+		$categorie = verifier_droit(strtoupper($_SESSION["matricule"]));
+
+		if ($categorie != "MODULE_INS" && $categorie != "DBA")
+		{
+		?>
+		<!-- ATTACHER COMMENTAIRE -->
+		<a HREF="javascript:valider_form('COMMENTER','<?=$vars[sigle];?>','<?=$vars[groupe];?>','<?=$vars[titre_cours];?>','<?=$vars[no_emp];?>','<?=$vars[nom_prof];?>','<?=$vars[trimestre];?>','<?=$vars[numerateur];?>','<?=$vars[denominateur];?>','<?=$vars[type_form];?>');">
+			Attacher un commentaire
+		</a> <img src="<?=$url_img;?>separateur.gif" align="center" />
+		<?
+		}
+		?>
+	</div>
+
+	<form name="form1" id="form1" action="<?=$_SERVER[" PHP_SELF"];?>
+		" method="post">
+		<!-- L'input Hidden sert à stocker les infos à transmettres au formulaire suivant  -->
+		<input id="sender" name="sender" type="hidden" value="" />
+		<input id="sigle" name="sigle" type="hidden" value="" />
+		<input id="groupe" name="groupe" type="hidden" value="" />
+		<input id="titre_cours" name="titre_cours" type="hidden" value="" />
+		<input id="no_emp" name="no_emp" type="hidden" value="" />
+		<input id="nom_prof" name="nom_prof" type="hidden" value="" />
+		<input id="trimestre" name="trimestre" type="hidden" value="" />
+		<input id="numerateur" name="numerateur" type="hidden" value="" />
+		<input id="denominateur" name="denominateur" type="hidden" value="" />
+		<input id="type_form" name="type_form" type="hidden" value="" />
+		<input id="form_avant" name="form_avant" type="hidden" value="" />
+		<input id="code_module" name="code_module" type="hidden" value="<?=$vars[" code_module"];?>" />
+		<input id="code_prog" name="code_prog" type="hidden" value="<?=$vars[" code_prog"];?>" />
+		<input id="no_version_prog" name="no_version_prog" type="hidden" value="<?=$no_version_prog;?>" />
+		<input id="type_eval_actv" name="type_eval_actv" type="hidden" value="<?=$type_eval_actv;?>" />
+		<input id="cycle" name="cycle" type="hidden" value="<?=$vars[" cycle"];?>" />
+
+
+		<div id="onglets">
+			<ul>
+				<li> <a HREF="javascript:valider_form('QUITTER', '<?=$vars[sigle];?>','<?=$vars[groupe];?>','<?=$vars[titre_cours];?>','<?=$vars[no_emp];?>','<?=$vars[nom_prof];?>','<?=$vars[trimestre];?>','<?=$vars[numerateur];?>','<?=$vars[denominateur];?>');">Répondant par réponse</a></li>
+				<?
+				if ($vars['type_form'] == 'question')
+				{
+				?>
+				<li id="current">Comparatif par question</li>
+				<li><a HREF="javascript:valider_form('TAB_PAR_SECTION','<?=$vars[sigle];?>','<?=$vars[groupe];?>','<?=$vars[titre_cours];?>','<?=$vars[no_emp];?>','<?=$vars[nom_prof];?>','<?=$vars[trimestre];?>','<?=$vars[numerateur];?>','<?=$vars[denominateur];?>');">Comparatif par dimension</a></li>
+				<?
+				}
+				else
+				{
+				?>
+				<li><a HREF="javascript:valider_form('TAB_PAR_QUESTION','<?=$vars[sigle];?>','<?=$vars[groupe];?>','<?=$vars[titre_cours];?>','<?=$vars[no_emp];?>','<?=$vars[nom_prof];?>','<?=$vars[trimestre];?>','<?=$vars[numerateur];?>','<?=$vars[denominateur];?>');">Comparatif par question</a></li>
+				<li id="current">Comparatif par dimension</li>
+				<?
+				}
+				?>
+				<li> <a HREF="javascript:valider_form('PROFIL','<?=$vars[sigle];?>','<?=$vars[groupe];?>','<?=$vars[titre_cours];?>','<?=$vars[no_emp];?>','<?=$vars[nom_prof];?>','<?=$vars[trimestre];?>','<?=$vars[numerateur];?>','<?=$vars[denominateur];?>');">Profil du groupe </a></li>
+			</ul>
+		</div>
+
+		<div id="page">
+			<!-- le tbody sert pour être supporté par IE -->
+			<tbody id="affiche_regroupement_tableau">
+				<table cellpadding="0" cellspacing="0" border="0" id="menutop">
+					<tr>
+						<th>Cours :</th>
+						<td><?=$vars['sigle']." - ".$vars['groupe']."  ".stripslashes($vars["titre_cours"]);?></td>
+					</tr>
+					<tr>
+						<th>Trimestre :</th>
+						<td><?=nomTrimestre($vars['trimestre']);?></td>
+					</tr>
+					<tr>
+						<th>Enseignant(e) :</th>
+						<td><?=stripslashes($vars['nom_prof']);?></td>
+					</tr>
+					<?
+					if ($categorie != "MODULE_INS" && $categorie != "BEPC_PILOTE")
+					{
+					?>
+					<tr>
+						<td>
+							<br><br>
+							<?
+							$url_quest_var_context = "evaw011e.html?param=".base64_encode("sigle_cours=" . $vars['sigle'] ."&grp_cours=". $vars['groupe']. "&no_emp=" . $vars['no_emp'] ."&no_session=" . $vars['trimestre']. "&titre_cours=" . $vars["titre_cours"]);
+							?>
+							<a target="_blank " href="<?=$url_quest_var_context?>">Accès au questionnaire des variables contextuelles</a>
+						</td>
+					</tr>
+					<?
+					}
+					?>
+				</table>
+
+				<table cellpadding="0" cellspacing="0" width='800px' border="0">
+					<th colspan=2 width='70%'>&nbsp;</th>
+					<th colspan="2" width='10%'>Activité <?=$vars["sigle"].'-'.$vars["groupe"];?></th>
+					<th colspan="2">Regroupement de programmes <?=$detail_module["nom_module"];?></th>
+					<th colspan="2">Institution</th>
+					<tr>
+						<td colspan=2 class="droite">Nombres d'activités évaluées pour le premier cycle</td>
+						<td colspan="2">&nbsp;</td>
+						<td colspan="2"><?=$detail_module["nb_activites_commande_module"]["actv_commande"];?></td>
+						<td colspan="2"><?=$nb_activites_eva_uqac;?></td>
+					</tr>
+					<tr>
+						<td colspan=2 class="droite">Nombre de répondant(e)s</td>
+						<td colspan="2"><?=$vars["numerateur"].'/'.$vars["denominateur"];?></td>
+
+						<td colspan="2">&nbsp;</td>
+						<td colspan="2">&nbsp;</td>
+					</tr>
+					<?
+
+					//Appel de fonctions
+					$info_questionnaire = recup_no_examen($vars['trimestre'], $vars['sigle'], $vars['groupe'], $vars['no_emp']);
+					$section = recup_sections($info_questionnaire[questionnaire],$info_questionnaire[version]);
+
+					// Variable qui sert de numéro d'incrémentation
+					$compteur_sections   = 1;
+					$compteur_questions  = 1;
+
+					// Sert à boucler sur les sections
+					foreach($section as $tab_section)
+					{
+					if ($vars['type_form'] == 'question')
+					{
+					?>
+					<tr>
+						<td class="gauche gras" colspan=8><?=$tab_section[nom_section];?></td>
+					</tr>
+					<?
+					}
+					else
+					{
+					?>
+					<tr>
+						<td class="gauche gras" colspan=2><?=$tab_section[nom_section];?></td>
+						<?
+						}
+
+						//Variable servant à déterminer le type de question C = Avec choix de réponse ; O = Question ouverte
+						$type_question = '';
+
+						// Variables qui sert à comptabiliser les totaux de sections
+						// Cours-groupe
+
+						$nb_section_cours 	       = 0;
+						// Modules
+						$nb_section_module   	  = 0;
+						// Institution
+						$nb_section_uqac     	  = 0;
+
+						// Sert à récupérer les infos sur les questions
+						$question = recup_section_questions($tab_section[no_section],$tab_section[no_version_section]);
+
+						// Sert à boucler sur les questions
+						foreach($question as $tab_question)
+						{
+						if ($tab_question[type_question] == 'C')
+						{
+						// Pour les moyennes du cours groupe
+						$moyenne_question_sigle = recup_result_question($vars["trimestre"],
+						$tab_question[no_question],
+						$tab_question[no_version],$vars["sigle"],
+						$vars["groupe"],$vars["no_emp"],
+						$info_questionnaire[questionnaire],
+						$info_questionnaire[version],
+						$tab_section[no_section],
+						$tab_section[no_version_section]);
+
+						// Pour les moyennes du module
+
+						$moyenne_question_module = getStatQuestionEVA($sigare_biq,
+						$tab_question[no_question],
+						$tab_question[no_version],
+						$vars["trimestre"], '%',
+						$info_questionnaire[questionnaire],
+						$info_questionnaire[version],
+						$tab_section[no_section],
+						$tab_section[no_version_section],
+						$detail_module["code_module"]);
+						$nb_section_module++;
+						// Pour les moyennes de l'UQAC
+						$nb_section_uqac++;
+
+						}
+
+						if ($vars['type_form'] == 'question')
+						{ //On affiche le détail des questions seulement quand $vars['type_form'] = 'question'
+						?>
+						<!-- Sert pour afficher les questions inclus dans la section -->
+					<tr>
+						<td><?=$compteur_questions;?></td>
+						<td class="gauche"><?=$tab_question[question];?> </td>
+						<td><?=($tab_question[type_question] == 'C' ? $moyenne_question_sigle["moyenne"] : '--');?></td>
+						<td><?=($tab_question[type_question] == 'C' ? $moyenne_question_sigle["ecart_type"] : '--');?></td>
+						<td><?=($tab_question[type_question] == 'C' ? $moyenne_question_module["moyenne_module"]   : '--');?></td>
+						<td><?=($tab_question[type_question] == 'C' ? $moyenne_question_module["ecart_type_module"]   : '--');?></td>
+						<td><?=($tab_question[type_question] == 'C' ? $moyenne_question_module["moyenne_uqac"]     : '--');?></td>
+						<td><?=($tab_question[type_question] == 'C' ? $moyenne_question_module["ecart_type_uqac"]     : '--');?></td>
+					</tr>
+					<?
+					}
+
+					$compteur_questions++;
+
+					// Cette affectation va servir à savoir si on est dans une section de questions
+					// avec choix de réponse ou pas.  Utile surtout pour les grands totaux.
+					$type_question = $tab_question[type_question];
+
+					} //foreach - Boucle sur les questions
+
+					// Pour calculer les moyennes total des sections
+
+					if ($vars['type_form'] == 'section')
+					{ //On affiche le détail des questions seulement quand $vars['type_form'] = 'question'
+
+					$ecart_type_section = calculer_moyenne_ecart_type_section($vars["trimestre"], $vars["sigle"],
+					$vars["groupe"], $vars["no_emp"], $tab_question[no_question],
+					$tab_question[no_version],$info_questionnaire[questionnaire],
+					$info_questionnaire[version],$tab_section[no_section],
+					$tab_section[no_version_section]);
+
+
+					$stat_par_section_module = getMoyenneEcartSectionModuleEval($sigare_biq,$vars["trimestre"],
+					$detail_module["code_module"],
+					$info_questionnaire[questionnaire],
+					$info_questionnaire[version],
+					$tab_question[no_version],
+					$tab_section[no_section],
+					$tab_section[no_version_section]);
+					$stat_par_section_Instit = getMoyenneEcartSectionInstitEval($sigare_biq,$vars["trimestre"],
+					$info_questionnaire[questionnaire],
+					$info_questionnaire[version],
+					$tab_question[no_version],
+					$tab_section[no_section],
+					$tab_section[no_version_section]);
+
+					?>
+					<td><?=($type_question == 'C' ? $ecart_type_section["moyenne"]  : '--');?></td>
+					<td><?=($type_question == 'C' ? $ecart_type_section["ecart_type"]  : '--');?></td>
+					<td><?=($type_question == 'C' ? $stat_par_section_module["moyenne"] : '--');?></td>
+					<td><?=($type_question == 'C' ? $stat_par_section_module["ecart_type"] : '--');?></td>
+					<td><?=($type_question == 'C' ? $stat_par_section_Instit["moyenne"]   : '--');?></td>
+					<td><?=($type_question == 'C' ? $stat_par_section_Instit["ecart_type"]   : '--');?></td>
+					</tr>
+					<?
+					}
+					else
+					{
+					$ecart_type_section = calculer_moyenne_ecart_type_section($vars["trimestre"], $vars["sigle"],
+					$vars["groupe"], $vars["no_emp"], $tab_question[no_question],
+					$tab_question[no_version],$info_questionnaire[questionnaire],
+					$info_questionnaire[version],$tab_section[no_section],
+					$tab_section[no_version_section]);
+
+
+					$stat_par_section_module = getMoyenneEcartSectionModuleEval($sigare_biq,$vars["trimestre"],
+					$detail_module["code_module"],
+					$info_questionnaire[questionnaire],
+					$info_questionnaire[version],
+					$tab_question[no_version],
+					$tab_section[no_section],
+					$tab_section[no_version_section]);
+					$stat_par_section_Instit = getMoyenneEcartSectionInstitEval($sigare_biq,$vars["trimestre"],
+					$info_questionnaire[questionnaire],
+					$info_questionnaire[version],
+					$tab_question[no_version],
+					$tab_section[no_section],
+					$tab_section[no_version_section]);
+					?>
+					<!-- Sert pour afficher le total de la section -->
+					<tr class="gras">
+						<?
+						echo "
+						<td colspan=2 class=\"droite\"> SOMMAIRE " . $tab_section[nom_section] . "</td>";
+						?>
+
+						<td><?=($type_question == 'C' ? $ecart_type_section["moyenne"]  : '--');?></td>
+						<td><?=($type_question == 'C' ? $ecart_type_section["ecart_type"]  : '--');?></td>
+						<td><?=($type_question == 'C' ? $stat_par_section_module["moyenne"] : '--');?></td>
+						<td><?=($type_question == 'C' ? $stat_par_section_module["ecart_type"] : '--');?></td>
+						<td><?=($type_question == 'C' ? $stat_par_section_Instit["moyenne"]   : '--');?></td>
+						<td><?=($type_question == 'C' ? $stat_par_section_Instit["ecart_type"]   : '--');?></td>
+					</tr>
+					<?
+					}
+
+					$compteur_sections++;
+					} //foreach - Boucle sur les sections
+
+					// Pour calculer les moyennes total des sections
+
+					$moyenne_ecart_type_questionnaire  = calculer_moyenne_ecart_type_questionnaire($vars['trimestre'],
+					$vars['sigle'],
+					$vars['groupe'],
+					$vars['no_emp'],
+					$info_questionnaire[questionnaire],
+					$info_questionnaire[version]);
+					$moyenne_ecart_total_module = getMoyenneModuleEval($sigare_biq,$vars["trimestre"], $detail_module["code_module"],$info_questionnaire[questionnaire]);
+					$moyenne_ecart_total_instit = getMoyenneInstitutionSessionEVA($sigare_biq,$vars["trimestre"], $info_questionnaire[questionnaire]);
+
+
+					?>
+					<tr>
+						<td colspan=2 class="gauche gras">SOMMAIRE POUR L'ENSEMBLE DES QUESTIONS</td>
+						<td><?=$moyenne_ecart_type_questionnaire["moyenne"];?></td>
+						<td><?=$moyenne_ecart_type_questionnaire["ecart_type"];?></td>
+						<td><?=$moyenne_ecart_total_module["moyenne"];?></td>
+						<td><?=$moyenne_ecart_total_module["ecart_type"]?></td>
+						<td><?=$moyenne_ecart_total_instit["moyenne"];?></td>
+						<td><?=$moyenne_ecart_total_instit["ecart_type"];?></td>
+					</tr>
+				</table>
+
+				<fieldset id="comment">
+					<legend>Commentaire post-appréciation</legend>
+					<?
+					if (count($commentaire) > 0)
+					{	?>
+					<table cellpadding="0" cellspacing="0" border="0" width='800px'>
+						<th>Commentaires</th>
+						<th>Émetteur</th>
+						<?
+						}
+						else
+						print($commentaire_vide);
+
+						for ($j=0; $j < count($commentaire); $j++)
+						{	?>
+						<tr>
+							<td width="70%"><?=stripslashes($commentaire[$j][commentaire]);?></td>
+							<td width="30%"><?=$commentaire[$j][emetteur];?></td>
+						</tr>
+						<?
+						}
+						if (count($commentaire) > 0)
+						?>
+					</table>
+
+
+				</fieldset>
+				<br />
+			</tbody>
+		</div>
+	</form>
+</div>
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+?>

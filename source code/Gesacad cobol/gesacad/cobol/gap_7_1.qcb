@@ -1,0 +1,3043 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. gap_7_1 initial.
+ENVIRONMENT DIVISION.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+## DECLARE
+## 01 no_mess pic 9999 usage comp.
+## 01  DATE-N.
+##     02 DATE-A.
+##        03 DAT-AN PIC 9999.
+##     02 DATE-M.
+##        03 DAT-MS PIC 99.
+##     02 DATE-J.
+##       03 DAT-JR PIC 99.
+## 01 DATE_ECLATE.
+##	03 DATE-A PIC XXXX.
+##	03 FILLER PIC X VALUE "/".
+## 	03 DATE-M PIC XX.
+##	03 FILLER PIC X VALUE "/".
+##	03 DATE-J PIC XX.
+##	01 champs_modifie pic s9(9) usage comp-5 value 0.
+##	01 clause1 pic x(600) value spaces.
+##	01 clause2 pic x(300) value spaces.
+##	01 compt_1 pic s9(4)v9999 usage is comp.
+##	01 compt pic s9(9) usage is comp-5.
+##	01 compteur pic s9(9) usage is comp.
+##	01 comp_ligne pic s9(9) usage is comp value 0.
+
+##      01 cpt_contrat pic s9(9) usage is comp.
+##      01 cpt_exist pic s9(9) usage is comp.
+
+##	01 date_a_valider pic x(8) value spaces.
+##	01 dern_ligne pic s9(9) usage is comp.
+##	01 dernlign pic s9(9) usage is comp-5.
+
+##	01 errno pic s9(9) usage comp value 0.
+##	01 erreur pic s9(9) usage comp value 0.
+##	01 finprog pic 9 value 0.
+##	01 finboucle pic 9 value 0.
+##	01 finboucle_1 pic 9 value 0.
+##	01 j pic s9(9) usage is comp.
+##	01 ligne pic s9(9) usage comp-5 value 0.
+##	01 l_ligne pic s9(9) usage comp-5 value 0.
+
+##	01 moncode pic xx value spaces.
+##	01 masession pic xxxxx value spaces.
+
+##	01 n pic s9(9) usage is comp.
+##	01 nb_lign pic s9(9) usage is comp-5.
+##	01 no_record pic s9(9) usage comp value 0.
+##	01 nombre_occ pic 9(9) usage comp.
+##	01 nom_champs pic x(20) value spaces.
+##	01 nom_colonne pic x(12) value spaces.
+##	01 nomform pic x(12) value "GAF_7_1".
+
+##	01 nom_table_1 pic x(32) value spaces.
+##	01 nomtable pic x(20) value spaces.
+##	01 iiobjname pic x(32) value spaces.
+
+##	01 operateur pic s9(9) usage is comp.
+##	01 operation pic s9(9) usage is comp value 0.
+##	01 onfinit pic 9 value 0.
+##	01 poubelle pic x(20) value spaces.
+##	01 poubelle_2 pic x(20) value spaces.
+##	01 rcount pic s9(9) usage is comp.
+##	01 rcount2 pic s9(9) usage is comp.
+##	01 rcount3 pic s9(9) usage is comp.
+		01 resultat pic 9 usage comp value 0.
+##	01 session_a_valider pic xxxxx value spaces.
+##	01 statut pic s9(9) usage is comp.
+##	01 table_emp_trouve.
+##		03 r_no_entite pic x(6) occurs 500.
+##	01 touche pic s9(9) usage comp-5.
+##	01 valid_emp  pic 9 value 0.
+##	01 valid_ses pic 9 value 0.
+##	01 var_tab pic s9(9) usage is comp-5 value 0.
+##	01 whereclause pic x(500) value spaces.
+##	01 tous_les_operateurs.
+##		03 filler pic xxx value "=  ".
+##		03 filler pic xxx value "!= ".
+##		03 filler pic xxx value "<  ".
+##		03 filler pic xxx value ">  ".
+##		03 filler pic xxx value "<= ".
+##		03 filler pic xxx value ">= ".
+##	01 tab_operateurs redefines tous_les_operateurs.
+##		03 taboper pic xxx occurs 6.
+
+##	01 w_nb_etud PIC 999V999 usage comp value 0.
+##	01 w_red_nb_etud redefines w_nb_etud pic xxxxxx.
+##	01 w_nb_superv PIC 999V999 usage comp value 0.
+##	01 w_nb_web PIC 999V999 usage comp value 0.
+##	01 w_red_nb_web redefines w_nb_web pic xxxxxx.
+
+##	01 w_pourc PIC 999V999 usage comp value 0.
+##	01 w_pourc_global PIC 999V999 usage comp value 0.
+##	01 ww_pourc_global PIC 999V999 usage comp value 0.
+##	01 ww_pourc_tot PIC 999V999 usage comp value 0.
+## 	01 w_pourc_tot  PIC 999V999 usage comp value 0.
+
+##	01 f_date_forme pic x(10) value spaces.
+##	01 f_dateform pic x(9) value spaces.
+##	01 f_gesacad_id pic x(7) value "GÉSACAD".
+##	01 f_no_emp pic x(6).
+##	01 f_no_emp_prec pic x(6).
+##	01 f_nom_emp pic x(20).
+##	01 f_prenom_emp pic x(20).
+##	01 f_sexe_emp pic x.
+##	01 f_dat_nais_emp pic x(10).
+##	01 f_code_sta_ens pic xx.
+##	01 f_desc_sta_ens pic x(31).
+##	01 f_nas_emp pic x(9).
+##	01 f_no_session pic xxxxx value spaces.
+##	01 f2_no_session pic xxxxx value spaces.
+##	01 ff_no_session pic xxxxx value spaces.
+##	01 f_sigle_cours pic x(9) value spaces.
+##	01 ff_sigle_cours pic x(9) value spaces.
+##	01 f_titre_cours pic x(19) value spaces.
+##	01 ff_titre_cours pic x(20) value spaces.
+##	01 ff_nb_credits PIC 999V999 usage is comp value 0.
+
+##	01 f_grp_cours pic xxx value spaces.
+##	01 ff_grp_cours pic xxx value spaces.
+##	01 f_code_ens pic x value spaces.
+##	01 f_no_cont pic x(10) value spaces.
+##	01 f_nb_inscrits pic s9(4) value 0.
+##	01 ff_nb_superv PIC 999V999 usage comp value 0.
+##	01 f_charg_donne PIC 999V999 usage comp value 0.
+##	01 f_tache_donne PIC 999V999 usage comp value 0.
+##	01 f_tache_entree PIC 999V999 usage comp value 0.
+##	01 f_tache_contrat PIC 999V999 usage comp value 0.
+##	01 f_tache_superv PIC 999V999 usage comp value 0.
+##	01 f_pourc_superv PIC 999V9999 usage comp value 0.
+##	01 f_pourc_superv_temp PIC 999V9999 usage comp value 0.
+##	01 ff_pourc_superv PIC 999V9999 usage comp value 0.
+
+##	01 f_num_facteur pic 99 usage comp.
+##	01 f_denom_facteur pic 9(4) usage comp.
+##	01 f_ses_ant_rep pic xxxxx value spaces.
+##	01 ff_ses_ant_rep pic xxxxx value spaces.
+##      01 w_nb_jumel_etud pic 999v999 usage is comp value 0.
+## 	01 w_red_nb_jumel redefines w_nb_jumel_etud pic xxxxxx.
+##	01 VAR_FORMES.
+##		03 f2_anc_no_session pic xxxxx value spaces.
+##              03 f_anc_ses_ant_rep pic xxxxx value spaces.
+##		03 f_no_dept pic x value spaces.
+##		03 f_dat_deb_cont pic x(8) value spaces.
+##		03 f_dat_fin_cont pic x(8)  value spaces.
+##		03 f_dat_maj pic x(10) value spaces.
+##		03 f_desc_dept pic x(31) value spaces.
+##              03 f_nb_superv pic 999v999 usage is comp value 0.
+
+##		03 f_ind_superv pic x value spaces.
+##		03 f_ind_niveau pic x value spaces.
+##		03 f_ind_ratio_s pic x value spaces.
+##		03 f_nb_credits PIC 999V999 usage is comp value 0.
+##		03 f_code_sta_offre pic x value spaces.
+##		03 f_fact_ratio_s PIC 99V999 usage is comp value 0.
+##              03 f_tache_ant pic 999v999 usage is comp value 0.
+##		03 f_anc_code_ens pic x value spaces.
+##		03 f_anc_no_session pic x(5) value spaces.
+##		03 f_anc_nb_superv PIC 999V999 usage comp value 0.
+##		03 f_anc_pourc_superv PIC 999V9999 usage comp value 0.
+
+##		03 f_anc_sigle_cours pic x(9) value spaces.
+##		03 f_anc_grp_cours pic xxx value spaces.
+##		03 f_anc_no_dept pic x value spaces.
+
+##              03 f_ancien_dip pic xx.
+##              03 f_ancien_dom pic xxxx.
+
+##      01 f_code_dip pic x(2).
+##      01 f_code_dip_avant pic x(2).
+##      01 f_code_usager pic x(12).
+##      01 f_old_cl_ech pic x(3).
+##      01 f_new_classe pic x(1).
+##      01 f_new_classe_echelon pic x(3).
+##      01 f_classe_echelon pic x(3).
+##      01 ff_classe_echelon pic x(3).
+##      01 f_mess pic x(200).
+##      01 f_pnt pic x(20).
+##      01 f_pnt_min pic 9999V99 usage is comp value 0.
+##      01 f_pnt_max pic 9999V99 usage is comp value 0.
+##      01 f_nouv_classe_echelon pic x(3).
+##	01 f_pnt_trim pic x.
+##	01 ff_pnt_trim pic 9V99 usage is comp value 0.
+##	01 f_pnt_tach pic x.
+##	01 f_new_pnt_session_tache pic 999V9999 usage is comp value 0.
+##      01 f_new_pnt_session pic 999V99 usage is comp value 0.
+##      01 f_new_pnt pic 9999V99 usage is comp value 0.
+##	01 f_old_pnt_session_tache pic 999V9999 usage is comp value 0.
+##      01 f_old_pnt_session pic 999V99 usage is comp value 0.
+##      01 f_old_pnt pic 9999V99 usage is comp value 0.
+
+	01  ind_maj pic x.
+	01  w_old_pnt.
+	  02 w_old_p pic zzz9.99.
+	01  w_new_pnt.
+	  02 w_new_p pic zzz9.99.
+
+##	01 f_nom_table pic x(20) value spaces.
+##	01 f_dern_num pic s9(9) usage is comp.
+##	01 ecran pic x(6).
+
+## 01  message_sup pic x(75).
+
+	01  message_nbre.
+		02 mess_nb pic x(58).
+	        02 nb_sup pic zz9.999.
+		02 filler pic xx value "  ".
+	        02 compt_nb pic zz9.999.
+
+	01  message_superv.
+	02 mess_sup pic x(56) value "** Pourc. cumulatif de superv. de ce cours-groupe est > ".
+	        02 compt_pourc_global pic zz9.999.
+		02 filler pic xxx value " : ".
+	        02 compt_pourc pic zz9.999.
+
+	01  message_superv_1.
+	02 mess_sup_1a pic x(45) value "** Nbre total d'étudiants > nbre d'inscrits: ".
+		02 compt_pourc_1a pic zz9.99.
+		02 mess_sup_1b pic x(3) value ' > '.
+		02 compt_pourc_1b pic zz9.99.
+
+	01  message_tach.
+        02 mess_tach pic x(42) value "** Pourcentage cumulatif de ce prof. pour " .
+	        02 compt_ses pic x(5).
+	        02 filler pic x(4) value "  : ".
+	        02 compt_pourc_t pic zzz9.999.
+
+	01  message_occ.
+	02 mess_occ0 pic x(34) value "** Nombre d'occurences trouvées : " .
+		02 compt_occ pic zz9.
+		02 mess_occ2 pic x(15) value "       <RETURN>" .
+
+	01	flag-valide pic xxx.
+		88   valide value 'oui'.
+
+LINKAGE SECTION.
+##	01 l_no_emp pic x(6).
+
+
+
+PROCEDURE DIVISION using l_no_emp.
+
+TIMESTAMP SECTION.
+	call "SYSTEM" USING "/ln/current/bin/system/timestamp.sh gap_7_1.qcb".
+END-TIMESTAMP.
+
+
+
+DEBUT.
+
+	call 'add_gaf_7_1'.
+		call 'setfrs' using 'frs', NULL, 'previousfield', 'activate', '1'
+
+                MOVE FUNCTION CURRENT-DATE TO  DATE-N.
+                MOVE CORRESPONDING DATE-N TO DATE_ECLATE.
+                MOVE DATE_ECLATE TO F_DATE_FORME.
+
+		move "SUPERVISE" to nomtable.
+
+	move spaces to nom_table_1 .
+##	retrieve (iiobjname = right(squeeze(dbmsinfo('_bintim')) ,8))
+
+	string  'tt_t_' delimited by size
+			iiobjname delimited by ' '
+'_a' delimited by size
+		into nom_table_1.
+
+##	create nom_table_1(no_emp = c6 not null with default,
+##			no_session = c5 not null with default,
+##			sigle_cours = c9 not null with default,
+##			grp_cours = c3 not null with default,
+##			ind_select = c1 not null with default)
+##		with location = (ii_database)
+
+## 	retrieve (f_code_usager=DBMSINFO("username")).
+	move date-n to f_dat_maj .
+
+	perform 00_execute_lecture until (finprog = 1).
+
+  	move 0 to compteur.
+##      retrieve(f_nom_table=iitables.table_name)
+##                 where    iitables.table_name = nom_table_1
+## 	{
+                        move 1 to compteur
+##                      endretrieve
+##      }
+
+        if compteur = 1    then
+##    		destroy nom_table_1
+        end-if.
+
+	exit program.
+
+
+
+00_EXECUTE_LECTURE.
+		move 0 to operation.
+		perform 20_lecture through 20_exit.
+		evaluate operation
+			when 1 perform 10_modifier_table_principale thru
+									10_exit
+			when 2 perform 50_recherche_TABLE_PRINCIPALE thru
+									50_exit.
+
+
+10_MODIFIER_TABLE_PRINCIPALE.
+
+if f_no_session < "20183"
+	then
+##		message "** Activités avant 20183, la classification des CC/SS est affectée **"
+##		sleep 5
+	end-if.
+
+perform 30_modifier_TABLE_PRINCIPALE thru 30_exit.
+
+10_EXIT.     EXIT.
+
+
+20_LECTURE.
+	move 0 to valid_ses  valid_emp.
+##	inittable nomform GAT_7_1_1 fill
+##	display nomform query
+##	initialize (date_forme=f_date_forme, gesacad_id=f_gesacad_id)
+##	{
+		if l_no_emp not = spaces
+			perform 85_retrieve_emp thru 85_exit
+			move spaces to l_no_emp
+##			resume field no_session.
+##	}
+
+##	activate field no_emp:
+##	{
+		move 0 to valid_ses.
+##		getform nomform (f_no_emp=no_emp, operateur=getoper(no_emp))
+		if f_no_emp = spaces    then
+##			  resume next.
+  		if operateur > 1   then
+##			  resume next.
+
+		inspect f_no_emp replacing all spaces by "0".
+
+		if f_no_emp not numeric
+	        then
+                    if ((f_no_emp(1:1) not = "A") and (f_no_emp(1:1) not = "X")) or  f_no_emp(2:5) not numeric
+		    then
+##		  	resume next.
+
+		if operateur > 1
+##			resume next.
+
+		inspect f_no_emp replacing all space by "0".
+
+
+		if f_no_emp not numeric
+		then
+                    if ((f_no_emp(1:1) not = "A") and (f_no_emp(1:1) not = "X")) or  f_no_emp(2:5) not numeric
+		    then
+##			resume next.
+
+		move 0 to n.
+##	  retrieve (
+##		f_nom_emp=employe.nom_emp,
+##		f_prenom_emp=employe.prenom_emp,
+##		f_dat_nais_emp=date_gmt(employe.dat_nais_emp),
+##		f_nas_emp=employe.nas_emp,
+##		f_sexe_emp=employe.sexe_emp)
+##			where employe.no_emp = f_no_emp
+##		{
+			add 1 to n.
+			move f_no_emp to r_no_entite(n).
+##		}
+
+	 	if n = 0
+			move 55  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clear field no_emp, nom_emp, prenom_emp
+##			resume field no_emp.
+
+##		putform nomform (
+##			no_emp=f_no_emp,
+##			nom_emp=f_nom_emp,
+##			prenom_emp=f_prenom_emp,
+##			dat_nais_emp=f_dat_nais_emp,
+##			nas_emp=f_nas_emp,
+##			sexe_emp=f_sexe_emp)
+
+##		resume field no_session.
+##	}
+
+
+
+##	activate field no_session:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', touche
+		if touche = 5
+##			clear field no_session
+##			resume field no_emp.
+
+##		getform nomform (f_no_session=no_session)
+		if f_no_session not numeric  or f_no_session = spaces    then
+			move 110  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clear field no_session
+##			resume.
+		move f_no_session to session_a_valider.
+
+##		retrieve (f_no_session=sessions.no_session)
+##			where    sessions.no_session = session_a_valider
+##		inquire_equel (rcount=rowcount)
+		if rcount = 0  then
+			move 111  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clear field no_session
+##			resume field no_session.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+		move 1 to valid_ses
+##		resume menu.
+##	}
+
+
+
+##	activate menuitem "modifier":
+##	{
+		if valid_ses = 0  then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume field no_session.
+
+##		getform nomform (f_no_emp=no_emp, operateur = getoper(no_emp))
+		if f_no_emp(2:5) not numeric   or
+		   f_no_emp = spaces or operateur > 1
+			move 120  to no_mess
+			call "imprime_message_cbl" using no_mess
+ 	 		move 0 to valid_ses
+##			clear field no_emp, nom_emp, prenom_emp, no_session
+##			resume field no_emp.
+
+##		retrieve (f_nom_emp=EMPLOYE.nom_emp,
+##			  f_prenom_emp=EMPLOYE.prenom_emp,
+##			  f_sexe_emp=EMPLOYE.sexe_emp,
+##			  f_dat_nais_emp=date_gmt(EMPLOYE.dat_nais_emp),
+##			  f_code_sta_ens = employe.code_sta_ens,
+##			  f_desc_sta_ens=STATUT_ENS.desc_sta_ens,
+##			  f_nas_emp=EMPLOYE.nas_emp)
+##			where
+##			  EMPLOYE.no_emp = f_no_emp  and
+##			  employe.code_sta_ens = statut_ens.code_sta_ens
+
+##		putform nomform (nom_emp=f_nom_emp,
+##				prenom_emp=f_prenom_emp,
+##				sexe_emp=f_sexe_emp,
+##				dat_nais_emp=f_dat_nais_emp,
+##				desc_sta_ens=f_desc_sta_ens,
+##				nas_emp=f_nas_emp)
+
+		move 1 to operation.
+##		enddisplay
+##	}
+
+##	activate menuitem "rechercher":
+##	{
+		if valid_ses = 0  then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume field no_session.
+
+##		getform nomform (f_no_emp=no_emp, operateur = getoper(no_emp),
+##				f_nom_emp=nom_emp,
+##				f_prenom_emp=prenom_emp)
+
+		if operateur = 0   then
+			if ((f_prenom_emp = " "  or  "*")  and
+			    (f_nom_emp = " "  or  "*"))    then
+			move 135  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			   clear field no_emp, nom_emp, prenom_emp, no_session
+		 	   move 0 to valid_ses
+##		  	   resume field no_emp
+			else
+			   move 6 to operateur
+			   move "000001" to f_no_emp.
+
+		if f_no_emp = " "  then
+			move "*" to f_no_emp.
+
+		if f_nom_emp = " "  then
+			move "*" to f_nom_emp.
+
+		if f_prenom_emp = " "   then
+			move "*" to f_prenom_emp.
+		move spaces to whereclause.
+		string "EMPLOYE.no_emp " delimited by size ,
+			taboper(operateur) delimited by spaces ,
+" """ delimited by size,
+			f_no_emp delimited by size,
+""" and EMPLOYE.nom_emp = """ delimited by size,
+			f_nom_emp delimited by size,
+""" and EMPLOYE.prenom_emp = """ delimited by size,
+			f_prenom_emp delimited by size,
+""" and EMPLOYE.no_emp = supervise.no_emp and supervise.no_session = """
+			delimited by size,
+			f_no_session delimited by size,
+"""" delimited by size,
+into whereclause.
+
+		move 0 to n.
+		move spaces to f_no_emp_prec.
+##		retrieve (f_no_emp=EMPLOYE.no_emp)
+##			where whereclause
+##			{
+				if f_no_emp not = f_no_emp_prec then
+					add 1 to n
+					move f_no_emp to r_no_entite(n)
+					move f_no_emp to f_no_emp_prec .
+##			}
+
+		if n > 500
+			move 135  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			 clear field no_emp, nom_emp, prenom_emp, no_session
+		 	 move 0 to valid_ses
+##		  	 resume field no_emp.
+
+		if n = 0   then
+			move 168  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			clear field no_emp, nom_emp, prenom_emp, no_session
+		 	move 0 to valid_ses
+##		  	resume field no_emp.
+
+		move n to compt_occ.
+		move message_occ to message_sup.
+##		prompt (message_sup ,poubelle)
+
+		move 2 to operation.
+##		enddisplay
+##	}
+
+##	activate menuitem "ecran-prec",frskey7:
+##	{
+		call "gerepile" using "depile" poubelle poubelle.
+		call "gerepile" using "empile" "4_3   " poubelle.
+##		getform nomform (l_no_emp=no_emp)
+		move 1 to finprog.
+##		enddisplay
+##	}
+
+##	activate menuitem "ecran-suiv",frskey6:
+##	{
+		call "gerepile" using "depile" poubelle poubelle.
+		call "gerepile" using "empile" "8_1   " poubelle.
+		move 1 to finprog.
+		move 0 to finboucle.
+##		getform nomform (l_no_emp=no_emp)
+##		enddisplay
+##	}
+
+##	activate menuitem "ecran",frskey4:
+##	{
+	move SPACES to ecran
+	CALL "prompt_message" USING "mes_qes_161", BY REFERENCE ecran
+		call "validecran" using ecran flag-valide.
+		if valide
+			call "gerepile" using "depile" poubelle poubelle
+			call "gerepile" using "empile" ecran poubelle
+##			getform nomform (l_no_emp=no_emp)
+			move 1 to finprog
+##			enddisplay
+		else
+			move 140  to no_mess
+			call "imprime_message_cbl" using no_mess
+		end-if.
+##	}
+
+##	activate menuitem "terminer",frskey3:
+##	{
+		move 1 to finprog .
+		call "gerepile" using "depile" poubelle poubelle.
+##		enddisplay
+##	}
+
+##	finalize()
+20_EXIT.     EXIT.
+
+
+30_MODIFIER_TABLE_PRINCIPALE.
+##	inittable nomform GAT_7_1_1 fill(
+##				anc_no_session = c5,
+##				anc_code_ens=c1 ,
+##				anc_nb_superv=money,
+##				anc_pourc_superv=float8 ,
+##				anc_sigle_cours=c9,
+##				anc_grp_cours=c3 ,
+##				anc_no_dept=c1 ,
+##    				anc_ses_ant_rep =c5 )
+
+##	display nomform fill
+##	initialize (date_forme=f_date_forme, gesacad_id=f_gesacad_id,
+##				no_emp=f_no_emp,
+##				nom_emp=f_nom_emp,
+##				prenom_emp=f_prenom_emp,
+##				sexe_emp=f_sexe_emp,
+##				dat_nais_emp=f_dat_nais_emp,
+##				nas_emp=f_nas_emp,
+##			  	desc_sta_ens=f_desc_sta_ens,
+##				no_session=f_no_session)
+##	{
+##			retrieve (f_code_ens=nomtable.code_ens,
+##				  f2_no_session = nomtable.no_session,
+##				  f_sigle_cours=nomtable.sigle_cours,
+##				  f_grp_cours=nomtable.grp_cours,
+##				  f_no_dept=nomtable.no_dept,
+##				  f_titre_cours= "                    ",
+##				  f_nb_credits= 0.0,
+##				  f_nb_superv=nomtable.nb_superv,
+##				  f_pourc_superv=nomtable.pourc_superv,
+##			 	  f_code_sta_ens = employe.code_sta_ens,
+##				  f_ses_ant_rep = nomtable.ses_ant_rep,
+##				  f_anc_nb_superv=nomtable.nb_superv,
+##				  f_anc_pourc_superv=nomtable.pourc_superv,
+##				  f_anc_code_ens=nomtable.code_ens,
+##				  f_anc_sigle_cours=nomtable.sigle_cours,
+##				  f_anc_grp_cours=nomtable.grp_cours,
+##				  f_anc_no_dept=nomtable.no_dept,
+##				  f_anc_ses_ant_rep = nomtable.ses_ant_rep,
+##				  f_no_cont = nomtable.no_cont)
+##			   	where
+##				  nomtable.no_emp = f_no_emp   and
+##				  (nomtable.no_session = f_no_session or
+##				   nomtable.ses_ant_rep = f_no_session) and
+##				  employe.no_emp = f_no_emp
+##                      sort by #f2_no_session:d, #f_sigle_cours, #f_grp_cours
+##			{
+##				loadtable nomform GAT_7_1_1
+##                                      (no_session=f2_no_session,
+##					 code_ens=f_code_ens,
+##					 sigle_cours=f_sigle_cours,
+##				         grp_cours=f_grp_cours,
+##				         no_dept=f_no_dept,
+##				         nb_superv=f_nb_superv,
+##					 pourc_superv=f_pourc_superv,
+##					 ses_ant_rep=f_ses_ant_rep,
+##				         anc_code_ens=f_code_ens,
+##				         anc_nb_superv=f_nb_superv,
+##					 anc_pourc_superv=f_pourc_superv,
+##					 anc_sigle_cours=f_sigle_cours,
+##				         anc_grp_cours=f_grp_cours,
+##				         anc_no_dept=f_no_dept,
+##					 anc_ses_ant_rep=f_ses_ant_rep,
+##					 no_cont = f_no_cont)
+##			}
+
+##		delete nom_table_1 where nom_table_1.no_emp != '      '.
+##		append to nom_table_1 (	no_emp = f_no_emp,
+##					no_session = f_no_session,
+##					sigle_cours = '         ' ,
+##					grp_cours = '   ' ,
+##					ind_select = ' ')
+		continue.
+
+##		resume column GAT_7_1_1 no_session
+##	}
+
+
+##	activate column gat_7_1_1 no_session:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', touche
+		if touche = 5
+##			resume .
+		if touche = 6 or = 7
+##			resume next.
+
+##		getrow nomform gat_7_1_1 (f2_no_session =no_session,
+##				f2_anc_no_session = anc_no_session)
+
+		if f2_anc_no_session not = spaces and
+		   f2_anc_no_session not = f2_no_session
+		then
+			move spaces to message_sup
+		 	move "** IMPOSSIBLE de modifier cette session **"
+					to message_sup
+##    			prompt (message_sup ,poubelle)
+##			putrow nomform gat_7_1_1 (no_session=f2_anc_no_session)
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume column gat_7_1_1 code_ens
+		end-if.
+
+		if f2_anc_no_session = spaces and
+		   f2_no_session  = spaces
+		then
+			move f_no_session to f2_no_session
+##			putrow nomform gat_7_1_1 (no_session=f2_no_session)
+		end-if.
+
+		move f2_no_session to session_a_valider
+##		retrieve (f2_no_session = sessions.no_session)
+##			where
+##			  sessions.no_session = session_a_valider
+##		inquire_equel (rcount=rowcount)
+		if rcount = 0 then
+			move 111  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_7_1_1 (no_session)
+##			putrow nomform gat_7_1_1 (no_session=f2_anc_no_session)
+		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume next
+##	}
+
+
+##	activate column GAT_7_1_1 code_ens:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 5
+		then
+##			RESUME column GAT_7_1_1 code_ens
+		else
+		  if compt = 6  or  compt = 7
+##			   resume NEXT
+		end-if.
+
+##		getrow nomform GAT_7_1_1 (f_code_ens=code_ens,
+##					f_anc_code_ens=anc_code_ens,
+##					f_anc_sigle_cours=anc_sigle_cours,
+##					f_anc_grp_cours=anc_grp_cours,
+##                              f_anc_ses_ant_rep = anc_ses_ant_rep )
+
+		if f_code_ens = "2"
+		then
+			move 41  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_7_1_1 (code_ens)
+##			putrow nomform gat_7_1_1 (code_ens=f_anc_code_ens)
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume column gat_7_1_1 code_ens
+		end-if.
+
+##		retrieve (f_code_ens=ENSEIGNEMENT.code_ens)
+##			where
+##			  ENSEIGNEMENT.code_ens = f_code_ens
+
+##		inquire_equel(rcount=rowcount)
+		if rcount = 0  then
+			move 38  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			putrow nomform GAT_7_1_1 (code_ens=f_anc_code_ens)
+##			resume
+		end-if.
+
+##		retrieve (rcount=count(contrat.sigle_cours
+##			where
+##			contrat.no_session=f_no_session   and
+##			contrat.sigle_cours=f_anc_sigle_cours  and
+##			contrat.grp_cours=f_anc_grp_cours  and
+##			contrat.no_emp=f_no_emp  and
+##			contrat.code_ens = f_anc_code_ens))
+		if rcount > 0
+		then
+			move 332  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			putrow nomform GAT_7_1_1 (code_ens=f_anc_code_ens)
+##			resume
+		end-if.
+
+		if (f_code_ens = 'B' or f_code_ens = 'b')
+		then
+##				clearrow nomform gat_7_1_1 (ses_ant_rep)
+		end-if.
+
+		if f_anc_code_ens = f_code_ens  and f_code_ens not = spaces
+		then
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume next.
+
+
+
+##/*	test si c'est un charge de cours */
+
+		if (f_code_ens = "9" and f_code_sta_ens = "05")
+		then
+##			resume next.
+
+
+		if f_code_sta_ens = "05" or  f_code_sta_ens = "18" or
+		   f_code_sta_ens = "20"
+		then
+		  if (f_code_ens = "4" and f_code_sta_ens = "05") or
+		     ((f_code_ens = "5" or f_code_ens = "7") and
+		      f_code_sta_ens = "18") or
+		     (f_code_ens = "5" and f_code_sta_ens = "20")
+		  then
+			move 332  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			putrow nomform GAT_7_1_1 (code_ens=f_anc_code_ens)
+##			resume
+
+		  else
+			move 162  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			putrow nomform GAT_7_1_1 (code_ens=f_anc_code_ens)
+##			resume
+		end-if.
+
+		if (f_code_ens not = "1"  and "5" and "7" and "b" and "B" and "c" and "C" )   and
+		   (f_code_sta_ens = "01" or "02" or "13" or "14" or  "16" or "17")      then
+			move 162  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			putrow nomform GAT_7_1_1 (code_ens=f_anc_code_ens)
+##			resume
+
+		else
+			if (f_code_ens = 'B' or f_code_ens = 'b')
+			then
+##				clearrow nomform gat_7_1_1 (ses_ant_rep)
+		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume next.
+##	}
+
+
+
+##	activate column GAT_7_1_1 sigle_cours:
+##	{
+##		getrow nomform GAT_7_1_1 (f_sigle_cours=sigle_cours,
+##					f_anc_sigle_cours=anc_sigle_cours)
+		if f_sigle_cours not = spaces   then
+##		   retrieve (f_sigle_cours=COURS.sigle_cours,
+##				  f_titre_cours=COURS.titre_cours,
+##				  f_no_dept=COURS.no_dept,
+##				  f_nb_credits=COURS.nb_credits)
+##				where
+##				  COURS.sigle_cours = f_sigle_cours
+##		  inquire_equel(rcount=rowcount)
+		  if (rcount = 0)  then
+			   move 0 to rcount2
+			   perform 110_cherche_dans_activites_ss thru 110_exit
+		  end-if
+
+		  if rcount > 0  or rcount2 > 0   then
+##			     putrow nomform GAT_7_1_1(titre_cours=f_titre_cours)
+##			     putrow nomform GAT_7_1_1(nb_credits=f_nb_credits)
+##			     putrow nomform GAT_7_1_1(no_dept=f_no_dept)
+		end-if.
+
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+  		if compt = 6 or = 7    then
+				move 53  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume.
+
+##			getrow nomform GAT_7_1_1 (f_sigle_cours=sigle_cours,
+##					f_anc_sigle_cours=anc_sigle_cours)
+			if f_sigle_cours = spaces   then
+				move 40  to no_mess
+				call "imprime_message_cbl" using no_mess
+##			 	putrow nomform GAT_7_1_1
+##						(sigle_cours=f_anc_sigle_cours)
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			  	resume.
+
+##			retrieve (f_sigle_cours=COURS.sigle_cours,
+##				  f_titre_cours=COURS.titre_cours,
+##				  f_no_dept=COURS.no_dept,
+##				  f_nb_credits=COURS.nb_credits)
+##				where
+##				  COURS.sigle_cours = f_sigle_cours
+##			inquire_equel(rcount=rowcount)
+			if (rcount = 0)  then
+
+##/*****  Vérifier si c'est un contrat de chargé de cours  *****/
+
+			   move 0 to rcount2
+			   perform 110_cherche_dans_activites_ss thru 110_exit
+			   if rcount2 > 0
+			   then
+##			     putrow nomform GAT_7_1_1(titre_cours=f_titre_cours)
+##			     putrow nomform GAT_7_1_1(nb_credits=f_nb_credits)
+##			     putrow nomform GAT_7_1_1(no_dept=f_no_dept)
+			   else
+				move 38  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform GAT_7_1_1 (sigle_cours)
+##				resume
+			end-if.
+
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume next.
+##		}
+
+
+##	activate column GAT_7_1_1 grp_cours:
+##	{
+			call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+  		     	if compt = 6 or = 7    then
+				move 53  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume.
+
+##			getrow nomform GAT_7_1_1 (f_grp_cours=grp_cours,
+##					f_code_ens=code_ens,
+##					f2_anc_no_session = anc_no_session,
+##					f_anc_code_ens=anc_code_ens,
+##					f_sigle_cours=sigle_cours,
+##					f_anc_sigle_cours=anc_sigle_cours,
+##					f_anc_grp_cours=anc_grp_cours,
+##  					f_anc_ses_ant_rep = anc_ses_ant_rep )
+
+			if f_grp_cours = spaces   then
+				move 62  to no_mess
+				call "imprime_message_cbl" using no_mess
+##			 	putrow nomform GAT_7_1_1
+##						(grp_cours=f_anc_grp_cours)
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			  	resume.
+
+##			retrieve (f_grp_cours=GROUPE_COURS.grp_cours)
+##				where
+##				  GROUPE_COURS.grp_cours = f_grp_cours
+##			inquire_equel(rcount=rowcount)
+			if (rcount = 0)  then
+				move 61  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform GAT_7_1_1 (grp_cours)
+##				resume.
+
+
+		perform 110A_cherche_dans_CONTRAT thru 110A_exit
+		if rcount3 > 0
+		then
+			move 332  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume
+		end-if.
+
+
+		perform 122_TRAIT_OFFRE_CRS_GR thru 122_exit.
+##		inquire_equel(rcount=rowcount)
+		if rcount = 0       then
+			move 0 to rcount2
+			perform 110_cherche_dans_activites_ss thru 110_exit
+			if rcount2 > 0
+			then
+##			   putrow nomform GAT_7_1_1(titre_cours=f_titre_cours)
+##			   putrow nomform GAT_7_1_1(nb_credits=f_nb_credits)
+##			   putrow nomform GAT_7_1_1(no_dept=f_no_dept)
+			   call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			   resume column GAT_7_1_1 pourc_superv
+			end-if
+
+			move 46  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			putrow nomform GAT_7_1_1
+##						(grp_cours=f_anc_grp_cours,
+##						 sigle_cours=f_anc_sigle_cours)
+##			resume column GAT_7_1_1 sigle_cours
+		end-if.
+
+
+		if f_sigle_cours = f_anc_sigle_cours    and
+		   f_code_ens = f_anc_code_ens   and
+		   f_grp_cours = f_anc_grp_cours
+		then
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+			if f_ind_ratio_s = 'R'  and  f_fact_ratio_s = 0.00
+			then
+##				resume column GAT_7_1_1 pourc_superv
+			end-if
+##			resume next
+		end-if.
+
+
+			if f_code_sta_offre not = "O"
+			then
+			  if f_code_sta_offre  = "A"
+			  then
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_181", BY REFERENCE poubelle
+				if poubelle not = "o"  and  not = "O"
+				then
+##				   clearrow nomform GAT_7_1_1
+##			  	   putrow nomform GAT_7_1_1
+##						(grp_cours=f_anc_grp_cours,
+##						no_session = f2_anc_no_session,
+##						 code_ens=f_anc_code_ens,
+##						 sigle_cours=f_anc_sigle_cours)
+##				   resume column GAT_7_1_1 no_session
+				end-if
+			  else
+				move 46  to no_mess
+				call "imprime_message_cbl" using no_mess
+##			 	putrow nomform GAT_7_1_1
+##						(grp_cours=f_anc_grp_cours,
+##						 sigle_cours=f_anc_sigle_cours)
+##				resume column GAT_7_1_1 sigle_cours
+			end-if.
+
+			if f_ind_superv not = "1"  and  not = "2"     then
+				move 163  to no_mess
+				call "imprime_message_cbl" using no_mess
+##			 	putrow nomform GAT_7_1_1
+##						(grp_cours=f_anc_grp_cours,
+##						 sigle_cours=f_anc_sigle_cours)
+##				resume column GAT_7_1_1 sigle_cours.
+
+
+                  perform 73_TACHE_EXIST_WEB thru 73_exit
+                  if rcount2 > 0
+                  then
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_189", BY REFERENCE poubelle
+                        if poubelle(1:1)  = "o" or "O" then
+                                perform 74_ENLEVER_TACH_WEB thru 74_exit
+
+                                if resultat = 0
+                                then
+                                        move 242 to no_mess
+                                        call "imprime_message_cbl" using no_mess
+##					RESUME column GAT_7_1_1 code_ens
+                                else
+                                        move 195  to no_mess
+                                        call "imprime_message_cbl" using no_mess
+                                end-if
+
+                        ELSE
+   			      move "** IMPOSSIBLE d'entrer cette supervision **"
+                                        to message_sup
+##                              prompt (message_sup ,poubelle)
+##				clearrow nomform GAT_7_1_1 (code_ens,
+##				    sigle_cours,grp_cours)
+##			  	putrow nomform GAT_7_1_1
+##						(grp_cours=f_anc_grp_cours,
+##						 code_ens=f_anc_code_ens,
+##						 sigle_cours=f_anc_sigle_cours)
+                              call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				RESUME column GAT_7_1_1 code_ens
+                        end-if
+                  end-if.
+
+##		putrow nomform GAT_7_1_1(titre_cours=f_titre_cours)
+##		putrow nomform GAT_7_1_1(nb_credits=f_nb_credits)
+##		putrow nomform GAT_7_1_1(no_dept=f_no_dept)
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+
+		if f_ind_ratio_s = 'R'  and  f_fact_ratio_s = 0.00
+		then
+##			resume column GAT_7_1_1 pourc_superv
+		end-if.
+##		resume next.
+## 	}
+
+
+
+##	activate column GAT_7_1_1 nb_superv:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7
+		then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		end-if.
+
+		call 'inquirefrs' using 'form', nomform, NULL, 'change', champs_modifie
+
+		if champs_modifie = 0    then
+##			resume next.
+
+		if f_ind_ratio_s = 'R'  and  f_fact_ratio_s = 0.00
+		then
+##				resume column GAT_7_1_1 pourc_superv
+		end-if.
+
+##		getrow nomform GAT_7_1_1 (f_nb_superv=nb_superv,
+##  				f_anc_nb_superv = anc_nb_superv,
+##				f_sigle_cours=sigle_cours,
+##				f_grp_cours=grp_cours,
+##				f_code_ens=code_ens,
+##				f_anc_sigle_cours=anc_sigle_cours,
+##				f_anc_grp_cours=anc_grp_cours,
+##				f_anc_code_ens=anc_code_ens,
+##				f_anc_pourc_superv =anc_pourc_superv,
+##				f_anc_ses_ant_rep = anc_ses_ant_rep )
+
+##     retrieve(f_pourc_superv_temp=view_get_limite_valeur_cours.limitevaleur)
+##	  where view_get_limite_valeur_cours.sigle_cours = f_sigle_cours.
+
+		if (f_nb_superv < 0.00 or = 0.00)
+		then
+			  if f_fact_ratio_s > 0
+			  then
+##			     message
+##		             '** le nombre doit être différent de 0  **   "RETURN"'
+##	 			with style = popup
+##			     clearrow nomform GAT_7_1_1 (nb_superv)
+##			     resume
+		end-if.
+
+		perform 123_trait_nb thru 123_exit.
+		compute w_pourc_tot = 	f_nb_superv + w_nb_superv + w_nb_etud .
+		if w_pourc_tot  >  f_nb_inscrits   then
+			move 0 to w_pourc
+			move w_pourc_tot to compt_pourc_1a
+			move f_nb_inscrits to compt_pourc_1b
+			move message_superv_1 to message_sup
+##			prompt (message_sup ,poubelle)
+
+			if f_anc_code_ens not = 'B' and f_code_ens not = 'B'
+			then
+##				resume
+			else
+				move SPACES to poubelle_2
+				CALL "prompt_message" USING "mes_qes_191", BY REFERENCE poubelle_2
+				if poubelle_2 not = "o"  and  not = "O"
+				then
+##				   putrow nomform GAT_7_1_1(nb_superv = f_anc_nb_superv)
+##				   resume
+				end-if
+			end-if.
+
+		move 0 to w_nb_web  .
+        perform 123a_trait thru 123a_exit.
+
+        if w_nb_web > 0  then
+			compute w_pourc_tot = w_pourc_tot + w_nb_web
+
+	  		if w_pourc_tot  >  f_nb_inscrits then
+##				message '** Il y a des tâches non officialisées sur le WEB **   "RETURN"' with style = popup
+				move 0 to w_pourc
+				move w_pourc_tot to compt_pourc_1a
+				move f_nb_inscrits to compt_pourc_1b
+				move message_superv_1 to message_sup
+##				prompt (message_sup ,poubelle)
+##				resume
+			end-if.
+
+
+    	if f_ind_superv = "1"  then
+			if (f_nb_credits < 0.0 or = 0.0)   then
+##				message '** le nbre de crédits de ce cours est égal à 0 **   "RETURN"' with style = popup
+##				resume column GAT_7_1_1 sigle_cours
+			else
+				if f_fact_ratio_s > 0.00 then
+					compute f_pourc_superv=
+					((f_nb_superv) * f_fact_ratio_s)
+				else
+					move f_pourc_superv_temp to f_pourc_superv
+				end-if.
+
+		compute f_pourc_superv= f_pourc_superv + 0.0001 ;
+
+##		putrow nomform GAT_7_1_1
+##		(pourc_superv=f_pourc_superv)
+		move f_pourc_superv to w_pourc
+		move 0 to no_mess
+		perform 121_trait_nb_sup thru 121_exit
+		if no_mess not = 0 then
+			if no_mess = 322 then
+				move w_pourc_tot to compt_pourc_1a
+				move f_nb_inscrits to compt_pourc_1b
+				move message_superv_1 to message_sup
+##				prompt (message_sup ,poubelle)
+			else
+				call "imprime_message_cbl" using no_mess
+			end-if
+##			resume
+		else
+##			resume column gat_7_1_1 ses_ant_rep
+		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume next
+##	}
+
+
+
+##	activate column GAT_7_1_1 pourc_superv:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+  		if compt = 6 or = 7    then
+				move 53  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume
+		else
+  		 	  if compt = 5   and
+			     f_ind_ratio_s = 'R'  and  f_fact_ratio_s = 0.00
+			  then
+##				resume column GAT_7_1_1 grp_cours
+		end-if.
+
+##		getrow nomform GAT_7_1_1 (f_pourc_superv=pourc_superv,
+##					f_anc_pourc_superv=anc_pourc_superv,
+##				f_anc_code_ens=anc_code_ens,
+##				f_anc_ses_ant_rep = anc_ses_ant_rep )
+
+			move 0 to w_pourc
+##			unloadtable nomform GAT_7_1_1(
+##                                      ff_no_session = no_session,
+##                                      ff_sigle_cours=sigle_cours,
+##                                      ff_grp_cours = grp_cours ,
+##                                      ff_pourc_superv = pourc_superv,
+##                                      ff_ses_ant_rep = ses_ant_rep,
+##                                      no_record=_record,
+##                                      statut=_state)
+##		      {
+               		if statut  not = 4  and  ff_sigle_cours not = spaces
+		  	then
+					if  ff_sigle_cours = f_sigle_cours and
+					    ff_grp_cours = f_grp_cours  and
+					    (ff_no_session = f_no_session  or
+					     ff_ses_ant_rep = f_no_session)
+                        		then
+                        		        add ff_pourc_superv to w_pourc
+		                        end-if
+               		 end-if.
+##		      }
+
+			perform 110_cherche_dans_activites_ss thru 110_exit
+			if rcount2 > 0
+			then
+##			   putrow nomform GAT_7_1_1(titre_cours=f_titre_cours)
+##			   putrow nomform GAT_7_1_1(nb_credits=f_nb_credits)
+##			   putrow nomform GAT_7_1_1(no_dept=f_no_dept)
+			end-if.
+
+                        move 0 to no_mess
+                        perform 121a_trait_pourc thru 121a_exit
+                        if no_mess not = 0   then
+			  if rcount2 > 0  then
+				   call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				   resume next
+			  else
+##                          	   resume
+			  end-if
+			end-if.
+
+	 		perform 121ant_trait_pourc thru 121ant_exit.
+
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume next
+##		}
+
+
+
+##	activate column gat_7_1_1 ses_ant_rep:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume.
+
+##/*	on demande la session anticipee ou reportee dans le  cas d'un professeur
+	regulier dont le code d'enseignement = B ou C
+##*/
+
+##		getrow nomform gat_7_1_1 (f_ses_ant_rep=ses_ant_rep,
+##				f_pourc_superv=pourc_superv,
+##				f_nb_superv=nb_superv,
+##  				f_anc_nb_superv = anc_nb_superv,
+##				f_anc_code_ens=anc_code_ens,
+##				f_anc_pourc_superv =anc_pourc_superv,
+##				f_anc_ses_ant_rep = anc_ses_ant_rep )
+
+##     retrieve(f_pourc_superv_temp=view_get_limite_valeur_cours.limitevaleur)
+##	  where view_get_limite_valeur_cours.sigle_cours = f_sigle_cours.
+
+		if (f_code_ens = 'C'  or f_code_ens = 'c')   or
+		   (f_anc_code_ens = 'B' and f_code_ens = '1')
+		then
+		   if f_ses_ant_rep = spaces
+		   then
+			move 117  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+ 		   end-if
+ 		end-if.
+
+		if f_ses_ant_rep not = spaces
+		then
+			move f_ses_ant_rep to session_a_valider
+
+##			retrieve (f_ses_ant_rep =sessions.no_session)
+##		  	  where    sessions.no_session = session_a_valider
+##			inquire_equel (rcount=rowcount)
+			if rcount = 0
+			then
+				move 111  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform GAT_7_1_1 (ses_ant_rep)
+##				resume
+ 		end-if.
+
+		if (f_anc_code_ens = 'B' and f_code_ens = '1')    and
+		    (f2_no_session > f_no_session  or
+		    f_ses_ant_rep  < f_no_session  or f_ses_ant_rep = spaces)
+		then
+			move 648  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform GAT_7_1_1 (ses_ant_rep)
+##			resume
+		else
+		   if  (f_code_ens = 'C'  or f_code_ens = 'c')  and
+		       f_ses_ant_rep  >= f_no_session
+		   then
+			move 649  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform GAT_7_1_1 (ses_ant_rep)
+##			resume
+ 		end-if.
+
+##		retrieve (rcount=count(nomtable.sigle_cours
+##			where
+##			nomtable.no_session=f2_no_session   and
+##			nomtable.no_emp=f_no_emp  and
+##			nomtable.sigle_cours=f_sigle_cours  and
+##			nomtable.grp_cours=f_grp_cours  and
+##			nomtable.code_ens = f_code_ens  and
+##			nomtable.ses_ant_rep = f_ses_ant_rep ))
+		if rcount > 1
+		then
+			move 161  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume column GAT_7_1_1 sigle_cours
+		end-if.
+
+		if (f_anc_code_ens = 'B'  and  f_code_ens = '1')
+		then
+		   if (f_anc_nb_superv > f_nb_superv)
+		   then
+			move 1 to finboucle_1
+			perform 171_RECUPER_PARTIELLE thru 171_exit until
+				(finboucle_1 = 0 )
+
+			if poubelle  not = "o"  and  not = "O"
+			then
+	move SPACES to poubelle_2
+	CALL "prompt_message" USING "mes_qes_191", BY REFERENCE poubelle_2
+			   if poubelle_2 not = "o"  and  not = "O"
+			   then
+##			  	putrow nomform GAT_7_1_1
+##					(grp_cours=f_anc_grp_cours,
+##					code_ens=f_anc_code_ens,
+##					sigle_cours=f_anc_sigle_cours,
+## 					nb_superv = f_anc_nb_superv,
+##					pourc_superv=f_anc_pourc_superv,
+##					ses_ant_rep = f_anc_ses_ant_rep )
+##				resume next
+			    end-if
+
+			    move f_nb_superv to ff_nb_superv
+
+			    if f_fact_ratio_s > 0 then
+					compute f_pourc_superv=
+					((ff_nb_superv) * f_fact_ratio_s)
+				else
+					move f_pourc_superv_temp to f_pourc_superv
+			    end-if
+			end-if
+
+
+			if poubelle(1:1) = "o"  or  = "O"
+			then
+			   compute ff_nb_superv =
+					f_anc_nb_superv - f_nb_superv
+
+			    if f_fact_ratio_s > 0
+			    then
+					compute f_pourc_superv=
+					((ff_nb_superv) * f_fact_ratio_s)
+				end-if
+
+			    else
+					move f_pourc_superv_temp to f_pourc_superv
+			    end-if
+
+			   call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', dernlign
+##			   insertrow nomform gat_7_1_1 (_state = 1)
+
+			    compute f_pourc_superv= f_pourc_superv + 0.0001 ;
+
+##			   putrow nomform gat_7_1_1 (
+##					no_session=f2_no_session,
+##					sigle_cours=f_sigle_cours,
+##					anc_sigle_cours=f_sigle_cours,
+##					grp_cours=f_grp_cours,
+##					anc_grp_cours=f_grp_cours,
+##					code_ens = f_anc_code_ens,
+##					anc_code_ens = f_anc_code_ens,
+##					no_dept=f_no_dept,
+##					titre_cours= f_titre_cours,
+##					nb_credits= f_nb_credits,
+##                                      nb_superv = ff_nb_superv,
+##                                      pourc_superv = f_pourc_superv)
+		 	end-if
+
+		   else
+
+		     if (f_anc_pourc_superv > f_pourc_superv)
+		     then
+			move 1 to finboucle_1
+			perform 171_RECUPER_PARTIELLE thru 171_exit until
+				(finboucle_1 = 0 )
+
+			if poubelle  not = "o"  and  not = "O"
+			then
+	move SPACES to poubelle_2
+	CALL "prompt_message" USING "mes_qes_191", BY REFERENCE poubelle_2
+			   if poubelle_2 not = "o"  and  not = "O"
+			   then
+##			  	putrow nomform GAT_7_1_1
+##					(grp_cours=f_anc_grp_cours,
+##					code_ens=f_anc_code_ens,
+##					sigle_cours=f_anc_sigle_cours,
+## 					nb_superv = f_anc_nb_superv,
+##					pourc_superv=f_anc_pourc_superv,
+##					ses_ant_rep = f_anc_ses_ant_rep )
+##				resume next
+			    end-if
+
+			    move f_pourc_superv to ff_pourc_superv
+			end-if
+
+			if poubelle(1:1) = "o"  or  = "O"
+			then
+			   compute ff_pourc_superv =
+					f_anc_pourc_superv - f_pourc_superv
+
+			   compute ff_pourc_superv= ff_pourc_superv + 0.0001 ;
+
+			   call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', dernlign
+##			   insertrow nomform gat_7_1_1 (_state = 1)
+			   move spaces to f_ses_ant_rep
+
+##			   putrow nomform gat_7_1_1 (
+##					no_session=f2_no_session,
+##					sigle_cours=f_sigle_cours,
+##					anc_sigle_cours=f_sigle_cours,
+##					grp_cours=f_grp_cours,
+##					ses_ant_rep = f_ses_ant_rep,
+##					titre_cours= f_titre_cours,
+##					nb_credits= f_nb_credits,
+##					anc_grp_cours=f_grp_cours,
+##					code_ens = f_anc_code_ens,
+##					anc_code_ens = f_anc_code_ens,
+##					no_dept=f_no_dept,
+##                                      nb_superv = ff_nb_superv,
+##                                      pourc_superv = ff_pourc_superv)
+		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+
+	    	call 'inquirefrs' using 'table', nomform, NULL, 'rowno', ligne
+	    	call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', l_ligne
+	    	if ligne = l_ligne or l_ligne = 0   then
+##		 	insertrow nomform GAT_7_1_1
+##		    	resume column GAT_7_1_1 no_session
+	   	else
+			add 1 to ligne
+##			scroll nomform GAT_7_1_1 to ligne
+##			resume column GAT_7_1_1 code_ens
+		end-if.
+##	}
+
+
+
+##	activate menuitem "ok"
+##	{
+			call 'inquirefrs' using 'form', nomform, NULL, 'change', champs_modifie
+			if champs_modifie = 1    then
+				move 23  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume.
+
+##		begin transaction
+			move 0 to comp_ligne  erreur.
+			perform 40_decharge_pour_traiter thru 40_exit
+			if erreur = 1   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				move 40  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume column GAT_7_1_1 code_ens.
+
+			if erreur = 2   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				move 40  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume column GAT_7_1_1 sigle_cours.
+
+			if erreur = 3   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				move 62  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume column GAT_7_1_1 grp_cours.
+
+			if erreur = 4   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				move 52  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume column GAT_7_1_1 no_dept.
+
+			if erreur = 5   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				move 21  to no_mess
+				call "imprime_message_cbl" using no_mess
+##			   	resume column GAT_7_1_1 nb_superv.
+
+			if erreur = 6   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				move 117  to no_mess
+				call "imprime_message_cbl" using no_mess
+##			   	resume column GAT_7_1_1 ses_ant_rep.
+
+			if erreur = 7   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				move 110  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume column GAT_7_1_1 no_session.
+
+			if erreur = 10   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+##				resume column GAT_7_1_1 code_ens.
+
+			if erreur = 11   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				move 46  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume column GAT_7_1_1 sigle_cours.
+
+			if erreur = 12   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				move 153  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume column GAT_7_1_1 code_ens.
+			if erreur = 13   then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				move 242  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume column GAT_7_1_1 code_ens.
+
+			if no_mess not = 0
+			then
+##				scroll nomform GAT_7_1_1 to comp_ligne
+				if no_mess = 322
+				then
+					move w_pourc_tot to compt_pourc_1a
+					move f_nb_inscrits to compt_pourc_1b
+					move message_superv_1 to message_sup
+##					prompt (message_sup ,poubelle)
+				else
+					call "imprime_message_cbl" using no_mess
+				end-if
+
+*>**************
+*>**##				clearrow nomform GAT_7_1_1 (code_ens,
+*>**##				    sigle_cours,grp_cours)
+*>**##			  	putrow nomform GAT_7_1_1
+*>**##						(grp_cours=f_anc_grp_cours,
+*>**##						 code_ens=f_anc_code_ens,
+*>**##						 sigle_cours=f_anc_sigle_cours)
+*>**************
+
+##				resume column GAT_7_1_1 code_ens
+			end-if.
+
+##	end transaction
+			move 76  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		enddisplay
+##		}
+
+##		activate menuitem "non":
+##		{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_151", BY REFERENCE poubelle
+			if poubelle(1:1) = "o" or = "O"  then
+		 		move 126  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				enddisplay
+			else
+##			   resume.
+##		}
+
+##		activate menuitem "enlevsuperv":
+##		{
+			move SPACES to  nom_champs
+			call 'inquirefrs' using 'form', NULL, NULL, 'field', nom_champs
+	 		if nom_champs not = "gat_7_1_1" then
+				move 68  to no_mess
+				call "imprime_message_cbl" using no_mess
+			else
+##			  getrow nomform GAT_7_1_1 (f_code_ens=code_ens,
+##					f_anc_code_ens=anc_code_ens,
+##					f_nb_superv=nb_superv,
+##					f_no_session=no_session,
+##					f_sigle_cours=sigle_cours,
+##					f_grp_cours=grp_cours,
+##					f_ses_ant_rep = ses_ant_rep,
+##					f_anc_ses_ant_rep = anc_ses_ant_rep,
+##					f_anc_sigle_cours=anc_sigle_cours)
+
+                perform 180v_verif_contrat thru 180v_exit
+                if rcount > 0      then
+                        move spaces to message_sup
+                        move  "** IMPOSSIBLE d'enlever. Ce cours-grp est rattaché à un contrat **"
+                                        to message_sup
+##                      prompt (message_sup ,poubelle)
+                      call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##                      putrow nomform GAT_7_1_1 (code_ens=f_anc_code_ens)
+##                      resume
+                end-if
+			  if f_anc_code_ens = "3" or  f_anc_code_ens = "4"  or
+			       f_anc_code_ens = "5"  or  f_anc_code_ens = "7"
+			  then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume column GAT_7_1_1 code_ens
+
+			  else
+			    if f_anc_ses_ant_rep not = spaces  or
+				f_anc_sigle_cours not = spaces
+			    then
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_176", BY REFERENCE poubelle
+				if poubelle not = "o"  and  not = "O"
+				then
+##				   resume column GAT_7_1_1 code_ens
+				end-if
+			    end-if
+			  end-if
+
+			  perform 180D_RETRIEVE_ENTREE_TACH thru 180d_exit
+				move spaces to mess_nb
+				if w_nb_web > 0   then
+				  if w_nb_web = f_nb_superv   then
+					move 'Occurence du WEB détruite, nbre d''étud. est égale au Web' to mess_nb
+					move f_nb_superv to nb_sup
+					move w_nb_web to compt_nb
+					move message_nbre to message_sup
+##					prompt (message_sup ,poubelle)
+				  else
+					move 'Attention! Web non modifié, nbre d''étud. différent du Web' to mess_nb
+					move f_nb_superv to nb_sup
+					move w_nb_web to compt_nb
+					move message_nbre to message_sup
+##					prompt (message_sup ,poubelle)
+			          end-if
+			        end-if
+
+				if w_nb_jumel_etud > 0   then
+				   if w_nb_jumel_etud  > f_nb_superv  and
+				      w_nb_jumel_etud  not = f_nb_superv
+				   then
+					move 'Attention! Jumelage non modifié, nbre d''étud. < JUMELAGE' to mess_nb
+					move f_nb_superv to nb_sup
+					move w_nb_jumel_etud to compt_nb
+					move message_nbre to message_sup
+##					prompt (message_sup ,poubelle)
+				   else
+				    if w_nb_jumel_etud  < f_nb_superv  and
+				      w_nb_jumel_etud  not = f_nb_superv
+				    then
+					move 'Attention! Jumelage non modifié, nbre d''étud. > JUMELAGE' to mess_nb
+					move f_nb_superv to nb_sup
+					move w_nb_jumel_etud to compt_nb
+					move message_nbre to message_sup
+##					prompt (message_sup ,poubelle)
+
+				     else
+					move 'Jumelage détruit, nbre d''étud. est égale au JUMELAGE' to mess_nb
+					move f_nb_superv to nb_sup
+					move w_nb_jumel_etud to compt_nb
+					move message_nbre to message_sup
+##					prompt (message_sup ,poubelle)
+				     end-if
+				   end-if
+			        end-if
+
+##				deleterow nomform GAT_7_1_1
+##				resume column GAT_7_1_1 no_session
+			end-if.
+##		}
+
+
+
+##		activate menuitem "insersuperv":
+##		{
+			move SPACES to  nom_champs
+			call 'inquirefrs' using 'form', NULL, NULL, 'field', nom_champs
+	 		if nom_champs not = "gat_7_1_1" then
+				move 68  to no_mess
+				call "imprime_message_cbl" using no_mess
+			else
+##				insertrow nomform GAT_7_1_1
+##				resume column GAT_7_1_1 no_session
+##		}
+
+##	activate menuitem "Anticip"
+##	{
+##		delete nom_table_1 where nom_table_1.ind_select != ' '.
+		call "gerepile" using "empile" poubelle poubelle.
+                call 'gap_7_1_1' using nom_table_1 .
+
+		move spaces to f2_no_session.
+##		retrieve (f2_no_session = supervise.no_session,
+##			f_sigle_cours=supervise.sigle_cours,
+##			f_no_dept=supervise.no_dept,
+##			f_grp_cours=supervise.grp_cours,
+##			f_code_ens=supervise.code_ens,
+##			f_titre_cours= cours.titre_cours,
+##			f_nb_credits= cours.nb_credits,
+##			f_nb_superv=supervise.nb_superv,
+##			f_pourc_superv=supervise.pourc_superv,
+##			f_ses_ant_rep=supervise.ses_ant_rep,
+##			f_anc_nb_superv= supervise.nb_superv,
+##			f_anc_code_ens=supervise.code_ens,
+##			f_anc_sigle_cours=supervise.sigle_cours,
+##			f_anc_grp_cours=supervise.grp_cours,
+##			f_anc_no_dept=supervise.no_dept,
+##			f_anc_ses_ant_rep=supervise.ses_ant_rep,
+##			f_anc_pourc_superv=supervise.pourc_superv,
+##			f_no_cont = supervise.no_cont)
+
+##		where
+##			supervise.no_emp = f_no_emp  and
+##			supervise.code_ens = 'B'  and
+##			nom_table_1.no_emp = f_no_emp  and
+##			nom_table_1.no_session != f_no_session  and
+##			nom_table_1.no_session = supervise.no_session    and
+##			nom_table_1.sigle_cours = supervise.sigle_cours   and
+##			supervise.sigle_cours = cours.sigle_cours   and
+##			nom_table_1.grp_cours = supervise.grp_cours   and
+##			nom_table_1.ind_select = 'X'
+##		{
+			move "1" to f_code_ens.
+			move f_no_session to f_ses_ant_rep.
+
+			call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', dernlign
+##			insertrow nomform gat_7_1_1(_state = 3)
+##			putrow nomform gat_7_1_1 (
+##					no_session=f2_no_session,
+##					sigle_cours=f_sigle_cours,
+##					grp_cours=f_grp_cours,
+##					code_ens = f_code_ens,
+##					ses_ant_rep = f_ses_ant_rep,
+##					no_dept=f_no_dept,
+##					titre_cours= f_titre_cours,
+##					nb_credits= f_nb_credits,
+##					nb_superv= f_nb_superv,
+##                                      pourc_superv =f_pourc_superv,
+##					anc_nb_superv= f_anc_nb_superv,
+##                                      anc_pourc_superv=f_anc_pourc_superv,
+##					anc_no_session=f2_no_session,
+##					anc_no_dept = f_anc_no_dept,
+##					anc_sigle_cours=f_anc_sigle_cours,
+##					anc_grp_cours=f_anc_grp_cours,
+##					anc_ses_ant_rep = f_anc_ses_ant_rep,
+##					anc_code_ens = f_anc_code_ens,
+##				  	no_cont = f_no_cont)
+##		}
+
+		perform 122_TRAIT_OFFRE_CRS_GR thru 122_exit.
+		if f2_no_session  = spaces  then
+##			resume column gat_7_1_1 no_session
+		end-if.
+
+##              resume column gat_7_1_1 nb_superv
+##	}
+
+
+
+##	activate menuitem "Prof"
+##	{
+##		getrow nomform gat_7_1_1 (
+##				f2_no_session =no_session,
+##				f_sigle_cours=sigle_cours,
+##				f_grp_cours=grp_cours)
+##		append to nom_table_1 (	no_emp = f_no_emp,
+##					no_session = f2_no_session,
+##					sigle_cours = f_sigle_cours,
+##					grp_cours = f_grp_cours,
+##					ind_select = ' ')
+		continue.
+		call "gerepile" using "empile" poubelle poubelle.
+                call 'gap_7_1_3' using nom_table_1 .
+##              delete nom_table_1 where nom_table_1.sigle_cours != '     '.
+##	}
+
+
+##	activate menuitem "aide",frskey1:
+##	{
+		call 'inquirefrs' using 'field', nomform, NULL, 'table', var_tab
+		if var_tab = 1 then
+			move SPACES to  nom_colonne
+			call 'inquirefrs' using 'table', nomform, NULL, 'column', nom_colonne
+			if nom_colonne = "no_dept"    then
+			   call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t departement"
+			   call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+			else
+			if nom_colonne  = 'code_ens'     then
+			   call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t enseignement"
+			   call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+			else
+			if nom_colonne  = 'sigle_cours'   then
+			   call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t cours"
+			   call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+			else
+			if nom_colonne  = 'grp_cours'   then
+			   call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t offre_crs_gr"
+			   call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+			else
+			move 95  to no_mess
+			call "imprime_message_cbl" using no_mess
+##		resume.
+##	}
+
+##	activate menuitem "ecran-prec",frskey7:
+##	{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_154", BY REFERENCE poubelle
+		if poubelle(1:1) = "o" or "O" then
+			move 129  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			call "gerepile" using "depile" poubelle poubelle
+			call "gerepile" using "empile" "4_3   " poubelle
+			move 1 to finprog
+##			getform nomform (l_no_emp=no_emp)
+##			enddisplay
+		else
+##			resume
+		end-if.
+##	}
+
+##	activate menuitem "ecran-suiv",frskey6:
+##	{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_154", BY REFERENCE poubelle
+		if poubelle(1:1) = "o" or "O" then
+			move 129  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			call "gerepile" using "depile" poubelle poubelle
+			call "gerepile" using "empile" "8_1   " poubelle
+			move 1 to finprog
+##			getform nomform (l_no_emp=no_emp)
+##			enddisplay
+		else
+##			resume
+		end-if.
+##	}
+
+##	activate menuitem "ecran",frskey4:
+##	{
+	move SPACES to ecran
+	CALL "prompt_message" USING "mes_qes_161", BY REFERENCE ecran
+		call "validecran" using ecran flag-valide.
+		if valide
+
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_154", BY REFERENCE poubelle
+			if poubelle(1:1) = "o" or "O" then
+			move 129  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+				call "gerepile" using "depile" poubelle poubelle
+				call "gerepile" using "empile" ecran poubelle
+##				getform nomform (l_no_emp=no_emp)
+				move 1 to finprog
+##				enddisplay
+			else
+##				resume
+
+		else
+			move 140  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		end-if.
+##	}
+
+
+##		finalize ()
+30_EXIT.     EXIT.
+
+
+
+40_DECHARGE_POUR_TRAITER.
+##	unloadtable nomform GAT_7_1_1(
+##					f2_no_session=no_session,
+##					f_code_ens=code_ens,
+##					f_sigle_cours=sigle_cours,
+##					f_grp_cours=grp_cours,
+##					f_no_dept=no_dept,
+##					f_nb_superv=nb_superv,
+##					f_pourc_superv=pourc_superv,
+##					f_ses_ant_rep=ses_ant_rep,
+##					f_anc_code_ens=anc_code_ens,
+##					f_anc_sigle_cours=anc_sigle_cours,
+##					f_anc_grp_cours=anc_grp_cours,
+##					f_anc_no_dept=anc_no_dept,
+##					f_anc_nb_superv=anc_nb_superv,
+##					f_anc_pourc_superv=anc_pourc_superv,
+##					f_anc_ses_ant_rep=anc_ses_ant_rep,
+##					comp_ligne = _record,
+##					statut=_state)
+##	{
+*>**		add 1 to comp_ligne.
+		move 0 to no_mess.
+
+		if statut = 4   then
+		   perform 222_retrieve_sta_ens thru 222_exit
+*>**Mettre à jour la table CLASSIFICATION_CC **
+		   if (f_code_sta_ens = "05" or = "06" or = "18" or = "21" )
+		   	AND (f_anc_code_ens = '4' OR '9')
+		   then
+			MOVE "E" TO IND_MAJ
+			move  f_anc_pourc_superv to ff_pourc_superv
+			perform 175_MODIFER_CLASSIFICATION THRU 175_EXIT
+		   END-IF
+
+			  perform 180D_RETRIEVE_ENTREE_TACH thru 180d_exit
+				if w_nb_web > 0   then
+				  if w_nb_web = f_nb_superv   then
+##				delete entree_taches_prof
+##				where
+##				entree_taches_prof.no_dept=f_anc_no_dept   and
+##				entree_taches_prof.no_session=f2_no_session  and
+##				entree_taches_prof.no_emp=f_no_emp  and
+##				entree_taches_prof.sigle_cours=f_anc_sigle_cours and
+##				entree_taches_prof.grp_cours=f_anc_grp_cours and
+##				entree_taches_prof.code_ens=f_anc_code_ens
+##				inquire_ingres (errno=errorno)
+				  if errno > 0 then
+					move 13 to erreur
+##					abort
+##					endloop
+			          end-if
+			          end-if
+			        end-if
+
+				if w_nb_jumel_etud > 0   then
+				   if w_nb_jumel_etud = f_nb_superv  then
+##				delete jumel_etud_ens
+##				where
+##				jumel_etud_ens.no_session=f2_no_session  and
+##				jumel_etud_ens.no_emp=f_no_emp  and
+##				jumel_etud_ens.sigle_cours=f_anc_sigle_cours and
+##				jumel_etud_ens.grp_cours=f_anc_grp_cours and
+##				jumel_etud_ens.type_ens = 'A'
+##				inquire_ingres (errno=errorno)
+				  if errno > 0 then
+					move 13 to erreur
+##					abort
+##					endloop
+			          end-if
+			          end-if
+			        end-if
+
+##			delete nomtable
+##				where
+##				    nomtable.no_dept=f_anc_no_dept   and
+##				    nomtable.no_session=f2_no_session  and
+##				    nomtable.no_emp=f_no_emp  and
+##				    nomtable.sigle_cours=f_anc_sigle_cours and
+##				    nomtable.grp_cours=f_anc_grp_cours and
+##				    nomtable.code_ens=f_anc_code_ens  and
+##				    nomtable.ses_ant_rep = f_anc_ses_ant_rep
+		end-if.
+##	}
+
+
+
+##	unloadtable nomform GAT_7_1_1(
+##					f2_no_session=no_session,
+##					f_code_ens=code_ens,
+##					f_sigle_cours=sigle_cours,
+##					f_grp_cours=grp_cours,
+##					f_no_dept=no_dept,
+##					f_nb_superv=nb_superv,
+##					f_pourc_superv=pourc_superv,
+##					f_ses_ant_rep=ses_ant_rep,
+##					f_anc_code_ens=anc_code_ens,
+##					f_anc_sigle_cours=anc_sigle_cours,
+##					f_anc_grp_cours=anc_grp_cours,
+##					f_anc_no_dept=anc_no_dept,
+##					f_anc_nb_superv=anc_nb_superv,
+##					f_anc_pourc_superv=anc_pourc_superv,
+##					f_anc_ses_ant_rep=anc_ses_ant_rep,
+##					comp_ligne = _record,
+##					statut=_state)
+##	{
+
+*>*****		add 1 to comp_ligne.
+		move 0 to no_mess.
+
+		if statut = 3  and
+		   f_anc_code_ens = spaces  and
+		   f_anc_sigle_cours = spaces   and
+		   f_anc_grp_cours = spaces   then
+			move 1 to statut.
+
+	if statut not = 4   then
+		if f2_no_session not = spaces  then
+		   move 0 to rcount
+		   perform 46_verif_sess thru 46_exit
+		   if rcount  = 0      then
+			move 7 to erreur
+##			abort
+##			endloop
+	   	   end-if
+		end-if
+
+	  if f_code_ens = spaces  and   f_sigle_cours = spaces  and
+	     f_grp_cours = spaces  and  f_no_dept = spaces   and
+	     f_nb_superv = 0  and  f_pourc_superv = 0 and f_ses_ant_rep = '   '
+	     and f2_no_session NOT = spaces
+	  then
+		move 1 to erreur
+##		abort
+##		endloop
+	end-if.
+
+		if statut = 1  or statut = 3   then
+			perform 47_valider_ens_sig_grp thru 47_exit
+			if erreur not = 0  OR  no_mess not = 0
+			THEN
+##				abort
+##				endloop
+			end-if
+		end-if.
+
+		if statut = 1   then
+			   perform 123_trait_nb thru 123a_exit
+			   move 0 to w_pourc_tot
+			   compute w_pourc_tot =
+				f_nb_superv + w_nb_superv + w_nb_etud + w_nb_web
+			   if w_pourc_tot  >  f_nb_inscrits
+			   then
+				move 322  to no_mess
+				if erreur not = 0  OR  no_mess not = 0
+				THEN
+##					abort
+##					endloop
+				end-if
+			   end-if
+
+##				append to nomtable(no_emp=f_no_emp,
+##						no_session=f2_no_session,
+##						code_ens=f_code_ens,
+##						sigle_cours=f_sigle_cours,
+##						grp_cours=f_grp_cours,
+##						no_dept=f_no_dept,
+##						nb_superv=f_nb_superv,
+##						pourc_superv=f_pourc_superv,
+##						ses_ant_rep=f_ses_ant_rep)
+
+				perform 75_verif_pourc_cours_grp thru 75_exit
+				if erreur not = 0   then
+##					abort
+##					endloop
+				end-if
+
+*>**Mettre à jour la table CLASSIFICATION_CC **
+		   if (f_code_sta_ens = "05" or = "06" or = "18" or = "21" )
+		   	AND (f_code_ens = '4' OR '9')
+		   then
+			MOVE "A" TO IND_MAJ
+			move  f_pourc_superv to ff_pourc_superv
+			perform 175_MODIFER_CLASSIFICATION THRU 175_EXIT
+		   END-IF
+		end-if.
+
+		if statut = 3   then
+			    move f_pourc_superv to w_pourc
+			    move 0 to no_mess
+			    perform 121_trait_nb_sup thru 121_exit
+			    if no_mess not = 0
+			    then
+##				abort
+##				endloop
+			    end-if
+
+##				replace nomtable(no_emp=f_no_emp,
+##						no_session=f2_no_session,
+##						code_ens=f_code_ens,
+##						sigle_cours=f_sigle_cours,
+##						grp_cours=f_grp_cours,
+##						no_dept=f_no_dept,
+##						nb_superv=f_nb_superv,
+##						pourc_superv=f_pourc_superv,
+##						ses_ant_rep=f_ses_ant_rep)
+##				     where
+##				      nomtable.no_dept=f_anc_no_dept and
+##				      nomtable.no_session=f2_no_session  and
+##				      nomtable.no_emp=f_no_emp   and
+##				      nomtable.sigle_cours=f_anc_sigle_cours  and
+##				      nomtable.grp_cours=f_anc_grp_cours  and
+##				      nomtable.code_ens=f_anc_code_ens  and
+##				      nomtable.ses_ant_rep = f_anc_ses_ant_rep
+
+				perform 75_verif_pourc_cours_grp thru 75_exit
+				if erreur not = 0   then
+##					abort
+##					endloop
+				end-if
+
+*>**Mettre à jour la table CLASSIFICATION_CC **
+		   if (f_code_sta_ens = "05" or = "06" or = "18" or = "21" )
+		   	AND (f_code_ens = '4' OR '9')
+			and (f_pourc_superv not = f_anc_pourc_superv )
+		   then
+			MOVE "M" TO IND_MAJ
+			move  f_pourc_superv to ff_pourc_superv
+			perform 175_MODIFER_CLASSIFICATION THRU 175_EXIT
+		   END-IF
+		end-if.
+##	}
+40_EXIT.     exit.
+
+46_VERIF_SESS.
+	   move 0 to rcount.
+##	   retrieve (rcount=count(sessions.no_session
+##		  where sessions.no_session = f2_no_session ))
+46_EXIT.     exit.
+
+
+47_VALIDER_ENS_SIG_GRP.
+	if f_code_ens = spaces  and   f_sigle_cours = spaces  and
+	   f_grp_cours = spaces  and  f_no_dept = spaces   and
+	   f_nb_superv = 0  and  f_pourc_superv = 0 and f_ses_ant_rep = '   '
+	   and f2_no_session = spaces
+	then
+		move 0 to statut
+		go to 47_exit.
+	if f_code_ens = spaces  then
+		move 1 to erreur
+		go to 47_exit.
+	if f_sigle_cours = spaces  then
+		move 2 to erreur
+		go to 47_exit.
+	if f_grp_cours = spaces  then
+		move 3 to erreur
+		go to 47_exit.
+	if f_no_dept = spaces  then
+		move 4 to erreur
+		go to 47_exit.
+
+	if ((f_code_ens = 'C')   or
+	    (f_anc_code_ens = 'B' and f_code_ens = '1'))    and
+	   f_ses_ant_rep  = '  '
+	then
+		move 6 to erreur
+		go to 47_exit.
+
+	perform 122_TRAIT_OFFRE_CRS_GR thru 122_exit.
+##	inquire_equel(rcount=rowcount)
+	if rcount = 0       then
+		move 0 to rcount2
+		perform 110_cherche_dans_activites_ss thru 110_exit
+		if rcount2 > 0
+		then
+			MOVE RCOUNT2 TO RCOUNT
+			move "1" to f_ind_superv
+		end-if
+	end-if.
+
+	if f_ind_superv not = "1"  and  not = "2"     then
+		move 163  to no_mess
+		go to 47_exit.
+
+	if (f_nb_superv = 0  and f_fact_ratio_s not = 0)
+	then
+		move 5 to erreur
+		go to 47_exit.
+
+##	inquire_equel(rcount=rowcount)
+	if rcount = 0
+	then
+		move 11 to erreur
+		go to 47_exit.
+
+##	retrieve (rcount=count(nomtable.sigle_cours
+##		where
+##		nomtable.no_dept=f_no_dept  and
+##		nomtable.no_session=f2_no_session   and
+##		nomtable.no_emp=f_no_emp  and
+##		nomtable.sigle_cours=f_sigle_cours  and
+##		nomtable.grp_cours=f_grp_cours  and
+##		nomtable.code_ens=f_code_ens  and
+##		nomtable.ses_ant_rep = f_ses_ant_rep ))
+
+	if f_sigle_cours not = f_anc_sigle_cours   or
+           f_grp_cours not = f_anc_grp_cours
+	then
+ 		if rcount not = 0      then
+			move 12 to erreur
+			go to 47_exit
+  	        else
+			go to 47_exit
+	else
+	       if rcount > 1     then
+			move 12 to erreur.
+47_EXIT.     exit.
+
+
+50_RECHERCHE_TABLE_PRINCIPALE.
+		move 1 to j.
+		move 1 to finboucle.
+		perform 52_balaie_table thru 52_exit until (finboucle = 0)
+			move 105  to no_mess
+			call "imprime_message_cbl" using no_mess.
+50_EXIT.     exit.
+
+
+52_BALAIE_TABLE.
+##		retrieve (f_no_emp=EMPLOYE.no_emp,
+##			  f_nom_emp=EMPLOYE.nom_emp,
+##			  f_prenom_emp=EMPLOYE.prenom_emp,
+##			  f_sexe_emp=EMPLOYE.sexe_emp,
+##			  f_dat_nais_emp=date_gmt(EMPLOYE.dat_nais_emp),
+##			  f_nas_emp=EMPLOYE.nas_emp)
+##			where
+##			  EMPLOYE.no_emp = r_no_entite(j)
+
+##	inittable nomform GAT_7_1_1 query (anc_sigle_cours=c9)
+##	display nomform query
+##		initialize (date_forme=f_date_forme, gesacad_id=f_gesacad_id,
+##				no_emp=f_no_emp,
+##				nom_emp=f_nom_emp,
+##				prenom_emp=f_prenom_emp,
+##				sexe_emp=f_sexe_emp,
+##				dat_nais_emp=f_dat_nais_emp,
+##				nas_emp=f_nas_emp,
+##				no_session=f_no_session)
+##		{
+##			retrieve (
+##      			  f2_no_session= nomtable.no_session,
+##				  f_code_ens=nomtable.code_ens,
+##				  f_sigle_cours=nomtable.sigle_cours,
+##				  f_grp_cours=nomtable.grp_cours,
+##				  f_no_dept=nomtable.no_dept,
+##				  f_titre_cours= "                    ",
+##				  f_nb_credits= 0.0,
+##				  f_nb_superv=nomtable.nb_superv,
+##				  f_pourc_superv=nomtable.pourc_superv,
+##				  f_ses_ant_rep=nomtable.ses_ant_rep,
+##				  f_anc_nb_superv=nomtable.nb_superv,
+##				  f_anc_pourc_superv=nomtable.pourc_superv,
+##				  f_anc_code_ens=nomtable.code_ens,
+##				  f_anc_sigle_cours=nomtable.sigle_cours,
+##				  f_anc_grp_cours=nomtable.grp_cours,
+##				  f_anc_no_dept=nomtable.no_dept,
+##				  f_anc_ses_ant_rep = nomtable.ses_ant_rep,
+##				  f_no_cont = nomtable.no_cont)
+##			   	where
+##				  nomtable.no_emp = f_no_emp   and
+##				  (nomtable.no_session = f_no_session or
+##				   nomtable.ses_ant_rep = f_no_session) and
+##				  employe.no_emp = f_no_emp
+##                      sort by #f2_no_session:d, #f_sigle_cours, #f_grp_cours
+##			{
+##				loadtable nomform GAT_7_1_1
+##                                      (no_session=f2_no_session,
+##					 code_ens=f_code_ens,
+##					 sigle_cours=f_sigle_cours,
+##					 anc_sigle_cours=f_sigle_cours,
+##				         grp_cours=f_grp_cours,
+##				         no_dept=f_no_dept,
+##				  	titre_cours= f_titre_cours,
+##				  	nb_credits= f_nb_credits,
+##				         nb_superv=f_nb_superv,
+##					 pourc_superv=f_pourc_superv,
+##					 ses_ant_rep=f_ses_ant_rep,
+##					 no_cont = f_no_cont)
+##			}
+
+##			retrieve (ff_no_session=A_UN_STA_ENS.no_session,
+##				  f_desc_sta_ens=STATUT_ENS.desc_sta_ens)
+##			  where    A_UN_STA_ENS.no_session <= f_no_session   and
+##			     A_UN_STA_ENS.no_emp = r_no_entite(j) and
+##			     A_UN_STA_ENS.code_sta_ens = STATUT_ENS.code_sta_ens
+##			  sort by #ff_no_session:d
+##			{
+##				putform (desc_sta_ens=f_desc_sta_ens)
+##			}
+
+##		delete nom_table_1 where nom_table_1.no_emp != '      '.
+##		append to nom_table_1 (	no_emp = f_no_emp,
+##					no_session = f_no_session,
+##					sigle_cours = '         ' ,
+##					grp_cours = '   ' ,
+##					ind_select = ' ')
+		continue.
+
+##			resume column GAT_7_1_1 sigle_cours
+##		}
+
+
+##	activate column GAT_7_1_1 sigle_cours:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', touche
+		if touche = 9  then
+##			putrow nomform GAT_7_1_1 (sigle_cours=f_anc_sigle_cours)
+		end-if.
+
+##		getrow nomform GAT_7_1_1 (f_sigle_cours=sigle_cours,
+##					f_anc_sigle_cours=anc_sigle_cours)
+		perform 110B_cherche thru 110B_exit
+##		putrow nomform GAT_7_1_1(titre_cours=f_titre_cours)
+##		putrow nomform GAT_7_1_1(nb_credits=f_nb_credits)
+##		putrow nomform GAT_7_1_1(no_dept=f_no_dept)
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+
+	    	call 'inquirefrs' using 'table', nomform, NULL, 'rowno', ligne
+	    	call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', l_ligne
+	    	if ligne = l_ligne or l_ligne = 0   then
+##			resume next
+	   	else
+			add 1 to ligne
+##			scroll nomform GAT_7_1_1 to ligne
+##			resume column GAT_7_1_1 sigle_cours
+		end-if.
+##		}
+
+
+##	activate menuitem "precedent":
+##	{
+		if j > 1     then
+			subtract 1 from j
+		else
+			move 206  to no_mess
+			call "imprime_message_cbl" using no_mess.
+##		enddisplay
+##	}
+
+##	activate menuitem "suivant":
+##	{
+		if j < n     then
+			add 1 to j
+		else
+			move 207  to no_mess
+			call "imprime_message_cbl" using no_mess.
+##		enddisplay
+##	}
+
+
+##	activate menuitem "Anticip"
+##	{
+		call "gerepile" using "empile" poubelle poubelle.
+                call 'gap_7_1_1' using nom_table_1 .
+##              resume column gat_7_1_1 no_session
+##	}
+
+
+##	activate menuitem "ecran-prec",frskey7:
+##	{
+		call "gerepile" using "depile" poubelle poubelle.
+		call "gerepile" using "empile" "4_3   " poubelle.
+		move 1 to finprog.
+		move 0 to finboucle.
+##		getform nomform (l_no_emp=no_emp)
+##		enddisplay
+##	}
+
+##	activate menuitem "ecran-suiv",frskey6:
+##	{
+		call "gerepile" using "depile" poubelle poubelle.
+		call "gerepile" using "empile" "8_1   " poubelle.
+		move 1 to finprog.
+		move 0 to finboucle.
+##		getform nomform (l_no_emp=no_emp)
+##		enddisplay
+##	}
+
+
+##	activate menuitem "ecran",frskey4:
+##	{
+	move SPACES to ecran
+	CALL "prompt_message" USING "mes_qes_161", BY REFERENCE ecran
+		call "validecran" using ecran flag-valide.
+		if valide
+			call "gerepile" using "depile" poubelle poubelle
+			call "gerepile" using "empile" ecran poubelle
+##			getform nomform (l_no_emp=no_emp)
+			move 0 to finboucle
+			move 1 to finprog
+##			enddisplay
+		else
+			move 140  to no_mess
+			call "imprime_message_cbl" using no_mess
+		end-if.
+##	}
+
+##	activate menuitem "terminer",frskey3:
+##	{
+		move 0 to finboucle .
+##		enddisplay
+##	}
+
+##		finalize ()
+52_EXIT.     EXIT.
+
+
+
+73_TACHE_EXIST_WEB.
+        move 0 to erreur  rcount2.
+##      retrieve (rcount2=count(entree_taches_prof.no_emp
+##              where
+##                      entree_taches_prof.no_session=f2_no_session and
+##                      entree_taches_prof.no_emp=f_no_emp  and
+##                      entree_taches_prof.sigle_cours=f_sigle_cours and
+##                      entree_taches_prof.grp_cours=f_grp_cours and
+##                      ENTREE_TACHES_PROF.code_ens=f_code_ens  and
+##                      ENTREE_TACHES_PROF.flag_off != '2') )
+73_EXIT.     exit.
+
+
+74_ENLEVER_TACH_WEB.
+        MOVE 0 TO resultat  rcount
+##      begin transaction
+##              delete ENTREE_TACHES_PROF
+##              where
+##                      ENTREE_TACHES_PROF.no_session=f_no_session and
+##                      ENTREE_TACHES_PROF.sigle_cours=f_sigle_cours and
+##                      ENTREE_TACHES_PROF.grp_cours=f_grp_cours and
+##                      ENTREE_TACHES_PROF.no_emp=f_no_emp and
+##                      ENTREE_TACHES_PROF.code_ens=f_code_ens  and
+##                      ENTREE_TACHES_PROF.flag_off != '2'
+
+##              inquire_equel (rcount=rowcount)
+                if rcount > 0 then
+                        move 1 to resultat
+                end-if.
+##      end transaction.
+74_EXIT.     exit.
+
+
+
+75_VERIF_POURC_COURS_GRP.
+##	retrieve (compt_1=sum(ifnull(SUPERVISE.pourc_superv *1000 ,0.0)
+##		where
+##		SUPERVISE.no_session = f_no_session  and
+##		SUPERVISE.sigle_cours = f_sigle_cours  and
+##		SUPERVISE.grp_cours = f_grp_cours) /1000 )
+	if compt_1 > 1
+	then
+		move compt_1 to compt_pourc
+		move message_superv to message_sup
+##		prompt (message_sup ,poubelle)
+	end-if.
+75_EXIT.     EXIT.
+
+
+
+76_VERIF_SUPERV.
+##	retrieve (rcount =count(SUPERVISE.no_emp
+##		where
+##		SUPERVISE.no_session = f2_no_session  and
+##		supervise.no_emp=f_no_emp ))
+76_EXIT.     EXIT.
+
+
+85_retrieve_emp.
+##		retrieve (f_no_emp=EMPLOYE.no_emp,
+##			  f_nom_emp=EMPLOYE.nom_emp,
+##			  f_prenom_emp=EMPLOYE.prenom_emp,
+##			  f_sexe_emp=EMPLOYE.sexe_emp,
+##			  f_dat_nais_emp=date_gmt(EMPLOYE.dat_nais_emp),
+##			  f_code_sta_ens = employe.code_sta_ens,
+##			  f_desc_sta_ens=STATUT_ENS.desc_sta_ens,
+##			  f_nas_emp=EMPLOYE.nas_emp)
+##			where
+##			  EMPLOYE.no_emp = l_no_emp  and
+##			  employe.code_sta_ens = statut_ens.code_sta_ens
+##		{
+##			putform nomform (no_emp=f_no_emp,
+##					nom_emp=f_nom_emp,
+##					prenom_emp=f_prenom_emp,
+##					sexe_emp=f_sexe_emp,
+##					dat_nais_emp=f_dat_nais_emp,
+##					desc_sta_ens=f_desc_sta_ens,
+##					nas_emp=f_nas_emp)
+##			endretrieve
+##		}
+	continue.
+
+85_exit.
+	exit.
+
+
+110A_CHERCHE_DANS_CONTRAT.
+##	retrieve (rcount3=count(contrat.sigle_cours
+##			where
+##			contrat.no_session=f2_no_session   and
+##			contrat.sigle_cours=f_sigle_cours  and
+##			contrat.grp_cours=f_grp_cours  and
+##			contrat.no_emp=f_no_emp  and
+##			contrat.code_ens = f_code_ens))
+110A_EXIT.     EXIT.
+
+
+110_CHERCHE_DANS_ACTIVITES_SS.
+        move spaces to f_pnt_trim  f_pnt_tach .
+##	retrieve(f_sigle_cours=activites_ss.sigle_act_ss,
+##		 f_titre_cours = activites_ss.titre_act_ss,
+##		 f_nb_credits = activites_ss.nbcre_act_ss,
+##		 f_no_dept = activites_ss.no_dept ,
+##               f_pnt_trim = activites_ss.point_ses,
+##               f_pnt_tach = activites_ss.point_tach)
+##	   where
+##		activites_ss.sigle_act_ss = f_sigle_cours
+
+##	inquire_equel(rcount2=rowcount)
+110_EXIT.     EXIT.
+
+
+110B_CHERCHE.
+##	retrieve (f_titre_cours=COURS.titre_cours,
+##		  f_nb_credits= cours.nb_credits,
+##		f_no_dept=COURS.no_dept)
+##	   where  COURS.sigle_cours = f_sigle_cours
+
+	IF f_titre_cours = spaces   THEN
+		perform 110_cherche_dans_activites_ss thru 110_exit
+	continue.
+110B_EXIT.     EXIT.
+
+
+121_trait_nb_sup.
+	if f_pourc_superv = 0.0 and f_fact_ratio_s = 0.0  and
+	   f_ind_niveau not = "B" and f_ind_niveau not = "C"  and
+	   f_ind_niveau not = "N"
+	then
+		move 22 to no_mess
+		go to 121_exit
+	end-if.
+
+
+*>***************************
+*>**  24/09/96-(FT)- Je compare le total des nbres d'étudiants des tables
+*>**		   SUPERVISE + CONTRAT
+*>**		   avec le nbre d'inscrits de la table OFFRE_CRS_GR
+*>**		   (et non le pourcentage %)
+*>***************************
+*>*
+	perform 123_trait_nb thru 123a_exit.
+
+	move 0 to w_pourc_tot
+	compute w_pourc_tot = f_nb_superv + w_nb_superv + w_nb_etud + w_nb_web.
+	if w_pourc_tot  >  f_nb_inscrits
+	then
+	   if f_anc_code_ens  not = 'B' and f_code_ens  not = 'B'
+	   then
+		move 322  to no_mess
+	end-if.
+121_EXIT.     EXIT.
+
+
+
+*>*********************************************************************
+*>**   TRAITEMENT DES ACTIVITÉS À RATIO 'NIL' COMME DES TÂCHES NORMALES
+*>*********************************************************************
+121A_TRAIT_POURC.
+##	retrieve (f_tache_superv = sum(ifnull(supervise.pourc_superv ,0.0)
+##		where
+##			supervise.no_session = f_no_session  and
+##			supervise.no_emp != f_no_emp and
+##			supervise.sigle_cours = f_sigle_cours and
+##			supervise.grp_cours = f_grp_cours ))
+
+##	retrieve (f_tache_ant = sum(ifnull(supervise.pourc_superv ,0.0)
+##		where
+##			supervise.sigle_cours = f_sigle_cours and
+##			supervise.grp_cours = f_grp_cours  and
+##			supervise.ses_ant_rep = f_no_session  and
+##			supervise.no_emp != f_no_emp   and
+##			(supervise.code_ens = '1' or supervise.code_ens = '3')
+##			))
+
+##	retrieve (f_tache_contrat = sum(ifnull(contrat.pourc_tache ,0.0)
+##		where
+##			contrat.sigle_cours = f_sigle_cours and
+##			contrat.grp_cours = f_grp_cours and
+##			contrat.no_session = f_no_session  and
+##			(contrat.phase = "P" or contrat.phase = "V")  and
+##		   (contrat.etat_cours = "1"  or contrat.etat_cours = " ") ))
+
+	perform 160_retrieve_dept thru 160_exit.
+##	retrieve(w_pourc_global=view_get_limite_valeur_cours.limitevaleur)
+##	where view_get_limite_valeur_cours.sigle_cours = f_sigle_cours
+
+	compute w_pourc_tot =
+		w_pourc + f_tache_superv + f_tache_contrat + f_tache_ant.
+	move w_pourc_global to ww_pourc_global.
+	move w_pourc_tot  to ww_pourc_tot.
+
+	if ww_pourc_tot  >  ww_pourc_global
+	then
+		move ww_pourc_global to compt_pourc_global
+		move ww_pourc_tot to compt_pourc
+		move message_superv to message_sup
+##		prompt (message_sup ,poubelle)
+		move 545 to no_mess
+	end-if.
+121A_EXIT.     EXIT.
+
+
+121ANT_TRAIT_POURC.
+	move 0 to w_pourc.
+##	unloadtable nomform GAT_7_1_1(
+##                                      ff_no_session = no_session,
+##                                      ff_sigle_cours=sigle_cours,
+##                                      ff_grp_cours = grp_cours ,
+##                                      ff_pourc_superv = pourc_superv,
+##                                      ff_ses_ant_rep = ses_ant_rep,
+##                                      no_record=_record,
+##                                      statut=_state)
+##	{
+               	if statut  not = 4  and  ff_sigle_cours not = spaces
+		then
+			if (ff_no_session = f_no_session  or
+			    ff_ses_ant_rep = f_no_session)
+                        then
+                        	add ff_pourc_superv to w_pourc
+		        end-if
+   		end-if.
+##	}
+
+	MOVE 0 TO f_tache_donne  f_tache_ant  f_charg_donne  f_tache_contrat .
+
+##	retrieve (f_tache_donne = sum(ifnull(donne.pourc_tache ,0.0)
+##		where
+##		     donne.no_session = f_no_session  and
+##                   donne.no_emp = f_no_emp  )
+##		)
+
+##	retrieve (f_tache_ant = sum(ifnull(donne.pourc_tache ,0.0)
+##		where
+##		     (donne.ses_ant_rep = f_no_session  and
+##		      (donne.code_ens = "1" or donne.code_ens = '3') and
+##                   donne.no_emp = f_no_emp  ))
+##		)
+
+##	retrieve (f_charg_donne = sum(ifnull(donne.pourc_charg ,0.0)
+##		where
+##			donne.no_session = f_no_session  and
+##			donne.code_ens != "B"   and
+##			donne.no_emp = f_no_emp ))
+
+##	retrieve (f_tache_contrat = sum(ifnull(contrat.pourc_tache ,0.0)
+##	  where
+##		contrat.no_session = f_no_session  and
+##		contrat.no_emp = f_no_emp  and
+##		(contrat.phase = "P" or contrat.phase = "V")  ))
+
+##	retrieve (f_tache_entree = sum(ifnull(ENTREE_TACHES_PROF.nb_tache ,0.0)
+##		  where
+##		  ENTREE_TACHES_PROF.no_session = f_no_session  and
+##		  ENTREE_TACHES_PROF.no_emp = f_no_emp   and
+##		  ENTREE_TACHES_PROF.flag_off  != '2' ))
+
+	compute w_pourc_tot = w_pourc + f_tache_donne + f_tache_ant +
+		f_tache_entree + f_charg_donne + f_tache_contrat .
+
+	move w_pourc_tot  to ww_pourc_tot.
+
+	move spaces to message_sup.
+ 	move f_no_session to compt_ses.
+  	move ww_pourc_tot to compt_pourc_t.
+ 	move message_tach to message_sup.
+##	prompt (message_sup ,poubelle)
+	continue.
+121ANT_EXIT.     EXIT.
+
+
+122_TRAIT_OFFRE_CRS_GR.
+##	retrieve (f_ind_superv=OFFRE_CRS_GR.ind_superv,
+##		  f_ind_niveau = OFFRE_CRS_GR.ind_niveau,
+##		  f_ind_ratio_s = OFFRE_CRS_GR.ind_ratio_s,
+##		  f_fact_ratio_s = OFFRE_CRS_GR.fact_ratio_s,
+##		  f_nb_inscrits = OFFRE_CRS_GR.nb_inscrits,
+##		  f_code_sta_offre=OFFRE_CRS_GR.code_sta_offre)
+##		where
+##			offre_crs_gr.no_session=f2_no_session and
+##			offre_crs_gr.sigle_cours=f_sigle_cours and
+##			offre_crs_gr.grp_cours=f_grp_cours
+122_EXIT.     EXIT.
+
+
+123_TRAIT_NB.
+##	retrieve (w_nb_superv = sum(ifnull(supervise.nb_superv ,0.0)
+##		where
+##			supervise.no_session = f2_no_session  and
+##			(supervise.no_emp != f_no_emp or
+##  (supervise.no_emp = f_no_emp  and supervise.code_ens != f_anc_code_ens)) and
+##			supervise.sigle_cours = f_sigle_cours and
+##			supervise.grp_cours = f_grp_cours ))
+
+##	retrieve (w_nb_etud = sum(ifnull(contrat.nb_etudiants ,0.0)
+##		where
+##			contrat.sigle_cours = f_sigle_cours and
+##			contrat.grp_cours = f_grp_cours and
+##			contrat.no_session = f2_no_session  and
+##			(contrat.phase = "P" or contrat.phase = "V")  and
+##		   (contrat.etat_cours = "1"  or contrat.etat_cours = " ") ))
+123_EXIT.     EXIT.
+
+
+123A_TRAIT.
+	move 0 to w_nb_web.
+##      retrieve (w_nb_web = sum(ifnull(ENTREE_TACHES_PROF.nb_superv ,0.0)
+##                where
+##                ENTREE_TACHES_PROF.no_session = f2_no_session  and
+##                ENTREE_TACHES_PROF.sigle_cours = f_sigle_cours  and
+##                ENTREE_TACHES_PROF.grp_cours = f_grp_cours AND
+##                ENTREE_TACHES_PROF.flag_off != '2' ))
+123A_EXIT.     EXIT.
+
+
+160_RETRIEVE_DEPT.
+	move spaces to f_no_dept.
+##	retrieve (f_no_dept=cours.no_dept,
+##		  f_nb_credits = cours.nb_credits)
+##	   where
+##		cours.sigle_cours=f_sigle_cours
+160_EXIT.     exit.
+
+
+171_RECUPER_PARTIELLE.
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_190", BY REFERENCE poubelle
+	if poubelle not = "o"  and  not = "O"  and not = "n"  and  not = "N"
+	then
+		go to 171_exit
+	end-if.
+
+	move 0 to finboucle_1.
+171_exit.     exit.
+
+
+
+175_MODIFER_CLASSIFICATION.
+
+	if f_no_session >= "20183"
+	then
+		go to 175_exit
+	end-if.
+
+	move 0 to cpt_contrat.
+	move  0.00 to f_new_pnt f_old_pnt .
+	move  0.00 to ff_pnt_trim  f_new_pnt_session  f_new_pnt_session_tache.
+	move  0.00 to f_old_pnt_session  f_old_pnt_session_tache.
+	move spaces to f_pnt_trim f_pnt_tach f_old_cl_ech f_new_classe_echelon.
+
+	perform 110_cherche_dans_activites_ss thru 110_exit.
+	if rcount2 = 1   then
+	   if f_pnt_trim  not = "N"   then
+		perform 176_cherche_contrat thru 176_exit
+		if cpt_contrat < 0 or = 0 then
+			move  1.00 to ff_pnt_trim
+		else
+			move 0 to cpt_contrat
+		end-if
+	   end-if
+
+	   if f_pnt_tach  = "N"   then
+		move  0.00 to ff_pourc_superv
+	   end-if
+
+	else
+##	      	message "** Aucun pointage de modifier **"
+##	      	sleep 2
+	      	go to 175_exit
+	end-if.
+
+	move 0 to f_old_pnt cpt_exist.
+##      retrieve (f_old_cl_ech = classification_cc_archive.classe_echelon,
+##		  f_old_pnt_session_tache = classification_cc_archive.pnt_session_tache,
+##                f_old_pnt_session = classification_cc_archive.pnt_session,
+##                f_old_pnt = classification_cc_archive.pnt)
+##                 where
+##                 classification_cc_archive.no_emp = f_no_emp.
+##	inquire_equel(cpt_exist =rowcount).
+
+        move spaces to f_code_dip .
+##	retrieve (f_code_dip=possede.code_dip )
+##              where
+##                      possede.no_emp=f_no_emp and
+##                      possede.dat_cert != ''
+##                      sort by #f_code_dip:a
+	perform 999_RIEN.
+
+	if ind_maj = 'E' and f_old_cl_ech = ' ' and cpt_exist = 0  then
+            move spaces to f_mess
+	    move f_old_pnt to w_old_p
+	    string "**Ancien échelon: " delimited by size,
+                f_old_cl_ech delimited by size,
+" ** pointage: """ delimited by size,
+                w_old_p delimited by size
+""" ** AUCUNE MODIFICATION **" delimited by size
+		into f_mess
+##	    message f_mess
+##	    sleep 3
+		go to 175_exit
+	end-if.
+
+
+        if f_old_cl_ech = ' ' and cpt_exist = 0
+        then
+	   if f_code_dip(1:1)  not = '3'  or f_code_dip(1:1) not = '4'   then
+		move 'B01' to ff_classe_echelon
+
+	   else
+		if  f_code_dip(1:1) = '3'   then
+			move 'M01' to ff_classe_echelon
+	   	else
+			move 'D01' to ff_classe_echelon
+		end-if
+	   end-if
+
+	   move ff_classe_echelon to f_new_classe_echelon
+	   compute f_new_pnt = ff_pourc_superv + ff_pnt_trim
+##         append to classification_cc_archive(
+##                      no_emp=f_no_emp,
+##                      classe_echelon = ff_classe_echelon ,
+##                      pnt_session_tache = ff_pourc_superv,
+##                      pnt_session = ff_pnt_trim ,
+##                      pnt = ff_pourc_superv + ff_pnt_trim,
+##			date_maj=f_dat_maj ,code_usager=f_code_usager)
+
+            move spaces to f_mess
+	   move f_old_pnt to w_old_p
+	   move f_new_pnt to w_new_p
+
+	    string "**Anc. échel.: " delimited by size,
+                f_old_cl_ech delimited by size,
+" /pointage: """ delimited by size,
+                w_old_p delimited by size
+""" **Nouv. échel.: " delimited by size,
+                f_new_classe_echelon delimited by size,
+" /pointage: """ delimited by size,
+                w_new_p delimited by size
+""" " delimited by size
+into f_mess
+##	    message f_mess
+##	    sleep 3
+
+	    go to 175_exit
+	end-if.
+
+	if ind_maj = 'E'
+	then
+		move f_old_cl_ech to f_new_classe_echelon
+		subtract ff_pourc_superv from f_old_pnt_session_tache
+			giving f_new_pnt_session_tache
+
+		if cpt_contrat = 0 and ff_pnt_trim = 1.00   then
+			subtract ff_pnt_trim from f_old_pnt_session
+				giving f_new_pnt_session
+		else
+			move f_old_pnt_session to f_new_pnt_session
+		end-if
+	end-if.
+
+	if ind_maj not = 'E'
+	then
+	    move f_old_cl_ech to f_new_classe_echelon
+
+	    if f_anc_pourc_superv not = ff_pourc_superv   then
+	      if (f_anc_pourc_superv = 0.000 and ff_pourc_superv > 0.000)  then
+		compute f_new_pnt_session_tache =
+			ff_pourc_superv + f_old_pnt_session_tache
+	      else
+		subtract f_anc_pourc_superv from f_old_pnt_session_tache
+			giving f_new_pnt_session_tache
+		compute f_new_pnt_session_tache =
+			ff_pourc_superv + f_new_pnt_session_tache
+	      end-if
+	    end-if
+
+	    if cpt_contrat = 0 and ff_pnt_trim = 1.00   then
+		compute f_new_pnt_session = ff_pnt_trim + f_old_pnt_session
+	    else
+		compute f_new_pnt_session = f_old_pnt_session
+	    end-if
+	end-if.
+
+	compute f_new_pnt = f_new_pnt_session + f_new_pnt_session_tache .
+	PERFORM 177_NEW_CLASSE_ECHELON THRU 177_EXIT.
+
+##	replace classification_cc_archive(classe_echelon=f_new_classe_echelon,
+##			pnt_session_tache = f_new_pnt_session_tache ,
+##			pnt_session = f_new_pnt_session,
+##			pnt = f_new_pnt,
+##			date_maj=f_dat_maj ,code_usager=f_code_usager)
+##              where
+##                      classification_cc_archive.no_emp = f_no_emp.
+
+	move spaces to f_mess
+	move f_old_pnt to w_old_p
+	move f_new_pnt to w_new_p.
+
+	    string "**Anc. échel.: " delimited by size,
+                f_old_cl_ech delimited by size,
+" /pointage: """ delimited by size,
+                w_old_p delimited by size
+""" **Nouv. échel.: " delimited by size,
+                f_new_classe_echelon delimited by size,
+" /pointage: """ delimited by size,
+                w_new_p delimited by size
+""" " delimited by size
+into f_mess .
+##	    message f_mess
+##	    sleep 3
+175_EXIT.   EXIT.
+
+
+176_CHERCHE_CONTRAT.
+##	retrieve (cpt_contrat =count(contrat.sigle_cours
+##		   where  contrat.no_emp = f_no_emp  and
+##			 contrat.no_session = f_no_session and
+##			 contrat.sigle_cours  != f_sigle_cours and
+##			 (cours.sigle_cours = contrat.sigle_cours)
+##		 ))
+	perform 999_RIEN.
+
+	if cpt_contrat > 0  then
+		go to 176_exit
+	end-if.
+
+##	   retrieve (cpt_contrat =count(contrat.sigle_cours
+##		   where  contrat.no_emp = f_no_emp  and
+##			 contrat.no_session = f_no_session and
+##			 contrat.sigle_cours != f_sigle_cours and
+##			 (activites_ss.sigle_act_ss = contrat.sigle_cours
+##			      and activites_ss.point_ses != 'N')
+##		 ))
+
+	if cpt_contrat > 0  then
+		go to 176_exit
+	end-if.
+
+##	retrieve (cpt_contrat =count(contrat.sigle_cours
+##		   where  contrat.no_emp = f_no_emp  and
+##			 contrat.no_session = f_no_session and
+##			 contrat.sigle_cours != f_sigle_cours and
+##			 (activites_cc.sigle_act_cc = contrat.sigle_cours
+##			      and activites_cc.point_ses != 'N')
+##		 ))
+176_EXIT.   EXIT.
+
+
+177_NEW_CLASSE_ECHELON.
+	move spaces to f_nouv_classe_echelon.
+##      retrieve (f_nouv_classe_echelon = salaire_cc.classe_echelon)
+##       where  salaire_cc.no_session = f_no_session
+##	  and left(salaire_cc.classe_echelon,1) = left(f_new_classe_echelon,1)
+##	  and (f_new_pnt >= salaire_cc.pnt_min )
+##	  and (f_new_pnt <= salaire_cc.pnt_max ) .
+
+	if f_nouv_classe_echelon  not = '   ' and
+	   f_nouv_classe_echelon  not = f_new_classe_echelon
+	then
+		move f_nouv_classe_echelon to f_new_classe_echelon
+	end-if.
+177_EXIT.   EXIT.
+
+
+180D_RETRIEVE_ENTREE_TACH.
+	move 0 to resultat.
+	move 0 to w_nb_web.
+##      retrieve (w_nb_web = sum(ifnull(ENTREE_TACHES_PROF.nb_superv ,0.0)
+##	   where  ENTREE_TACHES_PROF.no_emp = f_no_emp  and
+##                ENTREE_TACHES_PROF.no_session = f_no_session  and
+##                ENTREE_TACHES_PROF.sigle_cours = f_sigle_cours  and
+##                ENTREE_TACHES_PROF.grp_cours = f_grp_cours AND
+##                ENTREE_TACHES_PROF.code_ens = f_code_ens ))
+	perform 999_RIEN.
+	if w_nb_web not = f_nb_superv    then
+		move 1 to resultat
+	end-if.
+
+	move 0 to w_nb_jumel_etud .
+##      retrieve (w_nb_jumel_etud =
+##		sum(ifnull(jumel_etud_ens.nb_superv ,0.0)
+##	   where  jumel_etud_ens.no_emp = f_no_emp  and
+##                jumel_etud_ens.no_session = f_no_session  and
+##                jumel_etud_ens.sigle_cours = f_sigle_cours  and
+##                jumel_etud_ens.grp_cours = f_grp_cours AND
+##		  jumel_etud_ens.type_ens = 'A' ))
+	perform 999_RIEN.
+	if w_nb_jumel_etud  not = f_nb_superv    then
+		move 1 to resultat
+	end-if.
+180D_EXIT.   EXIT.
+
+180v_verif_contrat.
+        move 0 to rcount.
+##      retrieve (rcount=count(contrat.sigle_cours
+##                      where
+##                      contrat.no_session=f_no_session   and
+##                      contrat.sigle_cours=f_sigle_cours  and
+##                      contrat.grp_cours=f_grp_cours  and
+##                      contrat.no_emp=f_no_emp  and
+##                      contrat.code_ens = f_code_ens))
+        perform 999_RIEN.
+180v_exit. exit.
+
+222_RETRIEVE_STA_ENS.
+	move spaces to ff_no_session.
+##	retrieve (f_code_sta_ens = a_un_sta_ens.code_sta_ens,
+##		ff_no_session = a_un_sta_ens.no_session)
+##		where
+##		a_un_sta_ens.no_emp = f_no_emp  and
+##		ff_no_session <= f_no_session
+##		sort by #ff_no_session:d
+##	{
+		move ff_no_session to masession
+		move f_code_sta_ens to moncode
+##		endretrieve
+##	}
+222_EXIT.	exit.
+
+
+999_RIEN.
+	continue.
+

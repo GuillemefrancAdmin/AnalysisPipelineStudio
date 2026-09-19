@@ -1,0 +1,381 @@
+<?
+/***********************************************************************************************************************
+	
+  Sigare
+  Service de l'informatique UQAC 2005
+
+  Auteur:       Serge Lambert
+ 
+  Fichier:      sydre/insere_result.html
+                                                                                                                                  
+  Description:  Cette page permet d'insérer dans la base de donnée, les résultats des 
+		étudiants d'un cours-groupe entrés par la page entree_result.html . Si les
+		résultats sont entrés officiellement, un snaoshot des résultats est 
+		enregistré sur le VXCHB2 dans le répertoire [g031z.sources.resultats] 
+
+  Modification:
+
+  2013-01-21 S.G. C2: 20703 / Duplicate insert on fait un select count dans entree_resultats, si count=0 on insert sinon on update
+  2011-06-16 S.L. Changer le courriel à slambert@uqac.ca pour sigare@uqac.ca
+  27 avril 2010		M.B. Problème lié au croisement avec epurins_cp (not exists... )
+  28 janvier 2004 M.B. corriger bogues pour autres que prof (departements, modules, hors-campus, regis, dba, ...)
+  27 janvier 2004 M.B. Si département 4 mail à s2d4
+     Envoyer le mail aux secrétaires du dépt. du cours et
+     non du prof.
+  03 octobre 2003 N.P. Possibilité d'officialisée les cotes plusieurs fois
+  22 juillet 2003 N.P. Standardisation    
+
+************************************************************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fonctions
+include ($fonctions_dre);
+
+//inclure les fichiers importants avant le header
+include($request_var); 		//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//Page imprimable
+$pageAImprimer=false;
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "";
+
+// Adresse pour actualiser la page
+$url_actualise = "entree_result.html?" . $QUERY_STRING;
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+
+// Redirection si $acces = 1	                      *
+if ($acces == 1){
+	include ($ferme_base);
+	Header("Location: " . $url_actualise);
+	exit;
+}
+
+// *****************************************************************
+			//affichage de la page
+// ******************************************************************
+
+// Définition de toutes les variables passées en POST
+while(list($key,$value)=each($_POST))
+{
+	if(substr($key, 0, 5) != "Hidde" and substr($key , -2, 2) != "FF" and !eregi("trans_mode|check_note|sigle|session1|groupe",$key)) 
+		$table[$key] = $value;
+	else
+		$$key = $value;
+}
+
+// Initialisation des variables
+$pasFtp=false;
+$no_session = $Hidden1;
+$sigle = $Hidden2;
+$grp_cours = $Hidden3;
+$nb_iter = $Hidden4;
+$type_enreg = $Hidden5;
+$no_employe = $Hidden6;
+$officiel_reg = $Hidden7;
+$officiel_prof = $Hidden8;
+$non_jumel = $Hidden9;
+
+((substr($matricule,0,2) == 'G0') || (substr($matricule,0,2) == 'g0')) ? $type = " " : $type = "enseignant";
+
+// ?????
+$sql = "set lockmode session where readlock = shared";
+$sigare->executeSql($sql);
+
+// Si toutes les notes sont enregistrées officiellement, rediriger vers deja_entres.html
+if ($officiel_reg || $officiel_prof) 
+{
+	$_SESSION["acces"] = 1;
+	
+	include ($ferme_base);
+	$url="deja_entres.html";
+	header("Location: $url");
+	exit;
+}
+
+// Si on a une supervision, on doit vérifier dans la table jumel_etud_ens
+if($superviseR && $type == 'enseignant')
+	$jumel_ens = "and r.cdperm in (select j.cdperm ".
+			     "from jumel_etud_ens j ".
+				 "where j.no_session = '$no_session' and j.sigle_cours = '$sigle' ".
+				 "and j.grp_cours = '$grp_cours' and j.no_emp = '$no_employe') ";
+else
+	$jumel_ens = "";
+
+//si cours non jumelé
+if ($non_jumel)
+	$crs_jumel = "and r.cdperm NOT IN (select j.cdperm from jumel_etud_ens j where ".
+	             "r.sigle_cours = j.sigle_cours and r.grp_cours = j.grp_cours ".
+	             "and r.no_session = j.no_session) ";	
+
+// On supprime toutes les entrées de entree_resultats
+$sql = "delete from entree_resultats r ".
+	   "where r.no_session = '$no_session' and r.sigle_cours = '$sigle' and r.ind_off = '0' ".
+	   "and r.grp_cours = '$grp_cours' " . $jumel_ens ;
+
+//si cours non jumelé
+if ($non_jumel)
+	$sql = "delete from entree_resultats r ".
+	       "where r.no_session = '$no_session' ".
+	       "and r.sigle_cours = '$sigle' and r.grp_cours = '$grp_cours' ". 
+	       "and r.ind_off = '0' ".
+	       "and r.cdperm NOT IN (select j.cdperm from jumel_etud_ens j where ".
+	       "r.sigle_cours = j.sigle_cours and r.grp_cours = j.grp_cours ".
+	       "and r.no_session = j.no_session) ";
+   		   
+$sigare->executeSql($sql);
+
+// Partie pour la création d'un snapshot
+$nomFich=$no_session."_".$sigle."_".$grp_cours."_".$matricule.".txt";
+
+// Si l'enregistrement est officiel, ouvrir un fichier pour entrer les snapshots
+if ($type_enreg != "temp") 
+{
+	if(!$fich= fopen($path_app . "Fichiers/".$nomFich,"w")) {
+		$url=$erreur_fichier;
+		include ($ferme_base);
+		header("Location: $url");
+		exit;
+	};	
+}
+
+
+// Ajouter les nouvelles notes dans entree_resultats
+$sql = "insert into entree_resultats ".
+	   "(no_session, sigle_cours, grp_cours, cdperm, ".
+	   "resultat_crs,ind_off,faib_francais) values(";
+$sigare->autoCommit(false);
+
+//
+// C2 20703 - Duplicate Index, meme si on delete avant, semble planter quand même.
+// On fait un select count(*) si count=0 on insert sinon on fait rien
+// 
+$cpt=0;
+
+// Pour chaque etudiant, enregistrer la note
+while (list ($cdperm, $resultat_crs) = each($table)) 
+{
+	if (trim($resultat_crs) != ""){
+	
+		$cd_perm_tmp[] = $cdperm;
+		$cdperm1 = $cdperm . "FF";
+		
+		$sqlCount = "select count(*) as row_count from entree_resultats where no_session='$no_session' and sigle_cours='$sigle' and grp_cours='$grp_cours' and cdperm='$cdperm'";
+		$sigare->executeSql($sqlCount);
+		$sigare->recordSuivant();    
+		$cpt = $sigare->Record["row_count"];
+		if ($cpt==0) 
+		{
+			$sql1 = "'$no_session', '$sigle', '$grp_cours', '$cdperm', '$resultat_crs', '" .
+			(($type_enreg == "temp") ? "0" : "1") . "', '" . (($$cdperm1 == "OK") ? "F" : " ") . "')";
+			$sigare->executeSql($sql . $sql1);
+			echo $sql . $sql1;
+		}
+		/*
+		else
+		{
+			$sqlUpdate = "update entree_resultats set resultat_crs='$resultat_crs', ind_off='" . (($type_enreg == "temp") ? "0" : "1") . "', faib_francais='" . (($$cdperm1 == "OK") ? "F" : " ") . "' where no_session='$no_session' and sigle_cours='$sigle' and grp_cours='$grp_cours' and cdperm='$cdperm'";
+			$sigare->executeSql($sqlUpdate);
+			echo $sqlUpdate;
+		}
+		*/
+	}
+}
+$sigare->commit();
+$sigare->autoCommit(true);
+
+
+// Si l'enregistrement est temporaire, rediriger vers entree_ok.html
+if ($Hidden5 == "temp") 
+{
+	$_SESSION["acces"] = 1;
+	
+	include ($ferme_base);
+	$url="entree_ok.html?sigle=" . $sigle . "&session1=" . $no_session . "&groupe=" . $grp_cours;
+	header("Location: $url");
+	exit;
+} 
+else 
+{
+	if ($type == "enseignant")
+	{		
+		// Selection des informations sur le prof
+
+		$sql = "select nom_emp, prenom_emp from employe where no_emp = '$no_employe'";
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+		$nom_employe = trim($sigare->Record["prenom_emp"]) . " " . trim($sigare->Record["nom_emp"]);
+		$texte="L'entrée des résultats pour l'enseignant: $nom_employe pour le cours: $sigle groupe: $grp_cours à la session $no_session a été effectuée officiellement.\n\n";
+	}
+	else
+	{
+		// Selection des informations de l'employé(e)
+
+		$sql = "select nom_emp = nom_usager from tmvusager where code_usager = lowercase('$matricule')";
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant();
+		$nom_employe = trim($sigare->Record["nom_emp"]);
+		$texte="L'entrée des résultats par $nom_employe pour le cours: $sigle groupe: $grp_cours à la session $no_session a été effectuée officiellement.\n\n";
+	}
+	
+	
+	// Définition du sujet et du texte du email
+	$objet="Entrée officielle de: " .($nom_employe != "" ? $nom_employe : $matricule). " pour le cours: $sigle groupe: $grp_cours à la session: $no_session";
+	
+	/* D'autres en-t&ecirc;tes : errors, From cc's, bcc's, etc */
+	$headers = "From: SIGARE <sigare@uqac.ca>\r\n";
+	
+
+    	
+	// On va chercher toutes les nouvelles notes entrées pour remplir le email et le snapshot
+	// Si c'est une supervision, et que le type = 'enseignant' on va dans jumel_etud_ens
+    if ($superviseR && $type=='enseignant')
+    	$sql = "select distinct e.cdperm, r.resultat_crs, r.faib_francais from 
+				entree_resultats r, etudiant e, jumel_etud_ens j where r.no_session = '$no_session' 
+				and r.sigle_cours = '$sigle' and r.grp_cours = '$grp_cours' and
+				e.cdperm = r.cdperm and j.no_session = r.no_session and j.sigle_cours = r.sigle_cours
+        		and j.grp_cours = r.grp_cours and j.cdperm = r.cdperm 
+        		and j.no_emp = '$no_employe'";
+    else
+    	$sql = "select e.cdperm, r.resultat_crs, r.faib_francais from 
+				entree_resultats r, etudiant e where r.no_session = '$no_session' 
+				and r.sigle_cours = '$sigle' and r.grp_cours = '$grp_cours' and
+				e.cdperm = r.cdperm ";
+	
+	//si cours non jumelé
+	if ($non_jumel)
+		$sql = "select e.cdperm, r.resultat_crs, r.faib_francais ".
+		       " from entree_resultats r, etudiant e ".
+	               "where r.no_session = '$no_session' ".
+	               "and r.sigle_cours = '$sigle' and r.grp_cours = '$grp_cours' ". 
+		       "and e.cdperm = r.cdperm ".
+		       "and r.cdperm NOT IN (select j.cdperm from jumel_etud_ens j where ".
+		       "r.sigle_cours = j.sigle_cours and r.grp_cours = j.grp_cours ".
+		       "and r.no_session = j.no_session) ";     
+	$sigare->executeSql($sql);
+	
+	// Enregistrement du snapshot
+	while ($sigare->recordSuivant()) 
+	{
+		$cdperm=$sigare->Record["cdperm"]; 
+		$resultatCrs=$sigare->Record["resultat_crs"]; 
+		$faibFrancais=$sigare->Record["faib_francais"]; 
+		$rec = "$cdperm:$resultatCrs:$faibFrancais\n";
+		for ($i = 0;$i <= count($cd_perm_tmp);$i++)
+		{
+			if ($cdperm == $cd_perm_tmp[$i])
+				$texte = $texte . $cdperm ."\n";
+		}
+		
+		fwrite($fich,$rec);
+	}
+
+	// Fermeture du fichier et de la connexion FTP
+    fclose($fich);
+	
+    	/* NOUVELLE PASSERELLE SUR SD-PASSA DSAVOIE 17-01-2017 */			
+	//if(eregi("localhost|wdev|132.212.4",$_SERVER["SERVER_NAME"]))
+	if($is_dev)
+	{
+	 	$ftp_user = "ftp-web-test";
+	 	$ftp_pass = "bae!1fTb1$7787dcf";
+	}
+	else
+	{
+		$ftp_user = "ftp-web";
+		$ftp_pass = "eee!1fdb1$7707dcf";
+	}
+						
+	$ftp_server_win="sd-passabe.uqac.ca";
+	$connection_win=ftp_connect($ftp_server_win);
+	if (!$connection_win)			
+		mail("sigare@uqac.ca","prob. snapshot résultats","Problème de connection sur sd-passabe.uqac.ca pour snapshot résultats (sydre/insere_result.html)");	
+	else
+	{
+		$login = ftp_login($connection_win,$ftp_user,$ftp_pass);
+	 	
+		if ($login)
+		{	
+			$localFich = $path_app . "Fichiers/".$nomFich;
+			
+			// Activation du mode passif
+			ftp_pasv($connection_win, true);
+			
+			$f="sydre/" . $nomFich;
+			
+			//Insérer un rand() dans le nom du fichier pour les différencier						
+			$fichier = substr($f,0, strlen($f)-4) . "_" . rand() . substr($f,strlen($f)-4);
+			
+			ftp_put($connection_win,$fichier,$localFich,FTP_ASCII);			
+			unlink($localFich);
+		}
+		else					
+			mail("sigare@uqac.ca","prob. snapshot résultats","Problème de login sur sd-passabe.uqac.ca pour snapshot résultats (sydre/insere_result.html)");	
+			
+		ftp_close($connection_win);
+						 	 
+	}
+	/* FIN DE NOUVELLE PASSERELLE SUR SD-PASSA */
+    	
+    	
+    	
+	// Envoi de tous les emails au bon destinataire
+	mail("sigare@uqac.ca","$objet","$texte","$headers");
+	if ($mail_enabled)mail("$email","$objet","$texte","$headers");
+	if ($mail_enabled)mail("rtrancha@uqac.ca","$objet","$texte","$headers");
+	
+	if (strtoupper(substr($matricule,0,1))!="G") 
+	{
+		//$sql="select no_dept from departement d, employe e where
+		//	  e.no_emp = '$matricule' and e.no_uni_adm = d.no_uni_adm";
+		$sql="select no_dept from cours where sigle_cours = '$sigle'";
+		$sigare->executeSql($sql);
+		while($sigare->recordSuivant()) 
+		{
+			$no_dept_mail=$sigare->Record["no_dept"];
+		}
+		$secretaireDept= "sd$no_dept_mail";
+		if ($no_dept_mail == '4') $secretaireDept = "s2d$no_dept_mail"; 
+		if ($mail_enabled)mail("$secretaireDept@uqac.ca","$objet","$texte","$headers");
+	}
+
+	$_SESSION["acces"] = 1;
+
+	// Redirection vers bordereauOfficiel.html
+	$url="bordereauOfficiel.html?sigle=" . $sigle . "&session1=" . $no_session . "&groupe=" . $grp_cours . "&no_employe=" . $no_employe . "&non_jumel=" . $non_jumel;
+	include ($ferme_base);
+	header("Location: $url");
+}
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

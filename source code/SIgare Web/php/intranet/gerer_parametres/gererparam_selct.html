@@ -1,0 +1,231 @@
+<?
+/***********************************************************************************************************************
+
+  Système : Sigare
+
+
+  @Date: 2008/07/19 17:01:26
+  @author Martin Desmeules
+  @copyright Service de l'informatique UQAC 2008
+
+
+
+  Description: Cette page permet de sélectionner la section de paramètres que l'on veut gérer
+
+  Modifications:
+
+
+
+************************************************************************************************************************/
+
+/******************************************************************
+		Initialisation des paramètres initiaux de la page
+******************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+// Inclure le fichier de gestion des erreurs
+include("../include/gestion_erreur.inc");
+
+
+// Inclure le fichier de gestion de la sécurité
+include("../include/securite_page.inc");
+
+
+//titre
+$titrePage = "Gestion des paramètre du système SIGARE";
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+
+//lien version imprimable
+$page = "";
+
+
+
+
+//Déclaration de variables globales pour la page
+
+/******************************************************
+	Initilialisation de la page pour la première fois
+*******************************************************/
+//récupération des valeurs du formulaire de critères de recherche
+//Définir dans une constante l'adresse de la page
+
+$sProfilUtilisateur = LireCategorieUsager($_SESSION["matricule"]) ;
+
+
+
+
+
+
+/***********************************************************************
+* fonction LireCategorie
+*
+* Desc : Cette fonction permet de generer le tableau contenant les
+* trimestres récents
+************************************************************************/
+function LireCategorieUsager($sMatricule)
+{
+	global $sigare;
+
+	$sMatriculeMin=strtolower($sMatricule);
+	$sql ="select t.co_categ
+				from tmvusgcateg t
+				where t.code_usager = '$sMatriculeMin'";
+
+
+	$sigare->executeSql($sql);
+	if($sigare->recordSuivant())
+		return $sigare->Record["co_categ"];
+	else
+		die("<br><br> il ya un problème avec la requête : LireCategorieUsager ");
+
+}
+
+
+
+
+/************************************************************************
+*************************************************************************
+
+AFFICHAGE DE LA PAGE
+
+************************************************************************
+************************************************************************/
+
+?>
+
+ <link rel="StyleSheet" type="text/css" href="<?=$url_app . "css/commun.css";?>">
+
+<center>
+<h2>Gestion des param&egrave;tres de SIGARE</h2>
+</br>
+</br>
+
+<?
+// Ce Bloc sert à afficher les erreurs dans le haut de la page
+AfficherErreur();
+?>
+
+<form name="formselct" action="securise_selct.html<?= $sParametre?>"  method="post" >
+
+<table cellpadding="3" cellspacing="0"  border="0" width="100%">
+		<tr>
+			<td>
+			<table cellpadding="3" cellspacing="0" width="100%" border="0">
+			  <tr>
+				<td  colspan=3 class="grandgras">
+					Gérer	
+				</td>
+			   </tr>
+				
+				<? if ($sProfilUtilisateur =="DBA")
+				{
+				?>
+				<tr>
+					<td class="fondbp">
+						<a class "paspiregras" href="securise_selct.html"> Les param&egrave;tres de s&eacute;curit&eacute; d'un formulaire HTML(DBA seulement)</a>
+					</td>
+				</tr>
+				<?
+				}?>
+
+				<tr>
+					<td>
+						<a class="paspiregras" href="gererparamsession_selct.html"> Les param&egrave;tres des trimestres</a>
+					</td>
+				</tr>
+				<tr>
+					<td class="fondbp">
+						<a class "paspiregras" href="gererparamdivers_editer.html"> Les param&egrave;tres divers de SIGARE</a>
+					</td>
+				</tr>
+				<tr>
+				<td  colspan=3 class="grandgras">
+					Consulter	
+				</td>
+			   </tr>
+				
+				
+				<tr class="fondbp">
+					<td >
+						<a class "paspiregras" href="gererparamsession_consulter.html"> Les param&egrave;tres des trimestres</a>
+					</td>
+				</tr>
+				<tr>
+					<td>
+						<a class "paspiregras" href="gererparamdivers_consulter.html"> Les param&egrave;tres divers de SIGARE</a>
+					</td>
+				</tr>
+
+			</table>
+			</td>
+		</tr>
+		<tr>
+			<td>
+				<br>
+
+			</td>
+		</tr>
+		<tr>
+			<table cellpadding="3" cellspacing="0" width="100%" border="0">
+				<tr>
+					<td width="50%">
+						<input type="button"  name="cmdAnnuler" align="left" value="Retourner au menu SIGARE" onclick="self.location.href='../fenetre_princ.html'">
+					</td>
+
+				</tr>
+			</table>
+		</tr>
+
+</table>
+
+
+</form>
+
+<?
+//Ce bloc sert à mettre les erreurs en évidences
+AfficheChampsErreur();
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

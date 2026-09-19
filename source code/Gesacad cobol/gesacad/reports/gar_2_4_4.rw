@@ -1,0 +1,163 @@
+/*************************  MODIFICATIONS        ************************
+*
+* 2005-05-16 (FT) Ajouter un paramètre pour permettre d'imprimer le NAS ou 
+*	le trimestre D'EXPIRATION DE LA CARTE DE BIBLIO. ($COD1) 
+* 04-04-01	A.D.	- Ajustement de la longueur du rapport de
+*				  61 à 49 pour permettre l'impression en
+*				  format PDF.
+*
+* 99-06-23	A.D.	- Ajout de 2 caractères à l'année lors 
+*				  de l'impression
+************************************************************************/
+   /* 
+      GAR_2_4_4 - LISTE DES CHARGÉS DE COURS OU DES SUPERVISEURS
+		  AVEC POINTAGE
+
+      Paramètre: 
+	TAB_1  --> nom de la table temporaire contenant la sélection 
+      	COD1   --> liste avec le # d'ass. soc. ou le trim. d'expir. de la carte 
+		   de biblio.
+      ===============================================================
+   */
+
+.name 	GAR_2_4_4
+.output gar_2_4_4.lis
+.pl 49
+.rm 132
+
+.setup
+   set lockmode session where readlock=nolock;
+
+
+.query
+	retrieve (EMPLOYE.no_emp, 
+            	  EMPLOYE.nom_emp, 
+		  EMPLOYE.prenom_emp,
+		  EMPLOYE.nas_emp,
+		  employe.session_exp_carte,
+		  EMPLOYE.dat_nais_emp,
+		  EMPLOYE.adr_emp_1,
+		  EMPLOYE.adr_emp_2,
+		  EMPLOYE.adr_emp_3,
+		  EMPLOYE.code_pos_emp,
+		  EMPLOYE.sexe_emp,
+		  EMPLOYE.tel_res_emp,
+		  EMPLOYE.tel_bur_emp,
+		  DEPARTEMENT.desc_dept,
+		  DEPARTEMENT.no_dept,
+		  $tab_1.pnt)		  
+		where 
+			EMPLOYE.no_emp = $tab_1.no_emp   and
+			DEPARTEMENT.NO_DEPT = $tab_1.NO_DEPT
+
+.sort nom_emp, prenom_emp, NO_EMP, NO_DEPT
+.formfeeds
+
+.header	REPORT
+	.newpage 
+
+.header	PAGE
+	.nl   	.pr "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+		.rt .pr "PAGE:" ,page_number(f3)
+
+	.if $tab_1 = "a_un_pnt_sup"
+	.then
+		.nl 	.pr 
+		.CE .PR "SYNDICAT DES SUPERVISEURS DE STAGES"
+		.NL	.PR "(GAR_2_4_4)"
+		.ce .pr  "LISTE DES SUPERVISEURS DE STAGES APPARAISSANT "
+			 "SUR LA LISTE DE POINTAGE"
+
+	.else
+		.nl 	.pr 
+		.CE .PR "SYNDICAT DES CHARGÉES ET CHARGÉS DE COURS"
+		.NL	.PR "(GAR_2_4_4)"
+		.ce .pr  "LISTE DES CHARGÉS DE COURS APPARAISSANT "
+			 "SUR LA LISTE DE POINTAGE"
+	.endif
+
+	.rt .pr  "DATE: " current_date(d'03/02/1901')
+
+	.nl 2 .U .t 1 .pr "MATRICULE" 
+		.t 12 .pr "NOM/ADRESSE" 
+		.t 43 .pr "SEXE/TÉL. RÉS./BUR." 
+
+		.if $cod1 = 'NAS'   .then
+			.t 64 .pr "DATE NAIS./N.A.S."
+		.else
+			.t 64 .pr "DATE NAIS./BIBLIO."
+		.endif
+		.t 83 .pr "POINTAGE"
+		.t 93 .pr "DÉPARTEMENT OU LE POINTAGE EST ACCUMULÉ"
+	.NOU
+
+.head	no_emp
+
+	.if (line_number = 8) .then
+		.nl
+	.endif
+
+	.need 5
+	.nl
+
+	.block
+
+		.t 1 .pr no_emp 
+		.t 12 .pr nom_emp (C0) " "  prenom_emp (C0)
+		.t 43 .pr sexe_emp
+		.t 64 .pr dat_nais_emp(d"03/02/1901")
+
+	.nl
+		.t 12 .PR ADR_EMP_1 (C31)
+		.IF TEL_RES_EMP != "" .THEN
+			.t 45 .pr tel_res_emp
+			.t 43 .pr "(" LEFT (tel_res_emp,3)(c3) ")" 
+			.t 51 .pr "-" right(tel_res_emp,4)
+		.ENDIF
+
+	    .if $cod1 = 'NAS'   .then
+		.IF NAS_EMP != "" .THEN
+			.t 65 .pr nas_emp
+			.t 64 .pr LEFT (nas_emp,3)(c3) "-" 
+			.t 71 .pr "-" right(nas_emp,3)
+		.ENDIF
+
+	    .elseif right(session_exp_carte,1) = '1'  .then
+  		.t 64 .pr 'Carte exp: '.pr 'HIV ' .pr left(session_exp_carte,4)
+	      .elseif right(session_exp_carte,1) = '2'  .then
+  		.t 64 .pr 'Carte exp: '.pr 'ÉTÉ ' .pr left(session_exp_carte,4)
+	      .elseif right(session_exp_carte,1) = '3'  .then
+  		.t 64 .pr 'Carte exp: '.pr 'AUT ' .pr left(session_exp_carte,4)
+	    .endif
+
+	.nl
+		.t 12 .pr adr_emp_2 (C31)
+		.IF TEL_BUR_EMP != "" .THEN
+			.t 45 .pr tel_bur_emp
+			.t 43 .pr "(" LEFT (tel_bur_emp,3)(c3) ")" 
+			.t 51 .pr "-" right(tel_bur_emp,4)
+		.ENDIF
+
+		.IF adr_emp_3 != ""   .THEN
+			.nl .t 12 .pr adr_emp_3 (C31)
+		.ENDIF
+
+	.nl
+		.IF CODE_POS_EMP != "" .THEN
+			.t 12 .pr LEFT (code_pos_emp,3)(c3) "-" 
+			.pr RIGHT(code_pos_emp,3)
+		.ENDIF
+	.top
+
+.detail
+		.t 84 .pr pnt (F6.2)
+		.t 93 .pr desc_dept
+		.nl
+
+.foot	no_emp
+	.bottom
+	.endblock
+
+.footer report
+        .nl 3   .pr "Nombre total : "  count(no_emp)
+

@@ -1,0 +1,470 @@
+<?
+/********************************************************************************
+crée le : 22/10/2009
+par : Samuel Tremblay
+
+Page accessible par le SRH pour permettre de faire l'exclusion de pointages des
+chargés de cours et des superviseurs de stages pour une activité/session/employé
+
+
+MODIFICATIONS : 
+
+	2011-10-31 (DS)  Ajouter la gestion d'une date d'exclusion. Ajout d'un champ dans les tables enlev_a_un_pnt_cc et enlev_a_un_pnt_ss
+
+*********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+
+include("config/config.php");
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+$besoinSigare=1;
+
+/* on rend locales les variables globales*/
+$type=$_REQUEST["type"];
+
+//titre de la page
+$titrePage = "Gestion des exclusions à la liste de pointage";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+// **********************************************
+// *		Fonctions			*
+// **********************************************
+
+//vérifie si la clé existe dans la table
+function verif_existe($cle, $champ, $table, $sigare)
+{
+	$sql = "select count(*) as ".$table."_existe
+		from ".$table."
+		where ".$champ." = '".$cle."'";
+	
+	$sigare->executeSql($sql);
+	
+	$sigare->recordSuivant();
+	
+	if($sigare->Record[$table."_existe"] <= 0 )
+	{
+		return false;
+	}
+	return true;
+}
+
+function recherche($no_emp,$no_session,$sigle_cours,$grp_cours,$date_exclusion ,$type_activite,$type_recherche,$sigare)
+{
+	//supression des critères et résultats relatifs à la dernière recherche
+	unset($_SESSION["no_emp_rech"]);
+	unset($_SESSION["no_session_rech"]);
+	unset($_SESSION["sigle_rech"]);
+	unset($_SESSION["groupe_rech"]);
+	unset($_SESSION["type_activite_rech"]);
+	unset($_SESSION["resultat_rech"]);
+	
+	if( !empty($no_emp))
+	{
+		$where .= " no_emp = '".$no_emp."' ";
+	}
+
+	if( !empty($no_session))
+	{
+		$where .= (!empty($where) ? " and " : "")." no_session = '".$no_session."' ";
+	}	
+	
+	if( !empty($sigle_cours))
+	{
+		$where .= (!empty($where) ? " and " : "")." sigle_cours = '".$sigle_cours."' ";
+	}	
+
+	if( !empty($grp_cours))
+	{
+		$where .= (!empty($where) ? " and " : "")." grp_cours = '".$grp_cours."' ";
+	}
+	
+	if ($type_recherche == "suppression") //$type_recherche == "rech_exclusion" || 
+	{ 
+		if( !empty($date_exclusion))
+		{
+		$where .= (!empty($where) ? " and " : "")." date_exclusion = '".$date_exclusion."' ";
+		}
+	}
+	
+	if(!empty($where))
+	{
+		$where = " where ".$where;
+	}
+	
+	if($type_activite == "cc" || $type_activite == "cc_ss")
+	{
+		/* ajout date_exclusion  */
+		$sql = "select	no_emp, 
+				no_session, 
+				sigle_cours, 
+				grp_cours,".
+				($type_recherche == "rech_exclusion" || $type_recherche == "suppression" ? "date_exclusion," : "")."
+				'cc' as type_pointage
+			from 	".($type_recherche == "rech_activite" || $type_recherche == "ajout" ? "donne" : "enlev_a_un_pnt_cc")." ".
+			$where;
+	}
+	
+	if($type_activite == "ss" || $type_activite == "cc_ss")
+	{
+		/* ajout date_exclusion */
+		$sql .= (!empty($sql) ? "union " : " ").
+			"select	no_emp, 
+				no_session, 
+				sigle_cours, 
+				grp_cours,".
+				($type_recherche == "rech_exclusion" || $type_recherche == "suppression" ? "date_exclusion,"  : "")."
+				'ss' as type_pointage
+			from 	".($type_recherche == "rech_activite" || $type_recherche == "ajout" ? "supervise" : "enlev_a_un_pnt_ss")." ".
+			$where;
+	}
+
+	$sql .= " order by no_session, sigle_cours, grp_cours";
+	
+	$sigare->executeSql($sql);
+	
+	$cpt = 0;
+	while($sigare->recordSuivant())
+	{
+		$resultat_recherche[$cpt]["no_emp"] = $sigare->Record["no_emp"];
+		$resultat_recherche[$cpt]["no_session"] = $sigare->Record["no_session"];
+		$resultat_recherche[$cpt]["sigle_cours"] = $sigare->Record["sigle_cours"];
+		$resultat_recherche[$cpt]["grp_cours"] = $sigare->Record["grp_cours"];
+		if ($type_recherche == "rech_exclusion" || $type_recherche == "suppression")
+		{
+			$resultat_recherche[$cpt]["date_exclusion_vax"] = substr( $sigare->Record["date_exclusion"],5,2).substr( $sigare->Record["date_exclusion"],8,2).substr( $sigare->Record["date_exclusion"],2,2);
+			$resultat_recherche[$cpt]["date_exclusion"] = substr($sigare->Record["date_exclusion"],0,10);
+		}
+		$resultat_recherche[$cpt]["type_pointage"] = $sigare->Record["type_pointage"];
+		$cpt++;
+	}
+	
+	//enregistrement des critères et résultats relatifs à cette recherche
+	$_SESSION["no_emp_rech"] = $no_emp;
+	$_SESSION["no_session_rech"] = $no_session;
+	$_SESSION["sigle_rech"] = $sigle_cours;
+	$_SESSION["groupe_rech"] = $grp_cours;
+	$_SESSION["type_activite_rech"] = $type_activite;
+	if($cpt != 0)
+	{
+		$_SESSION["resultat_rech"] = $resultat_recherche;
+	}
+	
+	return $resultat_recherche;
+} //recherche
+
+// **********************************************
+// *		Récupération des données	*
+// **********************************************
+
+//formattage et initialisation des données reçus par le formulaire html
+$no_emp_exclu = strtoupper(trim($_POST["no_emp_exclu"]));
+$no_session_exclu = strtoupper(trim($_POST["no_session_exclu"]));
+$sigle_exclu = strtoupper(trim($_POST["sigle_exclu"]));
+$groupe_exclu = strtoupper(trim($_POST["groupe_exclu"]));
+$type_action = $_POST["type_action"];
+if(!empty($_POST["type_activite"]))
+{
+	$type_activite = $_POST["type_activite"];
+}
+else
+{
+	$type_activite = "cc_ss";
+}
+
+//initialisations de la chaîne destinée au messages d'erreurs
+$erreur = "";
+$succes = "";
+$annulation = false;
+
+if(!empty($no_emp_exclu))
+{
+	if(($type_action == "suppression" || $type_action == "ajout") &&
+	($no_emp_exclu != ( !isset($_SESSION["no_emp_rech"]) ? $no_emp_exclu : $_SESSION["no_emp_rech"]) ||
+	$no_session_exclu != ( !isset($_SESSION["no_session_rech"]) ? $no_session_exclu : $_SESSION["no_session_rech"])  ||
+	$sigle_exclu != ( !isset($_SESSION["sigle_rech"]) ? $sigle_exclu : $_SESSION["sigle_rech"]) ||
+	$groupe_exclu != ( !isset($_SESSION["groupe_rech"]) ? $groupe_exclu : $_SESSION["groupe_rech"]) ||
+	$type_activite != ( !isset($_SESSION["type_activite_rech"]) ? $type_activite : $_SESSION["type_activite_rech"])))
+	{
+		$erreur .= "L'action à été annulée car :<br>".
+			   "Le résultat de la recherche ne correspondait plus aux critères entrés<br><br>".
+			   "Le formulaire de recherche à été réinitialisé<br>".
+			   "Veuillez recommencer<br>";
+	}
+	else
+	{
+		if(!verif_existe($no_emp_exclu, "no_emp","employe", $sigare))
+		{
+			$erreur .= "Le No. d'employé est invalide.<br>";
+		}
+	
+		if(!empty($no_session_exclu) && !verif_existe($no_session_exclu, "no_session", "sessions", $sigare))
+		{
+			$erreur .= "Le trimestre est invalide.<br>";
+		}
+	
+		if(!empty($sigle_exclu) && !verif_existe($sigle_exclu, "sigle_cours", "cours", $sigare))
+		{
+			$erreur .= "Le sigle est invalide.<br>";
+		}
+	}
+
+	$date_jour = date("Y-m-j");
+	//$date_vax  = substr($date_jour,5,2).substr($date_jour,8,2).substr($date_jour,2,2);
+	if(empty($erreur))
+	{	
+		if($type_action == "ajout")
+		{	
+			$succes .= "Les exclusions suivantes ont été ajoutées : <br /><br>";
+			if($type_activite == "cc" || $type_activite == "cc_ss")
+			{
+				$sql = "insert into enlev_a_un_pnt_cc 
+					(no_emp, no_session, sigle_cours, grp_cours, date_exclusion)
+					values(
+					'".$_SESSION["no_emp_rech"]."',
+					'".$_SESSION["no_session_rech"]."',
+					'".$_SESSION["sigle_rech"]."',
+					'".$_SESSION["groupe_rech"]."',
+					date('today'))";
+				$sigare->executeSql($sql);
+				
+				$succes .= "Liste des CC<br /> # emp. : '".$_SESSION["no_emp_rech"]."' ".
+					"trimestre : '".$_SESSION["no_session_rech"]."' ".
+					"sigle : '".$_SESSION["sigle_rech"]."' ".
+					"groupe : '".$_SESSION["groupe_rech"]."' ".
+					"Date Exclusion : '".$date_jour."'<br>";
+			}
+			
+			if($type_activite == "ss" || $type_activite == "cc_ss")
+			{
+				$sql = "insert into enlev_a_un_pnt_ss 
+					(no_emp, no_session, sigle_cours, grp_cours, date_exclusion)
+					values(
+					'".$_SESSION["no_emp_rech"]."',
+					'".$_SESSION["no_session_rech"]."',
+					'".$_SESSION["sigle_rech"]."',
+					'".$_SESSION["groupe_rech"]."',
+					date('today'))";
+				$sigare->executeSql($sql);
+				
+				$succes .= "<br />Liste des SS<br /> # emp. : '".$_SESSION["no_emp_rech"]."' ".
+					"trimestre : '".$_SESSION["no_session_rech"]."' ".
+					"sigle : '".$_SESSION["sigle_rech"]."' ".
+					"groupe : '".$_SESSION["groupe_rech"]."' ".
+					"Date Exclusion : '".$date_jour."'<br>";
+			}
+		}
+		
+		if($type_action == "suppression")
+		{
+			$succes .= "Les exclusions suivantes ont été supprimées : <br>";
+			foreach($_SESSION["resultat_rech"] as $position => $un_resultat)
+			{
+				if($_POST["case".$position] == "checked")
+				{
+					$sql = "Delete from ".($un_resultat["type_pointage"] == "cc" ? "enlev_a_un_pnt_cc" : "enlev_a_un_pnt_ss" )."
+						where no_emp = '".$un_resultat["no_emp"]."' and
+						ifnull(no_session,'') = '".$un_resultat["no_session"]."' and
+						ifnull(sigle_cours,'') = '".$un_resultat["sigle_cours"]."' and 
+						ifnull(grp_cours,'') = '".$un_resultat["grp_cours"]."' and 
+						ifnull(date_exclusion,'') = '".$un_resultat["date_exclusion_vax"]."'";
+					$sigare->executeSql($sql);
+						
+					$succes .= "Liste des ".strtoupper($un_resultat["type_pointage"]).
+						"<br /> # emp. : '".$_SESSION["no_emp_rech"]."' ".
+						"trimestre : '".$_SESSION["no_session_rech"]."' ".
+						"sigle : '".$_SESSION["sigle_rech"]."' ".
+						"groupe : '".$_SESSION["groupe_rech"]."' ".
+						"Date Exclusion : '".$date_jour."'<br>";
+				}
+			}
+		}
+		
+		if(!empty($type_action))
+		{
+			$resultat_recherche = recherche($no_emp_exclu,$no_session_exclu,$sigle_exclu,$groupe_exclu,$date_vax, $type_activite,$type_action, $sigare);
+			
+			if(empty($resultat_recherche) && ($type_action == "rech_exclusion" || $type_action == "rech_activite"))
+			{
+				$erreur .= "Aucun résultat pour cette recherche<br>";
+			}
+			else
+			{
+				$sql = "Select nom_emp,
+					prenom_emp
+					from employe
+					where no_emp = '".$_SESSION["no_emp_rech"]."'";
+				$sigare->executeSql($sql);
+				$sigare->recordSuivant();
+				$nom_emp = $sigare->Record["prenom_emp"]." ".$sigare->Record["nom_emp"];
+			}
+		}
+	}
+}
+elseif(!empty($_POST))
+{//manque le no_emp
+	$erreur .= "-Le champ 'No. Employé' est obligatoire";
+}
+// ******************************************************
+// *		Début de l'affichage de la page		*
+// ******************************************************
+?>
+
+<style type="text/css">
+	
+input.position_formulaire
+{
+	position:absolute;
+	left:450px;
+}
+
+#style_table table 
+{
+	border-right:1px #333 solid; 
+	border-bottom:1px #333 solid;
+}
+
+#style_table td, #style_table th 
+{
+	border-left:1px #333 solid; 
+	border-top:1px #333 solid; 
+	padding:6px;
+}
+
+#style_table th 
+{
+	text-align:center; 
+	background-color:#999; 
+	font-weight:bold; 
+	border-bottom:2px #333 solid;
+}
+
+message.erreur
+{
+	color: red;
+}
+
+message.succes
+{
+	color: green;
+}
+
+</style>
+
+<h2 align="center"><?=$titrePage;?></h2>
+<message class="erreur"><?=$erreur;?></message><message class="succes"><?=$succes;?></message><br>
+
+<form name='formulaire' action='exclu_pnt_cc_ss.html' method='post'>
+
+	<input type="hidden" name="type_action">
+
+	No. Employé : 
+	<input class="position_formulaire" type="text" name="no_emp_exclu" <?=(empty($_SESSION["no_emp_rech"]) ? "" : "value='".$_SESSION["no_emp_rech"]."'")?>><br>
+	Trimestre : <input class="position_formulaire" type="text" name="no_session_exclu" <?=(empty($_SESSION["no_session_rech"]) ? "" : "value='".$_SESSION["no_session_rech"]."'")?>><br>
+	Sigle : <input class="position_formulaire" type="text" name="sigle_exclu" <?=(empty($_SESSION["sigle_rech"]) ? "" : "value='".$_SESSION["sigle_rech"]."'")?>><br>
+	Groupe : <input class="position_formulaire" type="text" name="groupe_exclu" <?=(empty($_SESSION["groupe_rech"]) ? "" : "value='".$_SESSION["groupe_rech"]."'")?>><br><br>
+	<input class="position_formulaire" type="radio" name="type_activite" value="cc" <?=($_SESSION["type_activite_rech"] == "cc" ? "checked" : "")?>>Charge de cours<br>
+	<input class="position_formulaire" type="radio" name="type_activite" value="ss" <?=($_SESSION["type_activite_rech"] == "ss" ? "checked" : "")?>>Supervision<br>
+	<input class="position_formulaire" type="radio" name="type_activite" value="cc_ss" <?=($_SESSION["type_activite_rech"] == "cc_ss" || empty($_SESSION["type_activite_rech"]) ? "checked" : "")?>>Toutes les activités<br><br>
+	<input  type='submit' onclick="document.forms['formulaire'].type_action.value='rech_activite';" value="Recherche d'activite">
+	<input  type='submit' onclick="document.forms['formulaire'].type_action.value='rech_exclusion';" value="Recherche d'exclusion"><br><br>
+<?
+//affichage du rapport de transfert
+if(!empty($resultat_recherche))
+{
+	echo "Nom de l'employé : ".$nom_emp."<br>";
+	
+	if($type_action == "rech_exclusion" || $type_action == "suppression")
+	{
+		echo "Les exclusions correspondantes :";
+	}
+	elseif($type_action == "rech_activite" || $type_action == "ajout")
+	{
+	 	echo "Les activités correspondantes :";
+	}
+	?>
+	<div id="style_table">
+	<table border='0' cellpadding='0' cellspacing='0'>
+		<tr>
+			<th># Emp.</th>
+			<th>Trimestre</th>
+			<th>Sigle</th>
+			<th>Groupe</th>
+			<?=($type_action == "rech_exclusion" || $type_action == "suppression" ? "<th>Date exlcusion</th>" : "")?>
+			<th><?=($type_action == "rech_exclusion" || $type_action == "suppression" ? "Liste de pointage" : "Type")?></th>
+			<?=($type_action == "rech_exclusion" || $type_action == "suppression" ? "<th>Supprimer</th>" : "")?>
+		</tr>
+	<?	
+	foreach($resultat_recherche as $position => $un_resultat) 
+	{
+		?><tr>
+			<td><?
+				echo $un_resultat["no_emp"];
+			?></td>
+			<td><?
+				echo (empty($un_resultat["no_session"]) ? "&nbsp;" : $un_resultat["no_session"]);
+			?></td>
+			<td><?
+    				echo (empty($un_resultat["sigle_cours"]) ? "&nbsp;" : $un_resultat["sigle_cours"]);
+			?></td>
+			<td><?
+				echo (empty($un_resultat["grp_cours"]) ? "&nbsp;" : $un_resultat["grp_cours"]);
+			?></td><? 	
+				if ($type_action == "rech_exclusion" || $type_action == "suppression") 
+				{
+					echo (empty($un_resultat["date_exclusion"]) ? "<td>Inconnue</td>" : "<td>".$un_resultat["date_exclusion"]."</td>");
+				}?>
+			<td><?
+				if($un_resultat["type_pointage"] == "cc")
+				{
+					echo ($type_action == "rech_exclusion" || $type_action == "suppression" ? "Chargés de cours</td><td><input type='checkbox' name='case".$position."' value='checked'>" : "Charge de cours" );
+				}
+				else
+				{
+					echo ($type_action == "rech_exclusion" || $type_action == "suppression" ? "Superviseurs</td><td><input type='checkbox' name='case".$position."' value='checked'>" : "Supervision" );
+				}
+			?></td>
+    		</tr><?
+	}
+	?>
+	</table>
+</div> <!--fin de #style_table -->
+	
+	<?=($type_action == "rech_exclusion" || $type_action == "suppression"  ? 
+	"<input type='submit' onclick=\"document.forms['formulaire'].type_action.value='suppression';\" value='Supprimer'>" : "<input type='submit' onclick=\"document.forms['formulaire'].type_action.value='ajout';\" value=\"Ajouter l'exclusion\">")?>
+	<?
+}
+?></form><?
+
+// ******************************************************
+// *		Fin de l'affichage de la page		*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+?>

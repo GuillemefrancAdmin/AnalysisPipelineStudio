@@ -1,0 +1,1237 @@
+<?php
+/*Description: formulaire d'entrée des résultats de travaux en équipe*/
+
+ob_start();
+include("../config/config.php");
+include ($fonctions_dre);
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+$besoinSigare=1;
+
+$titrePage="Résultats d'équipe";
+
+$page = 'sydre/drew00o.html?'. $QUERY_STRING .'&version=imp&vide=' . $maintenant;
+
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "drew004.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+			  "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de;
+
+// Adresse pour actualiser la page
+$url_actualise = "drew00o.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+                 "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&no_colonne=". $no_colonne ."&affiche_abandon=". $affiche_abandon;
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+// Variable session pour vérifier qu'il n'y a pas de changement de colonne
+if (!isset($_SESSION["no_colonneR"]))
+{
+	$no_colonneR = $no_colonne;
+        $_SESSION["no_colonneR"] = $no_colonneR;
+}
+elseif ($no_colonne != $_SESSION["no_colonneR"])
+{
+	$url = "drew00o.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+    	   "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&no_colonne=". $no_colonneR ."&affiche_abandon=". $affiche_abandon;
+	include ($ferme_base);
+	header("Location: $url");
+	exit;
+}
+
+// ********************************************************************************
+// * 							Fonctions PHP utiles	 			              *
+// ********************************************************************************
+
+// Fonction de pour l'affichage uniforme des nombres
+function affiche_nombre($nombre, $decimal)
+{
+	if ($nombre != "")
+    {
+		for ($i = 0; $i < strlen($nombre); $i++)
+		{
+			if ((substr($nombre, $i ,1) < '0' || substr($nombre, $i, 1) > '9') && 
+        	      substr($nombre, $i, 1) != '.' &&  substr($nombre, $i, 1) != ',' && substr($nombre, $i, 1) != '-' && substr($nombre, $i, 1) != ' '
+				  &&  substr($nombre, $i, 1) != 'e' &&  substr($nombre, $i, 1) != '+')
+	           return $nombre;
+  		}
+
+   		$nombre = str_replace(",", ".", $nombre);
+	  	$nombre = round($nombre,2);
+   		$nombre = number_format($nombre, 2, ",", " ");
+    
+		if ($decimal == false)
+    		$nombre = str_replace(",00", "", $nombre);
+	    
+		return $nombre;
+  	}
+    else
+    	return $nombre;   
+}
+ 
+ 
+// *******************************************************************************************
+// *  							Information sur les étudiants 								 *
+// *******************************************************************************************
+
+if($etudiantR)
+{
+	// Recherche de la liste officiel des étudiants
+	$etudiants = req_etud($session1, $sigle, $groupe, $_SESSION["matricule"], $superviseR);
+
+	// Recherche de toutes les informations des étudiants dans la liste
+	$etudiants = req_info_etud($etudiants);
+
+	// Rechercher toutes les notes intermediaires de la liste d'étudiants
+	$etudiants = req_notes_etud($etudiants, $session1, $sigle, $groupe, $no_colonne);
+	
+		// Rechercher toutes les cotes finales de la liste d'étudiants
+	$etudiants = req_cotes_etud($etudiants, $session1, $sigle, $groupe);
+	
+	// Nombre d'étudiant affiché
+	$nbr_etudiant = 0;
+	foreach($etudiants as $cdperm=>$attribut)
+	{
+		if ($affiche_abandon == "O" || ($attribut["resultat_crs"] != 'X' && $attribut["resultat_crs"] != 'N'))
+			$nbr_etudiant++;
+	}
+	
+	//Vérifie si les notes sont toutes officielles***************************************************
+
+	$affiche_note = false; //Variable qui détermine s'il y a au moins un officiel pour afficher la note
+	$officiel_reg = true; //Variable qui détermine si tous les cote son officialisé par le registraire
+	$officiel_prof = true; //Variable qui détermine si tous les cote son officialisé par le prof
+			
+	foreach($etudiants as $cdperm=>$attribut)
+	{
+		//echo $attribut["ind_off"] . " -- " . $attribut["resultat_off"] . "<br>";
+		
+		//Vérifie s'il y a au moin 1 résultat officialisé pour afficher la note
+		if ($attribut["ind_off"] >= 1)
+			$affiche_note = true;
+		
+		//Vérifie si tous les résultats on été officialisé par le prof (table entree_resultats)
+		if ($attribut["ind_off"] < 1 || $attribut["ind_off"] == '')
+			$officiel_prof = false;
+		
+		//Vérifie si tous les résultats on été officialisé par le registraire (table est_inscrit)	
+		if (!$attribut["resultat_off"])
+			$officiel_reg = false;		
+	}
+	
+	   
+	if($officiel_prof || $officiel_reg)
+		$ind_off = true;
+	
+}
+else
+	$erreur  = 2;
+
+
+
+// *******************************************************************************************
+// *  							Information sur les travaux 								 *
+// *******************************************************************************************
+
+// Recherche dans la table dre_entete_col_notes
+$sql = "select cd_note_cote, total_note, diffusion ".
+	   "from dre_entete_col_notes ".
+       "where no_session = '$session1' and no_emp = '$matricule' and sigle_cours = '$sigle' ".
+       "and grp_cours = '$groupe' and no_colonne = '$no_colonne'";
+$sigare->executeSql($sql);
+$sigare->recordSuivant();
+	
+$cote_note = $sigare->Record["cd_note_cote"];
+$total_note = $sigare->Record["total_note"];
+$diffusion = $sigare->Record["diffusion"];
+
+
+// Construction du tableau des équipes
+$sql = "select no_equipe, resultat_equipe, commentaire_equipe ".
+	   "from ". $table_ses_ferm_equipes ." ".
+       "where no_session = '$session1' and sigle_cours = '$sigle' ".
+       "and grp_cours = '$groupe' and no_colonne = '$no_colonne' ".
+       "order by no_equipe";
+$sigare->executeSql($sql);
+
+$i = 0;
+while($sigare->recordSuivant())
+{
+	$Tableau_Equipe[$i][0] = $sigare->Record["no_equipe"];
+	$Tableau_Equipe[$i][1] = $sigare->Record["resultat_equipe"];
+    $Tableau_Equipe[$i][2] = $sigare->Record["commentaire_equipe"];
+   
+    $i++;
+}
+
+// Nombre d'équipe
+$nbr_equipe = $i;
+
+
+// Ajout du numéro d'équipe et de la note personnelle au Tableau d'étudiants
+$sql = "select cdperm, no_equipe ".
+   	   "from ". $table_ses_ferm_membres ." ".
+       "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+       "and no_colonne = '$no_colonne'";
+	              
+$sigare->executeSql($sql);
+while($sigare->recordSuivant())
+{
+	$cdperm_tmp = $sigare->Record["cdperm"];
+	$equipe_tmp = $sigare->Record["no_equipe"];
+	
+	if(isset($etudiants[$cdperm_tmp]))
+		$etudiants[$cdperm_tmp]["no_equipe"] = $equipe_tmp;
+} 
+
+// Selection du titre du cours
+$sql = " select titre_cours,cycle_cours from cours where sigle_cours = '$sigle'";
+     
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) 
+{
+   	$nom_cours = $sigare->Record["titre_cours"];
+   	$cycle_cours = $sigare->Record["cycle_cours"];
+}
+
+// ********************************************************************************
+// * 								Javascript								      *
+// ********************************************************************************
+
+
+if (!isset($erreur))
+{
+?>
+<SCRIPT LANGUAGE='JavaScript'>
+window.name = "drew00o";
+var fenetre; 
+var fenetre_aide; 
+var chaine2="";
+var total = <? echo $total_note ?>;
+var max=<? echo $nbr_etudiant ?>;
+var nbr_equipe=<? echo $nbr_equipe ?>;
+var no = 10;
+var verification = true;
+var cycle=<? echo $cycle_cours ?>;
+
+var nbr_elements_av = <? echo $nbr_equipe + $nbr_etudiant + 16 ?>;
+var nbr_colonnes = <? echo $nbr_equipe ?>; 
+var nbr_par_ligne = 1 + nbr_colonnes ; 
+var nbr_etudiants = <? echo $nbr_etudiant ?>;
+var nbr_debut = 1;
+var equipe = nbr_par_ligne * nbr_etudiants;
+
+function newImage(arg) {
+  if (document.images) {
+    rslt = new Image();
+    rslt.src = arg;
+    return rslt;
+  }
+}
+
+function preloadImages() 
+{
+  if (document.images) 
+  {
+  <?
+  	for ($i = 0; $i < $nbr_etudiant; $i++)
+    {
+	    echo "header_commentaire = newImage(\"".$url_img."commentaires.gif\");\n";
+	    echo "header_pas_commentaire = newImage(\"".$url_img."pas_commentaires.gif\");\n";
+    }
+  ?>
+  	preloadFlag = true;
+  }
+}
+
+function Commentaire(lien) 
+{
+	fenetre = window.open( lien ,'Commentaires',',menubar=yes,resizable=yes,scrollbars=yes,width=550,height=400')
+	if (fenetre != null)
+		fenetre.focus();
+	return true;
+}
+
+function TrimBlanc(valeur)
+{
+	var resultat = valeur;
+    while (resultat.charAt(resultat.length-1) == " " && resultat.length > 0)
+    {
+    	resultat = resultat.substring(0,resultat.length - 1);
+    }
+    while (resultat.charAt(0) == " " && resultat.length > 0)
+    {
+    	resultat = resultat.substring(1,resultat.length);
+    }
+    return resultat;
+}
+
+function FaireLien(lien)
+{
+	Res = window.open(lien,'Commentaires',',,width=450,height=350,scrollbars=yes,resizable=yes')
+	if (Res != null) Res.focus();
+		return true;
+}
+
+function Effacer()
+{
+	for (no= 1; no <= nbr_equipe; no++)
+    	document.ENTETE.elements[equipe+(no-1)+nbr_debut+nbr_elements_av].value = "";
+                
+    for (no = 1; no <= nbr_etudiants; no++)
+    	document.ENTETE.elements[((no-1)*nbr_par_ligne)+(nbr_colonnes)+ nbr_debut+nbr_elements_av] . value ="";
+    
+    return true;
+}
+
+function Message(ligne, colonne)
+{
+	if (ligne != -1)
+	   	comm = "Ligne "+ligne+": ";
+   	if (colonne != - 1)
+    	comm = "Equipe "+colonne+": ";
+       
+   	if(msg == 1)
+   		alert(comm+'La valeur doit être numérique');
+    else if (msg == 2)
+   		alert(comm+"Cette cote n'est pas permise");
+    else if (msg == 3)
+		alert("Erreur majeur ------- Cette case ne peut contenir ni de cote ni de note");
+   else if (msg == 4)
+   		alert(comm+"Le maximum est " + total);
+}
+
+function Change_virgule(chaine) {
+	var chaine2="";
+ 
+    for ( var i = 0; i < chaine.length; i++ )
+    {
+    	var caract = chaine.charAt(i);
+
+        if (caract == ".") 
+        	chaine2 = chaine2 + ',' ; 
+        else 
+            chaine2 = chaine2 + caract;
+    };
+
+    return chaine2;
+}
+
+function Change_point(chaine) 
+{
+	var chaine2="";
+	
+	for ( var i = 0; i < chaine.length; i++ )
+	{
+		var caract = chaine.charAt(i);
+	
+		if (caract == ",") 
+			chaine2 = chaine2 + '.' ; 
+		else 
+			chaine2 = chaine2 + caract;
+	};
+	
+	if (!VerifieNum(chaine2))
+        return chaine2.toUpperCase();
+    else if (chaine2 != "")
+        return chaine2 * 100/100;
+    else
+    	return chaine2;
+}
+
+function VerifieMax(nbr) 
+{
+	NBRfl = parseFloat(nbr.value);
+ 
+    if (NBRfl > total)
+    { 
+       msg = 4;
+       nbr.focus();
+       return false;
+    }
+    return true;
+}  
+
+function VerifieNum(param)
+{
+	for (i = 0; i < param.length; i++)
+	{
+		if ((param.substring(i,i + 1) < '0' || param.substring(i,i + 1) > '9') && 
+             param.substring(i,i + 1) != '.' && param.substring(i,i + 1) != ' ')
+	    {
+           	msg = 1;
+            return false;
+	    };
+ 	};
+	return true;
+}
+
+function VerifieCote(nbr)
+{
+	var valide = true;
+	param = nbr.value;
+	if (cycle == 1 & param != 'A+' & param != 'A' & param != 'A-' & param != 'B+' & param != 'B' & param != 'B-' & 
+		param != 'C+' & param != 'C' & param != 'C-' & param != 'D+' & param != 'D' & param != 'E' & 
+		param != 'I' & param != '')
+	{
+	      	valide = false;
+	}
+	else if (cycle != 1 & param != 'A+' & param != 'A' & param != 'A-' & param != 'B+' & param != 'B' & param != 'B-' & 
+		param != 'C+' & param != 'C' & param != 'E' & 
+		param != 'I' & param != '')
+	{
+		valide = false;
+	}
+	
+	if (!valide){
+		 msg = 2;
+	      	return false;	
+	}
+		
+	
+    return true;
+} 
+
+function Verification(ligne, colonne)
+{
+<?
+	if ($cote_note == "C")
+    {
+?>
+		if (ligne == -1)
+        {
+        	if (colonne == -1)
+            {
+        		msg = 0;
+    			for (no= 1; no <= nbr_equipe; no++)
+        		{
+                	nbr = document.ENTETE.elements[equipe+(no-1)+nbr_debut+nbr_elements_av];
+			        nbr.value = TrimBlanc(nbr.value);
+			   		nbr.value = nbr.value.toUpperCase();
+                 	if (!VerifieCote(nbr))
+        			{
+		        		Message(-1, no);
+	                    nbr.focus();
+			            return false;
+        			}
+            	}
+                
+                for (no = 1; no <= nbr_etudiants; no++)
+                {
+                	nbr = document.ENTETE.elements[((no-1)*nbr_par_ligne)+(nbr_colonnes)+ nbr_debut+nbr_elements_av];
+            		nbr.value = TrimBlanc(nbr.value);
+			   		nbr.value = nbr.value.toUpperCase();
+                    if (!VerifieCote(nbr))
+        			{
+		        		Message(no, -1);
+	                    nbr.focus();
+			            return false;
+        			}
+                }
+                return true;
+        	}
+            else
+            {
+            	msg = 0;
+                nbr = document.ENTETE.elements[equipe+(colonne-1)+nbr_debut+nbr_elements_av];
+           		nbr.value = TrimBlanc(nbr.value);
+		   		nbr.value = nbr.value.toUpperCase();
+                if (!VerifieCote(nbr))
+        		{
+		        	Message(-1, colonne);
+	                nbr.focus();
+			        return false;
+        		}
+                return true;
+            }
+		}
+        else
+        {
+        	msg = 0;
+            nbr = document.ENTETE.elements[((ligne-1)*nbr_par_ligne)+(nbr_colonnes)+ nbr_debut+nbr_elements_av];
+           	nbr.value = TrimBlanc(nbr.value);
+		   	nbr.value = nbr.value.toUpperCase();
+            if (!VerifieCote(nbr))
+        	{
+		       	Message(ligne, -1);
+	            nbr.focus();
+			    return false;
+        	}
+            return true;
+        }
+<?
+	}
+    else
+    {
+?>
+		if (ligne == -1)
+        {
+        	if (colonne == -1)
+            {
+        		msg = 0;
+    			for (no= 1; no <= nbr_equipe; no++)
+        		{
+                	nbr = document.ENTETE.elements[equipe+(no-1)+nbr_debut+nbr_elements_av];
+			        nbr.value = TrimBlanc(nbr.value);
+			   		nbr.value = Change_point(nbr.value);
+        			if (!VerifieNum(nbr.value))
+			        {
+    	    			Message(-1, no);
+        	            nbr.focus();
+		    	        return false;
+       		 		}
+                    nbr.value = Change_virgule(nbr.value);
+            	}
+                
+                for (no = 1; no <= nbr_etudiants; no++)
+                {
+                	nbr = document.ENTETE.elements[((no-1)*nbr_par_ligne)+(nbr_colonnes)+ nbr_debut+nbr_elements_av];
+            		nbr.value = TrimBlanc(nbr.value);
+			   		nbr.value = Change_point(nbr.value);
+        			if (!VerifieNum(nbr.value))
+			        {
+    	    			Message(no, -1);
+        	            nbr.focus();
+		    	        return false;
+       		 		}
+                    nbr.value = Change_virgule(nbr.value);
+                }
+                return true;
+        	}
+            else
+            {
+            	msg = 0;
+                nbr = document.ENTETE.elements[equipe+(colonne-1)+nbr_debut+nbr_elements_av];
+           		nbr.value = TrimBlanc(nbr.value);
+		   		nbr.value = Change_point(nbr.value);
+        		if (!VerifieNum(nbr.value))
+			    {
+    	    		Message(-1, colonne);
+        	        nbr.focus();
+		    	    return false;
+       		 	}
+                else if (!VerifieMax(nbr))
+        		{
+        			Message(-1, colonne);
+	                nbr.focus();
+    	        	return false;
+        		}
+                nbr.value = Change_virgule(nbr.value);
+                return true;
+            }
+		}
+        else
+        {
+        	msg = 0;
+            nbr = document.ENTETE.elements[((ligne-1)*nbr_par_ligne)+(nbr_colonnes)+ nbr_debut+nbr_elements_av];
+           	nbr.value = TrimBlanc(nbr.value);
+		   	nbr.value = Change_point(nbr.value);
+        	if (!VerifieNum(nbr.value))
+			{
+    	    	Message(ligne, -1);
+        	    nbr.focus();
+		    	return false;
+       		}
+            else if (!VerifieMax(nbr))
+        	{
+        		Message(ligne, -1);
+	            nbr.focus();
+    	    	return false;
+        	}
+            nbr.value = Change_virgule(nbr.value);
+            return true;
+        }
+<?
+	}
+?>
+}
+
+function ConfirmeSupp(numero_equipe)
+{
+	if (nbr_equipe > 1)
+    {
+		if ( confirm('Désirez-vous vraiment supprimer cette équipe.'))
+	    {
+			document.ENTETE.mode.value='3';
+        	document.ENTETE.supp.value=numero_equipe;
+		    Soumettre();
+			return true;
+	    }
+   	}
+    else
+    	alert("Vous ne pouvez supprimer d'autre équipe.");
+}
+
+function LireEquipe()
+{
+	if  (document.ENTETE.a_partir_de.selectedIndex  == 0)
+		return true;
+	if(document.ENTETE.a_partir_de.value != "")
+    {
+		if ( confirm("Attention! Désirez-vous vraiment récupérer la formation des équipes de «"+document.ENTETE.a_partir_de.options[document.ENTETE.a_partir_de.selectedIndex].text+"».\nLa formation présente sera remplacée et les notes supprimées."))
+		{
+			document.ENTETE.mode.value='4';
+			document.ENTETE.submit();
+		}
+		return true;
+  	}
+}
+
+function AjouteEquipe()
+{
+	if(VerifieNum(document.ENTETE.ajout_nb_equipe.value) && TrimBlanc(document.ENTETE.ajout_nb_equipe.value) != "")
+    {
+		document.ENTETE.mode.value='2';
+    	Soumettre();
+		return true;
+  	}
+    else 
+    {
+    	alert('Vous devez entrer le nombre d\'équipe à ajouter.');
+    	return false;
+    }
+}
+
+function SupprimeEquipe()
+{
+	nb_zero = 0;
+	erreur = "";
+	for(i=0;i<nbr_colonnes;i++)
+    {
+<?
+		$sql = "select * ".
+	       	   "from ". $table_ses_ferm_membres ." ".
+	           "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+	           "and no_colonne = '$no_colonne' ";
+			   
+		$sigare->executeSql($sql);
+		$sigare->recordSuivant(); 
+		
+		if($sigare->Record["cdperm"] == "")
+			echo "nb_zero=nbr_equipe;";
+		else
+    		echo "if(document.ENTETE.elements[equipe+i+nbr_colonnes+nbr_debut+nbr_elements_av].value == 0) ".
+        		 "nb_zero++;";
+?>
+    }
+    
+    if(nb_zero == 0)
+    	erreur = "Toutes les équipes ont des membres.";
+  	else if(nb_zero == nbr_equipe)
+    	erreur = "Au moins une équipe doit avoir des membres.";
+    
+	if(erreur == "")
+    {
+		document.ENTETE.mode.value='5';
+    	Soumettre();
+		return true;
+  	}
+    else 
+    {
+    	alert(erreur);
+    	return false;
+    }
+}
+
+function Transfert(parm_ligne, parm_colonne, debut, no_equip)
+{	
+	if (parm_ligne != 0 && parm_colonne != 0)
+	{
+		for(i = 0; i < nbr_colonnes; i++)
+		{
+			if (i+1 != parm_colonne)
+            {
+				document.ENTETE.elements[((parm_ligne-1)*nbr_par_ligne)+i+1+nbr_elements_av].checked = false;
+            }
+		}
+	}
+    
+	var i,j,k;
+	for (i = 0; i < nbr_colonnes; i++)
+	{
+		if (no_equip == i || no_equip == 'X')
+		{	
+			k=0;
+			for (j = 0; j < nbr_etudiants; j++)
+			{
+				if (document.ENTETE.elements[(j*nbr_par_ligne) + i +nbr_debut+nbr_elements_av].checked)
+				{
+					k = k+1;
+	                	if (debut == false && ((i+1) == parm_colonne || parm_colonne == 0) && ((j+1) == parm_ligne || parm_ligne == 0))
+		   				document.ENTETE.elements[(j*nbr_par_ligne)+(nbr_colonnes)+ nbr_debut+nbr_elements_av].value = document.ENTETE.elements[equipe+i+nbr_debut+nbr_elements_av].value;
+				}
+			}
+			document.ENTETE.elements[equipe+i+nbr_colonnes+nbr_debut+nbr_elements_av].value = k;
+		}
+	}
+	return true;
+}
+
+function Soumettre()
+{
+	if(Verification(-1, -1))
+		document.ENTETE.submit();
+     
+     return true;
+}
+
+  // Fin du script --> 
+preloadImages()  
+</SCRIPT>
+
+<?
+}
+// ********************************************************************************
+// *						Affichage du titre et du menu  	          		      *
+// ********************************************************************************
+?>
+°
+<!-- Affichage de la barre de titre -->
+
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+<div align="center"><FONT SIZE=+2><B><? echo $titrePage ?></B></font></div>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+
+<!-- Menu d'option -->
+<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+<TR>
+<?
+	// Si il y a un niveau supérieur
+    if ($Niveau_Sup != "")
+    {
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+    	<A HREF="<? echo $Niveau_Sup; ?>">
+    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+	    </A>
+    	&nbsp;&nbsp;
+	</TH>
+<?
+	}
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+        <A HREF="<? echo  $url_actualise ?>">
+        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;
+  	</TH>
+<?
+	if (!isset($erreur))
+    {
+?>
+	<td BGCOLOR="<? echo $Couleur_Menu ?>">
+    	&nbsp;&nbsp;
+        <A HREF="#" onclick="<? if (!$ind_off) echo "AjouteEquipe()"; else echo "alert('Vous ne pouvez plus ajouter d\'équipe car les notes ont été enregistrés officiellement')"; ?>">
+        	<img SRC="<?=$url_img;?>ajout_ligne.gif" ALT="Enregistrer et ajouter une équipe" BORDER=0 height=18 width=18 border=0>
+        </A>
+        &nbsp;&nbsp;
+    </td>
+	<td BGCOLOR="<? echo $Couleur_Menu ?>">
+    	&nbsp;&nbsp;
+        <A HREF="#" onclick="<? if (!$ind_off) echo "Soumettre()"; else echo "alert('Vous ne pouvez plus entrer de résultats car les notes ont été enregistrés officiellement')"; ?>">
+        	<img SRC="<?=$url_img;?>enregistrer.gif" border=0 height=18 width=18 ALIGN="ABSCENTER" alt="Enregistrer">
+        </A>
+        &nbsp;&nbsp;
+  	</td>
+<?
+	}
+?>
+</TR>
+</TABLE>
+
+<br>
+
+<?
+// ********************************************************************************
+// *							Affichage de la page		  	      			  *
+// ********************************************************************************
+?>
+
+<!-- Affichage du tableau principal -->
+<FORM NAME="ENTETE" ACTION="drew00om.html" METHOD="POST">
+
+<!-- Variables principales a envoyer dans le post -->
+<input type="hidden" name="session" value="<? echo $session ?>">
+<input type="hidden" name="genre" value="<? echo $genre ?>">
+<input type="hidden" name="noDept" value="<? echo $noDept ?>">
+<input type="hidden" name="session1" value="<? echo $session1 ?>">
+<input type="hidden" name="sigle" value="<? echo $sigle ?>">
+<input type="hidden" name="groupe" value="<? echo $groupe ?>">
+<input type="hidden" name="order" value="<? echo $order ?>">
+<input type="hidden" name="typeListe" value="<? echo $typeListe ?>">
+<input type="hidden" name="de" value="<? echo $de ?>">
+<input type="hidden" name="no_colonne" value="<? echo $no_colonne ?>">
+<input type="hidden" name="mode" value="1">
+<input type="hidden" name="supp" value="0">
+<input type="hidden" name="anc_diffusion" value="<? echo $diffusion ?>">
+<input type="hidden" name="nbr_equipe" value="<? echo $nbr_equipe ?>">
+<input type="hidden" name="nbr_etudiant" value="<? echo $nbr_etudiant ?>"> 
+<input type="hidden" name="affiche_abandon" value="<? echo $affiche_abandon ?>"> 
+<?
+	foreach($etudiants as $cdperm=>$attribut)
+	{
+		if ($affiche_abandon == "O" || ($attribut["resultat_crs"] != 'X' && $attribut["resultat_crs"] != 'N'))
+	   		echo "<input type=\"hidden\" name=\"Tableau_Etudiant_Temp[]\" value=\"". $cdperm ."*". $attribut["no_equipe"] ."*". $attribut[$no_colonne] ."\">\n";
+	}
+    
+	for ($i = 0; $i < $nbr_equipe; $i++)
+   		echo "<input type=\"hidden\" name=\"Tableau_Equipe_Temp[]\" value=\"". $Tableau_Equipe[$i][0] ."*". $Tableau_Equipe[$i][1] ."\">\n";
+?>
+
+<table width=100% cellspacing=2>
+<tr>
+<td>
+<!-- Information sur le cours, la session et l'enseignant -->
+<table width="100%">
+<tr>
+	<TD width=10%><B>Cours:</B>&nbsp;</TD>
+	<TD>
+    <!-- Selection du titre du cours -->
+    <?
+       	echo $sigle ."-". $groupe ." ". $nom_cours; 
+    ?>
+    </TD>
+</TR>
+<TR>
+	<TD width=10%><B>Trimestre:</B>&nbsp;</TD>
+    <TD>
+    <!-- Selection de la session du cours -->
+    <?
+   		if (substr($session1, 4, 1) == 1)
+       		echo "Hiver ";
+        elseif (substr($session1, 4, 1) == 2)
+           	echo "Été ";
+   	    else
+       	  	echo "Automne ";
+            
+       	echo substr($session1, 0, 4) 
+   	?>
+	</TD>
+</TR>
+<TR>	
+	<TD valign=top nowrap width=10%><B>Enseignant(s):&nbsp;</B></TD>
+	<TD>
+    <!-- Selection du nom de l'enseignant -->
+    <?
+     	$premier = true;
+	     $sql = "select distinct
+		    	 e.nom_emp, e.prenom_emp, e.no_emp
+			     from donne d, employe e 
+       			 where d.no_session = '$session1' 
+		 		 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+				 and d.no_emp = e.no_emp and d.etat_cours not in ('2','3','4','5')
+			     union
+			     select distinct
+				 e.nom_emp, e.prenom_emp, e.no_emp
+			     from supervise d, employe e 
+		         where d.no_session = '$session1' 
+			 	 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+		 	 	 and d.no_emp = e.no_emp
+			     union
+			     select distinct 
+				 e.nom_emp, e.prenom_emp, e.no_emp
+			     from entree_taches_prof d, employe e 
+			     where d.no_session = '$session1' 
+				 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+				 and d.no_emp = e.no_emp
+				 and d.flag_off = '0'";
+     	$sigare->executeSql($sql);
+     	while ($sigare->recordSuivant()) 
+        {
+     		if (!$premier) 
+            	echo "</TR><TR><TD></TD><TD>";
+     		$premier=false;
+     		
+      		if ($no_employe == $sigare->Record["no_emp"])
+				echo "<b>";
+					
+		echo ucwords_custom($sigare->Record["nom_emp"]) .", ". ucwords_custom($sigare->Record["prenom_emp"]);
+					
+		if ($no_employe == $sigare->Record["no_emp"])
+				echo "</b>"; 
+     	};
+   	?>
+    </TD>
+</TR>
+</TABLE>
+</td>
+<td align=right>
+<!-- Select Liste pour récupérer les équipes d'un autre travail -->
+<div align=right>
+	<font size=-1><b>Récupérer la formation des équipes de :&nbsp;</b>
+    	<select NAME="a_partir_de" <? if(!$ind_off) echo "ONCHANGE=\"LireEquipe();\""; else echo "ONCHANGE=\"alert('Vous ne pouvez plus changer les équipes car les notes ont été enregistrées officiellement');\" DISABLED" ?>>
+        	<option VALUE="" SELECTED>-------</option>
+        <!-- Selection des autres travail d'équipes du groupe -->
+        <?
+        	$sql = "select distinct c.titre_colonne, c.no_colonne ".
+            	   "from dre_entete_col_notes c, ". $table_ses_ferm_membres ." m ".
+                   "where c.no_session = '$session1' and c.no_emp = '$matricule' and c.sigle_cours = '$sigle' ".
+                   "and c.grp_cours = '$groupe' and c.en_equipe in ('O') and c.no_colonne != '$no_colonne' ".
+                   "and c.no_session = m.no_session and c.sigle_cours = m.sigle_cours and c.grp_cours = m.grp_cours ".
+                   "and c.no_colonne = m.no_colonne";
+            $sigare->executeSql($sql);
+            
+            while ($sigare->recordSuivant())
+            {       
+           		echo "<option VALUE=\"". $sigare->Record["no_colonne"] ."\">". $sigare->Record["titre_colonne"] ."&nbsp;</option>";
+            }
+       	?>     
+     	</select>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  	</font>
+</div>
+</td>
+</tr>
+</table>
+
+<br>
+¬
+<?
+// Si il n'y a pas d'erreur
+if (!isset($erreur))
+{
+?>
+<CENTER>
+°
+<?
+if ($cote_note == "C" && $cycle_cours == 1)
+	echo "<b>Cotes permises:</b>  A+, A, A-, B+, B, B-, C+, C, C-, D+, D, E, I(incomplet)<br><br>";
+elseif ($cote_note == "C" && $cycle_cours > 1)
+	echo "<b>Cotes permises:</b>  A+, A, A-, B+, B, B-, C+, C, E, I(incomplet)<br><br>";
+	
+if ($affiche_note && !$ind_off){
+	
+?>	
+ <P ALIGN="LEFT">
+    <b>&nbsp;&nbsp;Note:</b>
+    L'identification des étudiants dont la cote est déjà officialisée sera inscrit en <font color='#008000'>vert</font>.<br><br>
+    
+    
+    </p>
+
+<?}?>
+
+¬
+
+<TABLE CELLSPACING=0 CELLPADDING=3 BORDER="1">
+<tr>
+	<th ALIGN=CENTER COLSPAN="4">&nbsp;Identification de l'&eacute;tudiant&nbsp;</th>
+	<th ALIGN=CENTER COLSPAN="<? echo $nbr_equipe ?>">&Eacute;quipes</th>
+    <!-- Affichage du titre de l'élément d'évaluation -->
+    <? 
+    	$sql = "select titre_colonne, total_note from dre_entete_col_notes where no_session = '$session1' and ".
+        	   "no_emp = '$matricule' and sigle_cours = '$sigle' and grp_cours = '$groupe' and no_colonne = '$no_colonne'";
+        
+        $sigare->executeSql($sql);
+
+        // Tant qu'il y a des éléments d'évaluation, ajouter une colonne  
+        while ($sigare->recordSuivant()) {
+			echo "<TH BGCOLOR=". $Couleur_Menu ." ALIGN=CENTER rowspan=\"2\">".
+            	 $sigare->Record["titre_colonne"];
+            if ($cote_note == "N")
+            	echo "<br>(". affiche_nombre($sigare->Record["total_note"], false) .")</TH>";
+        };
+    ?>
+</tr>
+<TR>
+	<TH ALIGN=CENTER BGCOLOR="<? echo $Couleur_Menu ?>">&nbsp;Num&eacute;ro&nbsp;</TH>
+	<TH ALIGN=CENTER BGCOLOR="<? echo $Couleur_Menu ?>">&nbsp;Programme&nbsp;</TH>
+	<TH  BGCOLOR="<? echo $Couleur_Menu ?>" ALIGN=CENTER>Code<BR>permanent</TH>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" ALIGN=LEFT>&nbsp;Nom de l'&eacute;tudiant&nbsp;</TH>
+    <!-- Affichage du numéro de chaqu'une des équipes-->
+    <?
+    	for ($i = 0; $i < $nbr_equipe;$i++)
+        {
+    ?>
+			<th BGCOLOR="<? echo $Couleur_Menu ?>">#<? echo $Tableau_Equipe[$i][0] ?><br>
+            <?
+            	if (!$ind_off)
+                {
+           	?>
+    			<A HREF="#" onClick="ConfirmeSupp(<? echo $i + 1; ?>);">
+		        	<img SRC="<?=$url_img;?>poubelle.gif" ALT="Pour supprimer cette équipe" height=24 width=18 border=0 align=CENTER>
+        		</A>
+            <?
+            	}
+            ?>
+		    </th>
+  	<?
+    	}
+    ?>
+</TR>
+
+<!-- Affichage de chaqu'un des enregistrements -->
+<?    
+    $nb_Ln = 1;
+    
+   	for($j = 0; $j < $nbr_equipe; $j++)
+      	$checkEquipe[$j] = 0;
+          
+   	// Tant qu'il y a des enregistrements, ajouter une ligne
+    foreach($etudiants as $cdperm=>$attribut)
+    {
+		if ($affiche_abandon == "O" || ($attribut["resultat_crs"] != 'X' && $attribut["resultat_crs"] != 'N'))
+		{
+			$fc_tag1 = "";
+			$fc_tag2 = "";
+			
+			if(($attribut["resultat_off"] || $attribut["ind_off"] >= 1) && !$ind_off){
+				$fc_tag1 = "<font color='#008000'>";
+				$fc_tag2 = "</font>"; 
+			}
+?>
+		<tr BGCOLOR="<? if ($attribut["resultat_crs"] == "X") echo $Couleur_Abandon; elseif ($attribut["resultat_crs"] == "N") echo $Couleur_Auditeur;elseif ($nb_Ln % 2 == 0) echo $Couleur_Ln_Pair; else echo $Couleur_Ln_Impair; ?>">
+		<TD align="center">&nbsp;<? echo $fc_tag1 . $nb_Ln . $fc_tag2?>&nbsp;</td>
+    	    	<TD align="center"><? echo $fc_tag1 . $attribut["code_prog"] . $fc_tag2 ?></td>
+        	<TD align="left"><tt><? echo $fc_tag1 . $cdperm . $fc_tag1 ?></tt></td>
+	        <TD align="left"><b><? echo $fc_tag1 . $attribut["nom"] .", " . $fc_tag1 ?></b><? echo $attribut["prenom"] . $fc_tag2; if ($attribut["resultat_crs"] == "X") echo " (Abandon) "; elseif ($attribut["resultat_crs"] == "N") echo " (Auditeur) "; ?></td>
+    	    <!-- Autant de checkBox que d'équipe -->
+		<?   
+    		for($j = 0; $j < $nbr_equipe; $j++)
+		    {
+		?>
+    			<td ALIGN=CENTER>
+	    <?
+        	if($ind_off)
+                {
+                	if ($attribut["no_equipe"] == ($j+1))
+                    {
+                    	echo "<img src=\"".$url_img."checkbox.gif\" border=\"0\" width=\"13\" height=\"13\" alt=\"\">";
+                        $checkEquipe[$j]++;
+                    }
+                    else
+                    	echo "<img src=\"".$url_img."uncheckbox.gif\" border=\"0\" width=\"13\" height=\"13\" alt=\"\">";
+                    
+                }
+                else
+                {
+        ?>
+                	<input TYPE="checkbox" OnClick="Transfert(<? echo $nb_Ln ?>,<? echo $j+1 ?>, false,'X');" NAME="no_equipe[]"  VALUE="<? echo $cdperm ."+000". $nb_Ln ."+000". ($j+1); ?>" <? if ($attribut["no_equipe"] == ($j+1)) echo "CHECKED"; ?> >
+        <?
+            	}
+        ?>
+			    </td>
+	    <?
+    		}
+	    ?>
+	    	<!-- Input -->
+	 		<TD align="center">
+        <?
+        	if (!$ind_off)
+            {
+        ?>
+    			<INPUT TYPE='text' NAME='et_note[]' VALUE='<? if ($attribut[$no_colonne] != "") echo affiche_nombre($attribut[$no_colonne], false); else echo ""; ?>' size=6 maxlength=6 tabindex=<? echo $nb_Ln ?> onChange="Verification(<? echo $nb_Ln ?>, -1)">
+        <?
+        	}
+            else
+            {
+            	if ($attribut[$no_colonne] != "") 
+					echo affiche_nombre($attribut[$no_colonne], false); else echo "";
+            }
+       	?>
+	    	</td>
+			</tr>
+<?		
+			$nb_Ln++;
+		}
+	}
+?>
+
+<!-- Resultat par équipe -->
+<tr BGCOLOR="<? echo $Couleur_Menu ?>">
+	<td ALIGN=RIGHT COLSPAN="4"><b>R&eacute;sultats par &eacute;quipe</b></td>
+<?
+	for ($i=0; $i < $nbr_equipe; $i++)
+    {
+?>
+		<td ALIGN=CENTER>
+        <?
+        	if (!$ind_off)
+            {
+        ?>
+    			<input TYPE="text" NAME="resultat_equipe[]"  VALUE="<? if (trim($Tableau_Equipe[$i][1]) != "") echo affiche_nombre($Tableau_Equipe[$i][1], false); else echo ""; ?>" SIZE=6 maxlength=6 tabindex=<? echo $nb_Ln+$i+1 ?> onChange="if(Verification(-1, <? echo ($i+1) ?>)){ Transfert(0,0, false,<?=$i?>);}">
+        <?
+        	}
+            else
+            {
+            	if (trim($Tableau_Equipe[$i][1]) != "") echo affiche_nombre($Tableau_Equipe[$i][1], false); else echo "";
+            }
+        ?>
+	    </td>
+<?
+	}
+?>
+	<td>&nbsp;</td>
+</tr>
+
+<!-- Nombre d'étudiant par équipe -->
+<tr BGCOLOR="<? echo $Couleur_Menu ?>">
+	<td ALIGN=RIGHT COLSPAN="4"><b>Nombre d'&eacute;tudiants dans l'&eacute;quipe</b></td>
+<?
+	for ($i=0; $i < $nbr_equipe; $i++)
+    {
+?>
+	<td ALIGN=CENTER>
+    <?
+        if (!$ind_off)
+        {
+    ?>
+    		<input TYPE="text" NAME="compteur[]"  VALUE="0" SIZE=6 Onfocus="document.ENTETE.elements[equipe].focus()">
+    <?
+    	}
+        else
+        	echo $checkEquipe[$i];
+    ?>
+    </td>
+<?
+	}
+?>
+	<td>&nbsp;</td>
+</tr>
+
+°
+<!-- Commentaire a l'équipe -->
+<tr BGCOLOR="<? echo $Couleur_Menu ?>">
+	<td ALIGN=RIGHT COLSPAN="4"><b>Commentaires &agrave; l'&eacute;quipe</b></td>
+<?
+	for ($i=0; $i < $nbr_equipe; $i++)
+    {
+     	// Vérification de la présence d'un commentaire personnel -->
+       	$sql = "select commentaire_equipe ".
+           	   "from ". $table_ses_ferm_equipes ." ".
+               "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+               "and no_colonne = '$no_colonne' and no_equipe = '". ($i+1) ."'";
+        $sigare->executeSql($sql);
+        $sigare->recordSuivant();
+?>
+	<TD align="center">
+    <?
+    	echo "<a href=\"#\" onClick=\"Commentaire('drew009.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 ."&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&no_colonne=". $no_colonne ."&no_equipe=". ($i+1) ."&ligne=". $i ."')\">";
+                         
+		if (trim($sigare->Record["commentaire_equipe"]) != "")         
+	    	echo "<img name=\"commentaire". $i ."\" SRC=\"".$url_img."commentaires.gif\" height=18 width=15 border=0 alt=\"Commentaires d'équipe\">";
+        else
+          	echo "<img name=\"commentaire". $i ."\" SRC=\"".$url_img."pas_commentaires.gif\" height=18 width=15 border=0 alt=\"Commentaires d'équipe\">";
+	?>
+       	</a>
+    </td>    
+<?
+	}
+?>
+	<td>&nbsp;</td>
+</tr>
+¬
+</TABLE>
+</CENTER>
+
+<BR><BR> 
+°
+<?
+if (!$ind_off)
+{
+?>
+<CENTER>
+<B><I>Paramètre de diffusion sur le web:</I></B>&nbsp;&nbsp;&nbsp;&nbsp;
+<SELECT NAME="diffusion">
+	<OPTION <? if ($diffusion == 'N') echo "SELECTED" ?> VALUE="N">non diffusés aux étudiants</OPTION>
+	<OPTION <? if ($diffusion == 'O') echo "SELECTED" ?> VALUE="O">diffusés aux étudiants</OPTION>
+</SELECT>
+</CENTER>
+<?
+}
+?>
+<BR>
+
+<CENTER>
+	<table border=0 cellspacing=3 cellpadding=5>
+    <tr>
+    	<td>
+		    <INPUT TYPE="button" NAME="Efface" value="Effacer les notes" onclick="if(confirm('Désirez-vous effacer toutes les notes ?')) { Effacer(); }">
+       	</td>
+        <td>
+		    <INPUT TYPE="button" NAME="Enregistrer" Value="Enregistrer les notes" onclick="<? if (!$ind_off) echo "Soumettre()\""; else echo "alert('Vous ne pouvez plus entrer de résultats car les notes ont été enregistrés officiellement')\" DISABLED"; ?>">
+       	</td>
+   	</tr>
+    <tr>
+    	<td valign="bottom">
+       		<input TYPE="button" NAME="Ajout" VALUE="Ajouter des équipes" onclick="<? if (!$ind_off) echo "AjouteEquipe()\""; else echo "alert('Vous ne pouvez plus ajouter d\'équipe car les notes ont été enregistrés officiellement')\" DISABLED"; ?>">
+       	</td>
+        <td valign="bottom">
+        	<b>Nombre d'équipes:</b><br>
+        	<input type="text" name="ajout_nb_equipe" value="1" size=5>
+       	</td> 
+	</tr>
+    <tr>
+    	<td colspan=2 align="center">
+        	<br>
+        	<input TYPE="button" NAME="Supp" VALUE="Supprimer les équipes qui n'ont pas de membres" onclick="<? if (!$ind_off) echo "SupprimeEquipe()\""; else echo "alert('Vous ne pouvez plus modifier les équipes car les notes ont été enregistré officiellement.')\" DISABLED"; ?>">
+        </td>
+    </tr>
+    </table>
+</CENTER>
+
+<?
+if (!$ind_off)
+{
+?>
+<script language="Javascript">
+	document.ENTETE.Efface.width=170;
+    document.ENTETE.Ajout.width=170;
+    document.ENTETE.Enregistrer.width=170;
+    document.ENTETE.Supp.width=350;
+	Transfert(0,0, true,'X');
+</script>
+<?
+}
+?>
+</FORM>
+¬
+<?
+}
+// Si il y a une erreur
+else
+	include ($msg_erreur);
+?>
+</FORM>
+
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

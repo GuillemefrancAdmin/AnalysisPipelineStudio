@@ -1,0 +1,859 @@
+<?
+/* =====================================================================
+ Programme      : EVAW000BM.HTML
+ Description    : Formulaire de validation du formulaire principal EVAW000B.HTML - Gérer questions
+ Auteur         : Daniel Savoie
+ Date           : 25/11/2008
+ Version        : 1.00
+ Aide           : ($tableau_act_afficher = valeur BD)  ET  ($vars = valeur page_précédente)
+
+ MODIFICATION   : IIJJMMAAAAVV :  II = Initiale;  JJ = Jour; MM = Mois; AAAA = Année; VV = Ittération du jour
+
+   DS0309200901 : Traiter un nouveau champ, mesure_incitative pour la page evaw000b.html
+
+   10-05-11 G.T. : Correction sur les commandes lors de la sélection de dates. On blouclait
+                   sur un tableau inexistant. ancien tableau $vars["commande_evaluation"][$j]
+                   au lieu du nouveau $vars["$commande_evaluation"]. Ainsi la commande 
+                   sélectionné n'était pas repérée et donnait une erreur de date.
+
+   09-dec-11 G.T. : Correction d'un bug. S'il y avait rafraichissement de l'écran lors d'une commande
+                   de cours, les dates d'évaluations étaient remises à null et les étudiants ne
+                   pouvaient pas faire leurs évaluations. Avant d'effectuer le update dans table 
+                   BIQ_QUESTIONNAIRE_COURS Je vérifie que la date de début d'évaluation n'est pas
+                   blanche.
+                   
+ =====================================================================*/
+
+$vars = $_POST;
+
+//Démarrer la recuperation des erreurs server
+$gestion_erreur->StartBuffer();
+
+
+gestion_erreurs_formulaire();
+
+//ICI ON VÉRIFIE SI AUCUNE ERREUR
+if (!($gestion_erreur->Erreur() ))
+{
+	if ($vars["echeance"] != "DISABLED")
+	{
+		verifier_modif_Commande();
+		$gestion_erreur->AlertSuccess('MSG_EVA_SUCCES');
+	}
+}
+else
+{
+
+	//Pour garder les valeurs entrées par l'utilisateur afin de les réafficher dans la page pour y afficher s'est erreurs
+	$nb_occurence = count($vars["questionnaire"]);
+	for($j=0; $j < $nb_occurence; $j++)
+	{
+		
+		$date_debut  = $vars["annee_deb"][$j]."/".$vars["mois_deb"][$j]."/".$vars["jour_deb"][$j];
+		$date_de_fin = $vars["annee_fin"][$j]."/".$vars["mois_fin"][$j]."/".$vars["jour_fin"][$j];
+	  $commande_evaluation = 'commande_evaluation_' . $j;  
+		$tableau_act_afficher[$j][commandees]    = $vars["$commande_evaluation"];
+		$tableau_act_afficher[$j][questionnaire] = $vars["questionnaire"][$j];
+		$tableau_act_afficher[$j][dt_debut]      = $date_debut;
+		$tableau_act_afficher[$j][dt_fin]        = $date_de_fin;
+	}
+}
+
+//Arrêter la recuperation des erreurs server
+$gestion_erreur->StopBuffer();
+
+function verifier_modif_Commande()
+{
+	global $sigare_biq, $tableau_act_afficher, $vars;	
+	
+	//Sert à mettre la date dans le format de la BD
+	function format_dates($ladate)
+	{
+		$ladate = str_replace("/","-",$ladate);
+		
+		//Pour changer le format de la date de jj-mm-aaaa à aaaa-mm-jj OU jj/mm/aaaa à aaaa-mm-jj
+		if (substr($ladate,2,1) == "-")
+			$ladate = eregi_replace("([0-9].*)-([0-9].*)-([0-9].*)" ,"\\3-\\2-\\1",$ladate);
+			
+			return $ladate;
+	}//format_dates
+	
+	
+	//Sert à faire la mise-à-jour des modifications effectuées
+	function modifier($no)
+	{
+		global $tableau_act_afficher, $sigare_biq, $vars;
+		
+		// Fait la mise-à-jour du numéro d'activité relié au sigle de cours
+		maj_sigle_actv($tableau_act_afficher[$no][le_sigle],$tableau_act_afficher[$no][questionnaire]);
+		
+		// Aller chercher le numéro du questionnaire
+		$no_questionnaire = trouver_no_questionnaire($tableau_act_afficher[$no][questionnaire], $vars["letrimestre"]);
+		
+		//Aller chercher la version du questionnaire
+		$no_version = trouver_no_version($no_questionnaire);
+		
+		// Sert à mettre les dates dans le format de la BD.
+		$datedebut = format_dates($tableau_act_afficher[$no][dt_debut]);
+		$datefin   = format_dates($tableau_act_afficher[$no][dt_fin]);
+		
+		//Sert à formater la valeur de la mesure incitative en 1 et 0   - DS0309200901
+#		if ($tableau_act_afficher[$no][mesure] == 'on')
+#			$mesure = 1;
+#		else
+#			$mesure = 0;
+
+    $mesure = 1;
+
+    if (trim($datedebut) != "" && $datedebut != "Jour-Mois-Année" &&
+        trim($datedebut) != "0000-00-00"){
+		   $sql = "UPDATE BIQ_QUESTIONNAIRE_COURS
+			      SET no_questionnaire = '".$no_questionnaire."',
+			         no_version_questionnaire = '".$no_version."',
+			         dt_deb_acces_actv = '".$datedebut."', 
+			         dt_fin_acces_actv = '".$datefin."',
+			         mesure_incitative = '".$mesure."',
+              		    type_eval_actv = '".$tableau_act_afficher[$no][questionnaire]."'
+			      WHERE no_session  = '".$vars["letrimestre"]."'
+			   	     AND sigle_cours = '".$tableau_act_afficher[$no][le_sigle]."'
+			   	     AND grp_cours   = '".$tableau_act_afficher[$no][le_groupe]."'";
+					 
+		$sigare_biq->executeSql($sql);
+    }
+	}// modifier
+	
+	// Sert à insérer les nouvelles commandes d'activités d'évaluation
+	function ajouter($no)	
+	{
+		global $tableau_act_afficher, $sigare_biq,$sigare, $vars;
+	
+		//Date debut
+		$lejour_deb = $vars["jour_deb"][$no];
+		$lemois_deb = $vars["mois_deb"][$no];
+		$annee_deb  = $vars["annee_deb"][$no];
+		
+		// Date Fin 
+		$lejour_fin = $vars["jour_fin"][$no];  
+		$lemois_fin = $vars["mois_fin"][$no];  
+		$annee_fin  = $vars["annee_fin"][$no]; 
+		
+		
+		//si aucune date de saisie pour la période d'évaluation, alors on les calcules.
+		if ($lejour_deb == "Jour" and $lemois_deb == "Mois" and $annee_deb == "Année")
+		{
+
+      $date_session = recupDatesTrimestre($sigare,$vars["letrimestre"]);
+      $date_debut_jd = mettre_date_en_julienne($date_session["date_debut"]);
+      $date_debut_jd = $date_debut_jd + 84;
+      $datedebut = cal_from_jd($date_debut_jd, CAL_GREGORIAN);
+
+      $datefin = $datedebut[year] . "-". $datedebut[month] . "-" .$datedebut[day];
+      $datefin = strftime("%Y-%m-%d",mktime(0,0,0,$datedebut[month],$datedebut[day]+20,$datedebut[year]));
+      $datedebut = $datedebut[year] . "-". $datedebut[month] . "-" .$datedebut[day];
+		}
+		else
+		{
+			$datedebut = $lejour_deb."/".$lemois_deb."/".$annee_deb;
+			$datefin   = $lejour_fin."/".$lemois_fin."/".$annee_fin;
+		}
+		
+		// Fait la mise-à-jour du numéro d'activité relié au sigle de cours, si changement du type de questionnaire
+		if ($tableau_act_afficher[$no][questionnaire] != $vars["questionnaire"][$no])
+		{
+			$tableau_act_afficher[$no][questionnaire] = $vars["questionnaire"][$no];
+			maj_sigle_actv($tableau_act_afficher[$no][le_sigle],$tableau_act_afficher[$no][questionnaire]);
+		}
+		
+		// Aller chercher le numéro du questionnaire
+		$no_questionnaire = trouver_no_questionnaire($tableau_act_afficher[$no][questionnaire], $vars["letrimestre"]);
+		
+		//Aller chercher la version du questionnaire
+		$no_version = trouver_no_version($no_questionnaire);
+	
+		// Sert à mettre les dates dans le format de la BD.
+		$datedebut = format_dates($datedebut);
+		$datefin   = format_dates($datefin);
+		
+		//Sert à formater la valeur de la mesure incitative DS0309200901
+#		if ($vars["mesure_incitative"][$no] == '1')
+#			$mesure = 1;
+#		else
+#			$mesure = 0;
+
+    $mesure = 1;
+						
+		// INSERT
+
+		$sql = "INSERT INTO BIQ_QUESTIONNAIRE_COURS 
+             (no_session, 
+              sigle_cours, 
+              grp_cours, 
+              type_eval_actv,
+              nb_inscrits,
+              code_lieu,
+              no_dept,
+              desc_lieu,
+              desc_dept,
+              code_module,
+              titre_cours,
+              no_questionnaire, 
+              no_version_questionnaire,
+							dt_deb_acces_actv,
+              dt_fin_acces_actv,
+              anses_origine,
+              ind_affiche_dans_pco,
+              mesure_incitative,
+              nb_prof)
+				    VALUES 
+              ('".$vars['letrimestre']."','".
+                  $tableau_act_afficher[$no][le_sigle]."','".
+                  $tableau_act_afficher[$no][le_groupe]."','".
+                  $tableau_act_afficher[$no][questionnaire]."','".
+                  $tableau_act_afficher[$no][nb_inscrit]."','".
+                  $tableau_act_afficher[$no][code_lieu]."','".
+                  $tableau_act_afficher[$no][no_dept]."','".
+                  $tableau_act_afficher[$no][desc_lieu]."','".
+                  $tableau_act_afficher[$no][desc_dept]."','".
+                  $tableau_act_afficher[$no][code_module]."','".
+                  $tableau_act_afficher[$no][titre_sigle]."',".
+                  $no_questionnaire.",".
+                  $no_version.",'".
+                  $datedebut."','".
+                  $datefin."','".
+                  $vars['letrimestre'].
+                  "','',".
+                  $mesure . "," .
+                  $tableau_act_afficher[$no][nb_prof] .")";
+		$sigare_biq->executeSql($sql);
+
+#### J'insère si absente dans la table BIQ_TB_PARAM_QUEST l'association du type d'évaluation au questionnaire et à la session
+## Guy Tremblay
+    $no_session = $vars['letrimestre'];
+    $type_eval_actv = $tableau_act_afficher[$no][questionnaire];
+    $sql = "SELECT COUNT(anses_questionnaire) AS present
+            FROM BIQ_TB_PARAM_QUEST 
+            WHERE 
+               anses_questionnaire = '$no_session' AND
+               no_questionnaire = '$no_questionnaire' AND
+               type_eval_actv = '$type_eval_actv'";
+    $sigare_biq->executeSql($sql);
+
+    if($sigare_biq->recordSuivant())
+		   $present = $sigare_biq->Record["present"];
+
+    if (!$present)
+    {
+       $sql = "INSERT INTO BIQ_TB_PARAM_QUEST 
+               (anses_questionnaire,
+                no_questionnaire,
+                type_eval_actv)
+               VALUES 
+               ('$no_session',
+                '$no_questionnaire',
+                '$type_eval_actv')";
+	     $sigare_biq->executeSql($sql);
+    }
+#### Chargement de profils d'étudiants pour chaque cours Guy Tremblay
+
+   $tableau_rep_profile =  getRepartitionProfil($vars['letrimestre'],$tableau_act_afficher[$no][le_sigle],$tableau_act_afficher[$no][le_groupe]);
+   $nb = count($tableau_rep_profile);
+
+   for ($i=0; $i <= $nb; $i++)
+	 {
+     $code_prog = $tableau_rep_profile[$i]["code_prog"];
+     $sigle_cours = $tableau_act_afficher[$no]["le_sigle"];
+     $grp_cours = $tableau_act_afficher[$no]["le_groupe"];
+     $rqt_opt = "SELECT distinct sigle_cours,co_oblopt_cr
+                 FROM cours_bloc
+                 WHERE 
+                   code_prog = '$code_prog'and
+                   no_version = 2 AND
+                   sigle_cours = '$sigle_cours' and
+                   no_version_prog = (select max(distinct no_version_prog)
+                                      FROM cours_bloc
+                                      where
+                                         code_prog = '$code_prog' and
+                                         no_version = 2 AND
+                                         sigle_cours = '$sigle_cours')";
+
+	    $sigare->executeSql($rqt_opt);
+      $sigle_cours_prec = "";
+      $co_oblopt_cr = "";
+      while($sigare->recordSuivant())
+      {
+       $sigle_cours_cb = $sigare->Record["sigle_cours"];
+       if ($sigle_cours_prec_cb != $sigle_cours_cb)
+       {
+          $co_oblopt_cr = $sigare->Record["co_oblopt_cr"];
+       }
+       else
+       {
+          $co_oblopt_cr .=$sigare->Record["co_oblopt_cr"];
+       }
+       $sigle_cours_prec_cb = $sigle_cours_cb;
+      }
+
+      if (trim($tableau_rep_profile[$i]["cdperm"])!= "")
+      {
+#############################
+#
+#  Nouveau cas de profil 
+#
+# Pour éviter les doublons dans la BIQ_REPARTITION_PROFIL on vérifie avant
+# l'insertion si la ligne d'occurence n'existe pas déjà avec un code de programme
+# différent voir la clé composé dans la BD. Si c'est le cas on update la ligne.
+#
+#  Guy Tremblay  le 31 août 2010
+#
+###################################################
+
+         $cdperm = $tableau_rep_profile[$i]["cdperm"];
+         $sql = "select count(cdperm) as present 
+                 from BIQ_REPARTITION_PROFIL 
+                 where 
+                    cdperm = '$cdperm' and
+                    session_est_inscrit = '$no_session' and
+                    sigle_cours = '$sigle_cours' and
+                    grp_cours = '$grp_cours'";
+         $sigare_biq->executeSql($sql);
+
+         if($sigare_biq->recordSuivant())
+		         $present = $sigare_biq->Record["present"];
+         if (!$present) 
+         {
+		        $sql = "INSERT INTO BIQ_REPARTITION_PROFIL 
+             (cdperm, 
+              sigle_cours,
+              grp_cours, 
+              ind_etat_prog,
+              code_prog,
+              code_module,
+              code_dip_pre,
+              session_admin,
+              session_est_inscrit,
+              nom_dip,
+              nb_cred_reussis, 
+              code_reg,
+							ind_hp,
+              nom_long_pro,
+              co_oblopt_cr)
+				    VALUES 
+              ('".$tableau_rep_profile[$i]["cdperm"]."','".
+                  $tableau_act_afficher[$no]["le_sigle"]."','".
+                  $tableau_act_afficher[$no]["le_groupe"]."','".
+                  $tableau_rep_profile[$i]["ind_etat_prog"]."','".
+                  $tableau_rep_profile[$i]["code_prog"]."','".
+                  $tableau_rep_profile[$i]["code_module"]."','".
+                  $tableau_rep_profile[$i]["code_dip_pre"]."','".
+                  $tableau_rep_profile[$i]["session_admin"]."','".
+                  $tableau_rep_profile[$i]["session_est_inscrit"]."','".
+                  str_replace("'","''",$tableau_rep_profile[$i]["nom_dip"])."','".
+                  $tableau_rep_profile[$i]["nb_cred_reussis"]."','".
+                  $tableau_rep_profile[$i]["code_reg"]."','".
+                  $tableau_rep_profile[$i]["ind_hp"]."','".
+                  str_replace("'","''",$tableau_rep_profile[$i]["nom_long_pro"]) ."',
+                  '$co_oblopt_cr')";
+		        $sigare_biq->executeSql($sql);
+         }
+         else
+         {
+            $ind_etat_prog = $tableau_rep_profile[$i]["ind_etat_prog"];
+            $code_prog = $tableau_rep_profile[$i]["code_prog"];
+            $code_module = $tableau_rep_profile[$i]["code_module"];
+            $code_dip_pre = $tableau_rep_profile[$i]["code_dip_pre"];
+            $session_admin = $tableau_rep_profile[$i]["session_admin"];
+            $nom_dip = str_replace("'","''",$tableau_rep_profile[$i]["nom_dip"]);
+            $nb_cred_reussis = $tableau_rep_profile[$i]["nb_cred_reussis"];
+            $code_reg = $tableau_rep_profile[$i]["code_reg"];
+            $nom_long_pro = str_replace("'","''",$tableau_rep_profile[$i]["nom_long_pro"]);
+		        $sql = "UPDATE BIQ_REPARTITION_PROFIL
+			              SET 
+                       		  ind_etat_prog = '$ind_etat_prog',
+			                 code_prog = '$code_prog',
+			                 code_module = '$code_module', 
+			                 code_dip_pre = '$code_dip_pre',
+			                 session_admin = '$session_admin',
+                       		  nom_dip = '$nom_dip',
+                       		  nb_cred_reussis = '$nb_cred_reussis',
+                       		  code_reg = '$code_reg',
+                       		  nom_long_pro = '$nom_long_pro',
+                       		  co_oblopt_cr = '$co_oblopt_cr'
+			              WHERE 
+                       session_est_inscrit = '$no_session' and
+			   	             sigle_cours = '$sigle_cours' and
+			   	             grp_cours   = '$grp_cours' and
+                       cdperm = '$cdperm'";
+ 		        $sigare_biq->executeSql($sql);
+
+         }
+      } # if (trim($tableau_rep_profile[$i]["cdperm"])!= "")
+
+   }
+
+	}// ajouter
+
+  function ajouterprogmod($tableau_act_prog_mod,$tableau_detail_module,$no_session)
+  {
+     global $sigare_biq,$date_acces_rapport,$date_acces_rapport_module;
+
+     $nb = count($tableau_act_prog_mod);
+     for ($i=1; $i <= $nb; $i++)
+	   {
+       $sigle_cours = $tableau_act_prog_mod[$i]["sigle_cours"];
+       $grp_cours = $tableau_act_prog_mod[$i]["grp_cours"];
+       $code_prog = $tableau_act_prog_mod[$i]["code_prog"];
+       $nom_long_pro = str_replace("'","''",$tableau_act_prog_mod[$i]["nom_long_pro"]);
+       $code_module = $tableau_act_prog_mod[$i]["code_module"];
+       $cycle_prog = $tableau_act_prog_mod[$i]["cycle_prog"];
+       $no_version_prog = $tableau_act_prog_mod[$i]["no_version_prog"];
+       $co_oblopt_cr = $tableau_act_prog_mod[$i]["co_oblopt_cr"];
+		   $sql = "INSERT INTO BIQ_PROGRAMME_QUESTIONNAIRE_COURS
+             (no_session, 
+              sigle_cours, 
+              grp_cours, 
+              code_prog,
+              nom_long_pro,
+              code_module,
+              cycle_prog,
+              no_version_prog,
+              co_oblopt_cr)
+				    VALUES 
+              ('$no_session',
+               '$sigle_cours',
+               '$grp_cours',
+               '$code_prog',
+               '$nom_long_pro',
+               '$code_module',
+               '$cycle_prog',
+               '$no_version_prog',
+               '$co_oblopt_cr')";
+	     $sigare_biq->executeSql($sql);
+     }
+
+     $nb_activites_module = $tableau_detail_module["nb_activite_module"];
+     $code_module = $tableau_detail_module["code_module"];
+     $nom_module = str_replace("'","''",$tableau_detail_module["nom_module"]);
+     $present = 0;
+/* 
+  Ajout par Guy Tremblay le 9 juillet 2014 pour valider la présenece du code ou
+   non du code de module à un trimestre avant de l'ajouté
+*/
+     $sql = " SELECT COUNT(code_module) as present
+              FROM BIQ_MODULE_QUESTIONNAIRE_COURS
+              WHERE
+                 code_module = '$code_module' AND
+                 no_session = '$no_session'";
+	
+     $sigare_biq->executeSql($sql);
+     
+     if($sigare_biq->recordSuivant())
+		    $present = $sigare_biq->Record["present"];
+		
+     if (!$present)
+     {
+		    $sql = "INSERT INTO BIQ_MODULE_QUESTIONNAIRE_COURS
+             (no_session, 
+              code_module,
+              nb_activites_module,
+              nom_module)
+				    VALUES 
+              ('$no_session',
+               '$code_module',
+               '$nb_activites_module',
+               '$nom_module')";
+	      $sigare_biq->executeSql($sql);
+     }
+     else
+     {
+		    $sql = "update BIQ_MODULE_QUESTIONNAIRE_COURS
+             set
+               nb_activites_module = '$nb_activites_module'
+				     where 
+               no_session = '$no_session' and
+               code_module = '$code_module'";
+	      $sigare_biq->executeSql($sql);
+     }
+
+     $present = 0;
+
+     $sql = "select count(no_session) as present from BIQ_SESSIONS where no_session = '$no_session'";
+     $sigare_biq->executeSql($sql);
+
+     if($sigare_biq->recordSuivant())
+		    $present = $sigare_biq->Record["present"];
+
+     if (!$present)
+     {
+        $sql = "insert into BIQ_SESSIONS (no_session,date_acces_rapport,date_acces_rapport_module) VALUES ('$no_session','$date_acces_rapport','$date_acces_rapport_module')";
+	      $sigare_biq->executeSql($sql);
+     }
+
+  }
+
+  function modifprogmod($tableau_act_prog_mod,$tableau_detail_module,$no_session)
+  {
+     global $sigare_biq,$date_acces_rapport,$date_acces_rapport_module;
+
+     $nb = count($tableau_act_prog_mod);
+     for ($i=1; $i <= $nb; $i++)
+	   {
+       $sigle_cours = $tableau_act_prog_mod[$i]["sigle_cours"];
+       $grp_cours = $tableau_act_prog_mod[$i]["grp_cours"];
+       $code_prog = $tableau_act_prog_mod[$i]["code_prog"];
+       $nom_long_pro = str_replace("'","''",$tableau_act_prog_mod[$i]["nom_long_pro"]);
+       $code_module = $tableau_act_prog_mod[$i]["code_module"];
+       $cycle_prog = $tableau_act_prog_mod[$i]["cycle_prog"];
+       $no_version_prog = $tableau_act_prog_mod[$i]["no_version_prog"];
+       $co_oblopt_cr = $tableau_act_prog_mod[$i]["co_oblopt_cr"];
+
+       $present = 0;
+       $sql = "select count(distinct code_module) as present
+               from BIQ_PROGRAMME_QUESTIONNAIRE_COURS
+               where
+                  code_module = '$code_module' and
+                  no_session = '$no_session' and
+                  sigle_cours = '$sigle_cours' and
+                  grp_cours = '$grp_cours' and
+                  code_prog = '$code_prog'";
+
+	     $sigare_biq->executeSql($sql);
+	     if($sigare_biq->recordSuivant())
+		      $present = $sigare_biq->Record["present"];
+       if (!$present)
+       {
+# J'insère une ligne d'occurence qui peut avoir été manquante lors de la commande précédente
+# Guy Tremblay 
+		      $sql = "INSERT INTO BIQ_PROGRAMME_QUESTIONNAIRE_COURS
+             (no_session, 
+              sigle_cours, 
+              grp_cours, 
+              code_prog,
+              nom_long_pro,
+              code_module,
+              cycle_prog,
+              no_version_prog,
+              co_oblopt_cr)
+				    VALUES 
+              ('$no_session',
+               '$sigle_cours',
+               '$grp_cours',
+               '$code_prog',
+               '$nom_long_pro', 
+               '$code_module',
+               '$cycle_prog',
+               '$no_version_prog',
+               '$co_oblopt_cr')";
+	         $sigare_biq->executeSql($sql);
+        }
+     } # FOR
+
+# J'update le nombre d'activité parce qu'il peut avoir changé depui la dernière commande
+# Guy Tremblay 
+
+     $nb_activites_module = $tableau_detail_module["nb_activite_module"];
+     $code_module = $tableau_detail_module["code_module"];
+
+		 $sql = "update BIQ_MODULE_QUESTIONNAIRE_COURS
+             set
+               nb_activites_module = '$nb_activites_module'
+				     where 
+               no_session = '$no_session' and
+               code_module = '$code_module'";
+	   $sigare_biq->executeSql($sql);
+  }
+
+	// Sert à effacer une commande pour une activité.
+	function effacer($no)
+	{ 
+		global $tableau_act_afficher, $sigare_biq, $vars;
+		
+		$sql = "DELETE	FROM BIQ_QUESTIONNAIRE_COURS
+			   WHERE no_session  = '".$vars["letrimestre"]."'
+			   	AND sigle_cours = '".$tableau_act_afficher[$no][le_sigle]."'
+			   	AND grp_cours   = '".$tableau_act_afficher[$no][le_groupe]."'";
+		$sigare_biq->executeSql($sql);
+
+		$sql = "DELETE	FROM BIQ_REPARTITION_PROFIL
+			   WHERE session_est_inscrit  = '".$vars["letrimestre"]."'
+			   	AND sigle_cours = '".$tableau_act_afficher[$no][le_sigle]."'
+			   	AND grp_cours   = '".$tableau_act_afficher[$no][le_groupe]."'";
+		$sigare_biq->executeSql($sql);
+		
+		// N'est plus utile! DS
+		// Il faut maintenant enlever cette occurence du tableau -> tableau_act_afficher
+		// MAIS seulement si "choix_activites_btn" est différent de "toutes"
+		/*if ($vars["choix_activites_btn"] != "toutes")
+		{
+			$nb_occurence = count($tableau_act_afficher);
+			$indice = $no;
+			while (  ($indice+1) < $nb_occurence)
+			{
+				$tableau_act_afficher[$indice] = $tableau_act_afficher[$indice+1];
+				$indice++;
+			}
+			
+			//Sert à détruire la dernière occurence du tableau qui n'est plus utilisée maintenant.
+			unset($tableau_act_afficher[$indice-1]);
+		}*/
+	}//effacer
+	
+	
+	/*******************************************/
+	/* MAIN - MAIN - MAIN - MAIN - MAIN - MAIN */
+	/*******************************************/
+	$nb = count($tableau_act_afficher);
+
+# Début des transactions
+
+  $sigare_biq->beginTransaction();
+
+	for ($i=0; $i < $nb; $i++)
+	{
+		//Date debut
+		$lejour_deb = $vars["jour_deb"][$i];
+		$lemois_deb = $vars["mois_deb"][$i];
+		$annee_deb  = $vars["annee_deb"][$i];
+		
+		// Date Fin 
+		$lejour_fin = $vars["jour_fin"][$i];  
+		$lemois_fin = $vars["mois_fin"][$i];  
+		$annee_fin  = $vars["annee_fin"][$i]; 
+		
+		if ($tableau_act_afficher[$i][commandees] == "1")
+		{
+			// DELETE
+
+			$commande_evaluation = 'commande_evaluation_' . $i;
+
+			if ($vars["$commande_evaluation"] != 'on')
+			{
+				// réinitialisation des données
+				$tableau_act_afficher[$i][commandees] = "0";
+				$tableau_act_afficher[$i][dt_debut]   = "";
+				$tableau_act_afficher[$i][dt_fin]     = "";
+				effacer($i);
+			}
+			else			
+			{ // Vérifier si modifications
+				$modification = false;
+				// Vérifier si les valeurs BD sont différentes des valeurs dans la page
+				// ($tableau_act_afficher = valeur BD)  ET  ($vars = valeur page)
+				// Pour le choix du questionnaire				
+				if ($tableau_act_afficher[$i][questionnaire] != $vars["questionnaire"][$i])
+				{
+					//Affecter la nouvelle valeur
+					$tableau_act_afficher[$i][questionnaire] = $vars["questionnaire"][$i];
+					$modification = true;
+				}
+						
+				// Pour la date de début
+				$date_table = mettre_date_en_julienne(substr($tableau_act_afficher[$i][dt_debut],0,10));
+				$date_debut  = $vars["jour_deb"][$i]."/".$vars["mois_deb"][$i]."/".$vars["annee_deb"][$i];
+				
+				if ($lejour_deb == "Jour" or $lemois_deb == 'Mois' or $annee_deb == 'Année')
+					$date_ecran = 0;
+				else	
+					$date_ecran = mettre_date_en_julienne($date_debut);
+				
+				if ($date_table != $date_ecran)
+				{
+					//Affecter la nouvelle valeur
+					$tableau_act_afficher[$i][dt_debut] =  $date_debut;
+					$modification = true;
+				}
+				
+				// Pour la date de fin
+				$date_table = mettre_date_en_julienne(substr($tableau_act_afficher[$i][dt_fin],0,10));
+				$date_fin   = $vars["jour_fin"][$i]."/".$vars["mois_fin"][$i]."/".$vars["annee_fin"][$i];
+				
+				if ($lejour_fin == "Jour" or $lemois_fin == 'Mois' or $annee_fin == 'Année')
+					$date_ecran = 0;
+				else
+					$date_ecran = mettre_date_en_julienne($date_fin);
+				
+				if ($date_table != $date_ecran)
+				{
+					//Affecter la nouvelle valeur
+					$tableau_act_afficher[$i][dt_fin] =  $date_fin;
+					$modification = true;
+				}
+				
+				//DS0309200901				
+				if ($vars["mesure_incitative"][$i] == 'on')
+					$la_mesure = 1;
+				else
+					$la_mesure = 0;
+					
+				if ($la_mesure != $tableau_act_afficher[$i][mesure])
+				{
+					$modification = true;
+					$tableau_act_afficher[$i][mesure] = $vars["mesure_incitative"][$i];
+				}				
+		
+				// MODIFICATIONS
+				if ($modification)
+					modifier($i);
+			}
+		} // AJOUT
+		else
+		{
+
+			$commande_evaluation = 'commande_evaluation_' . $i;   
+
+			if ($vars["$commande_evaluation"] == 'on')
+			{
+				$tableau_act_afficher[$i][commandees] = "1";
+        $tableau_act_afficher[$i][nb_prof] = getNb_prof_par_cours($vars['letrimestre'], $tableau_act_afficher[$i][le_sigle],$tableau_act_afficher[$i][le_groupe]);
+        $code_module = $tableau_act_afficher[$i][code_module];
+				ajouter($i);
+			}
+		}
+	} //for
+
+##########################################################
+#
+# Chargement des nouvelles tables BIQ_PROGRAMME_QUESTIONNAIRE_COURS, 
+# BIQ_MODULE_QUESTIONNAIRE_COURS,BIQ_SESSIONS
+#
+# Guy Tremblay 24 février 2010 
+#
+###########################################################
+
+  if (trim($code_module != ""))
+  {
+# On vérifie si l'information est présente dans les tables
+     $no_session = trim($vars['letrimestre']);
+     $req_verif_mod_present = "select count(distinct a.code_module) as present
+                               from BIQ_MODULE_QUESTIONNAIRE_COURS a, BIQ_PROGRAMME_QUESTIONNAIRE_COURS b
+                               where
+                                  a.code_module = '$code_module' and
+                                  a.code_module = b.code_module and                                  
+                                  a.no_session = '$no_session' and
+                                  a.no_session = b.no_session";
+     $sigare_biq->executeSql($req_verif_mod_present);
+     
+	   if($sigare_biq->recordSuivant())
+		    $present = $sigare_biq->Record["present"];
+
+     if (!$present)
+     {
+         $tableau_act_prog_mod = getProgrammeCoursModule($code_module,$no_session);
+         $tableau_detail_module = getDetailModule($code_module,$no_session);
+				 ajouterprogmod($tableau_act_prog_mod,$tableau_detail_module,$no_session);
+     }
+     else
+     {
+         $tableau_act_prog_mod = getProgrammeCoursModule($code_module,$no_session);
+         $tableau_detail_module = getDetailModule($code_module,$no_session);
+				  modifprogmod($tableau_act_prog_mod,$tableau_detail_module,$no_session);
+     }
+  }
+
+  if(!$sigare_biq->commit());
+  {
+      $enregistrement_reussis = true;
+  }
+
+}//verifier_modif_Commande
+
+function gestion_erreurs_formulaire()
+{
+	global $gestion_erreur, $tableau_act_afficher, $vars;
+
+	$nb_occurence = count($vars["questionnaire"]);
+
+	for($j=0; $j < $nb_occurence; $j++)
+	{
+		//Date debut
+		$lejour_deb = $vars["jour_deb"][$j];
+		$lemois_deb = $vars["mois_deb"][$j];
+		$annee_deb  = $vars["annee_deb"][$j];
+		
+		// Date Fin 
+		$lejour_fin = $vars["jour_fin"][$j];  
+		$lemois_fin = $vars["mois_fin"][$j];  
+		$annee_fin  = $vars["annee_fin"][$j]; 	
+
+    $commande_evaluation = 'commande_evaluation_' . $j;	
+	
+		//Quand le cours n'est pas évalué et que ce n'est pas pour l'effacer
+		if ($vars["$commande_evaluation"] != "on" AND $tableau_act_afficher[$j][commandees] != "1")
+		{
+
+			/*if ($lejour_deb <> "Jour" or $lemois_deb <> 'Mois' or $annee_deb <> 'Année')
+			{// Si une date de début a été saisie
+				$gestion_erreur->AddError("p_datedebut_".$j,MSG_DATE_DEBUT_FIN);
+
+			}
+			
+			if ($lejour_fin <> "Jour" or $lemois_fin <> 'Mois' or $annee_fin <> 'Année')
+			{// Si une date de fin a été saisie
+				$gestion_erreur->AddError("p_datefin_".$j,MSG_DATE_DEBUT_FIN);
+			}*/
+			
+		}//Quand cours évalué
+		elseif (($lejour_deb == "Jour" or $lemois_deb == 'Mois' or $annee_deb == 'Année') AND ($lejour_fin <> "Jour" and $lemois_fin <> 'Mois' and $annee_fin <> 'Année'))
+		{	//Quand date de début absente et date de fin présente
+			$gestion_erreur->AddError("p_datedebut_".$j,MSG_DATE_DEBUT_ABS);
+		}
+		elseif (($lejour_deb <> "Jour" and $lemois_deb <> 'Mois' and $annee_deb <> 'Année') AND ($lejour_fin == "Jour" or $lemois_fin == 'Mois' or $annee_fin == 'Année'))
+		{ // Quand date de début présente et date de fin absente
+			$gestion_erreur->AddError("p_datefin_".$j,MSG_DATE_FIN_ABS);		
+		}
+		else		
+
+		{ //Vérifier que les champs date ne sont pas vide
+			if (($lejour_deb <> "Jour" and $lemois_deb <> 'Mois' and $annee_deb <> 'Année') AND ($lejour_fin <> "Jour" and $lemois_fin <> 'Mois' and $annee_fin <> 'Année'))
+			{
+				$ladatedebut = ($lejour_deb."/".$lemois_deb."/".$annee_deb);
+				$ladatefin   = ($lejour_fin."/".$lemois_fin."/".$annee_fin);
+				$datedebut_jd = mettre_date_en_julienne($ladatedebut);
+				$datefin_jd   = mettre_date_en_julienne($ladatefin);
+
+				if ($datefin_jd < $datedebut_jd)
+				{ // Quand date de fin plus grande que date de début	
+					$gestion_erreur->AddError("p_datedebut_".$j,MSG_DATE_DEBUT_ERREUR);
+					$gestion_erreur->AddError("p_datefin_".$j,MSG_DATE_FIN_ERREUR);
+				}
+
+				// Pour vérifier si la journée du mois sélectionné est valide (DATE DE DÉBUT)
+				switch($lemois_deb)
+				{
+				  case 04:
+				  case 06:
+				  case 09:
+				  case 11:
+					    If ($lejour_deb > 30)
+					    		$gestion_erreur->AddError("p_datedebut_".$j,MSG_DATE_JOUR_ERREUR);
+					    break;
+				  case 02:
+					    If ($lejour_deb > 29)
+					    		$gestion_erreur->AddError("p_datedebut_".$j,MSG_DATE_JOUR_ERREUR);
+					    break;
+				}//switch
+
+				// Pour vérifier si la journée du mois sélectionné est valide (DATE DE FIN)
+				switch($lemois_fin)
+				{
+				  case 04:
+				  case 06:
+				  case 09:
+				  case 11:
+					    If ($lejour_fin > 30)
+					    		$gestion_erreur->AddError("p_datefin_".$j,MSG_DATE_JOUR_ERREUR);
+					    break;
+				  case 02:
+					    If ($lejour_fin > 29)
+					    		$gestion_erreur->AddError("p_datefin_".$j,MSG_DATE_JOUR_ERREUR);
+					    break;
+				}//switch
+			}
+		}		
+	} //for
+} // gestion_erreurs_formulaire
+
+//Pour appeler le sommaire
+If ($vars["sender"] == "sommaire_detaille")
+	header("Location:evaw000c.html?letrimestre=".$vars['letrimestre']."&regroupement_prog=".$vars['regroupement_prog']."&choix_activites_btn=".$vars['choix_activites_btn']."&sender=sommaire_detaille");
+
+?>

@@ -1,0 +1,162 @@
+<?
+/***********************************************************************************
+
+	Cette page permet de faire la récupération des banque d'anticipation, i.e. utiliser
+	des banque d'anticipation comme fonds de recherche.
+	
+	Auteur: M.A.G
+			
+***********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Récupération banque d'anticipation en FDR";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+/*	On va chercher le nom du prof.	*/
+$sql = "select no_emp,nom_emp,prenom_emp from employe  
+	where no_emp = '". $_REQUEST["select9"]."'";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant() ) {
+	$noEmp = $sigare->Record["no_emp"];
+	$nomEmp = $sigare->Record["nom_emp"];
+	$prenomEmp = $sigare->Record["prenom_emp"];
+};
+
+//On récupère le trimestre pour le titre
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+$trimestre=$saisons[strpos($sequence,substr($_REQUEST["session"],4,5))]. " " . substr($_REQUEST["session"],0,4);
+echo "     <p align=center><B>".$trimestre . "</B></p><BR><BR>\n";
+
+echo "     <p align=left><B>Récupération banque d'anticipation en FDR</B> de $noEmp $prenomEmp $nomEmp</p><BR>\n";
+?>
+     <FORM NAME="Form1" ACTION="validerecupbanq.html" METHOD="POST" >
+	<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+	  <TR>
+	    <TH ALIGN="CENTER">Trimestre</TH>
+	    <TH ALIGN="CENTER">Cours</TH>
+	    <TH ALIGN="CENTER">Groupe</TH>
+	    <TH ALIGN="CENTER">%</TH>
+	    <TH ALIGN="CENTER">Tâche</TH>
+	    <TH ALIGN="CENTER">% récup.</TH>
+		<TH ALIGN="CENTER">Statut</TH>
+	  </TR>
+<?
+
+/*	On lit la table créée auparavant et on affiche les encadrements restant
+
+	Les variables du formulaire se nomment enc[indice][1 à 13]		*/
+	
+	$sql = "select no_session,sigle_cours,grp_cours,nb_superv=0.0,pourc_tache
+            from donne d where no_emp = '" . $_REQUEST["select9"] . "' and code_ens = 'B'
+            and ses_ant_rep = ' '
+            union
+            select no_session,sigle_cours,grp_cours,nb_superv,pourc_tache=pourc_superv
+            from supervise d where no_emp = '" . $_REQUEST["select9"] . "' and code_ens = 'B'
+            and ses_ant_rep = ' '
+            order by no_session,sigle_cours,grp_cours";
+$sigare->executeSql($sql);
+$nbEncad=0;
+//$occAvant="";
+while ($sigare->recordSuivant()) {
+	$no_session = trim($sigare->Record["no_session"]);
+	$sigle_cours = $sigare->Record["sigle_cours"];
+	$grp_cours = $sigare->Record["grp_cours"];
+	$nb_superv = $sigare->Record["nb_superv"];
+	$pourc_tache = number_format($sigare->Record["pourc_tache"], 3);
+
+	echo '
+	  <TR>
+	  	 <TD>'.$no_session.'</TD>'.
+		'<input type=hidden name="enc['.$nbEncad.'][1]" value="'.$no_session.'">'.		
+	    '<TD>'.$sigle_cours.'</TD>'.
+		'<input type=hidden name="enc['.$nbEncad.'][2]" value="'.$sigle_cours.'">'.
+	    '<TD>'.$grp_cours.'</TD>'.
+		'<input type=hidden name="enc['.$nbEncad.'][3]" value="'.$grp_cours.'">'.
+	    '<TD>'.$pourc_tache.'</TD>'.
+		'<input type=hidden name="enc['.$nbEncad.'][4]" value="'.$pourc_tache.'">'.
+		'<TD><select name="enc['.$nbEncad.'][5]"> 
+		    <option value="1" selected>Tâche anticipée
+		    <option value="R" '.(($codeEns=="R")?"selected":"").'>Fonds recherche
+		    </select></TD>'.
+	    '<TD><input name="enc['.$nbEncad.'][6]" disabled value="100" size=5 ></TD>'.
+		'<TD>Non utilisé</TD>'.
+		'<input type=hidden name="enc['.$nbEncad.'][7]" value=\'\'>';
+	  '</TR>
+	  ';
+
+	  $nbEncad++;
+}
+echo '
+	  <TR>
+	</table>';
+
+
+echo '   
+     <INPUT TYPE="hidden" NAME="session1" VALUE="'.$_REQUEST["session"].'" >
+     <INPUT TYPE="hidden" NAME="noDept1" VALUE="'.$_REQUEST["noDept"].'" >
+     <INPUT TYPE="hidden" NAME="noEmp" VALUE="'.$_REQUEST["select9"].'" >
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="CENTER" WIDTH="50%">
+	     <INPUT TYPE="submit" NAME="Submit1" VALUE="Enregistrer" >
+	     <BR><b>Important! Ne cliquez qu\'une fois pour enregistrer vos modifications.</b></TD>
+	  </TR>
+	</TABLE>
+     </form>
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="CENTER" >
+	     <A href="entree_taches.html?noDept='.$_REQUEST["noDept"].'&session='.$_REQUEST["session"].'">Retour</A></TD>
+	  </TR>
+	</TABLE>
+	';
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

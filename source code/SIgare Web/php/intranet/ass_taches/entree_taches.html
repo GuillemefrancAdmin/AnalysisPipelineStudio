@@ -1,0 +1,779 @@
+<?
+/*******************************************************************************
+	Cette page est la page d'entrée pour l'assignation des tâches
+	Auteur: S.L.
+
+	modifié le:
+	22-07-03 N.P. standardisation
+	03-12-03 S.L. Actualiser la page automatiquement sur le chois du trimestre
+	23-03-04 S.L. Changer la session d'affichage lorsque c'est Kamil (session - 1)
+	12-05-04 S.L. Tenir compte de la date de départ dans la sélection des prof.
+	10-01-05 S.L. Ajouter les profs. à la retraite pour la fiche d'employé.
+	11-05-05 S.L. Donner accès aux trimestre à partir de 19783
+	22-06-05 S.L. Ne plus présenter les professeurs à la retraite sauf ceux pour
+					qui il reste quelque chose dans la banque d'anticipation ou
+					la banque d'encadrement.
+	26-10-05 S.L. Donner la possibilité d'entrer les encadrements de mémoire aux
+			 	  trimestres d'offres de cours préliminaires aussi.
+	10-07-06 S.L. Ajouter les profs partis depuis moins de 5 ans pour les selectlist
+					des Autres options.
+	21-02-07 S.L. Standardisation.
+	11-09-07 S.L. Ajout des professeurs retraités mais qui reviennent comme chargés de cours.
+	13-11-08 S.L. On ne permet pas l'assignation aux cours non comptabilisés.
+	14-11-08 S.L. Erreur de débutant, j'ai identifié les cours comptabilisés avec 'C' au lieu
+							 de 'O'.
+	30-06-10 S.L. Les dates à blanc = ' '
+	22-02-10 S.L. Utilisation du champ TRIM_ASS_TACHES de paramètres_divers au lieu de SESS_AFF_HOR
+	02-06-11 S.L. on ne garde les professeurs qui ont quitté depuis 2 ans et moins
+
+
+*******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 		//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Page d'accueil pour l'entrée des tâches d'enseignants";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+if(!empty($_SESSION["message_off_prof"]))
+{
+	?>
+	<script language="JavaScript">
+		alert("<? echo $_SESSION["message_off_prof"] ?>");
+	</script>
+	<?
+	$_SESSION["message_off_prof"] = "";
+}
+?>
+
+<script>
+function appelPage(laPage)
+     {
+          typeAppel = " "; prob = 0;
+      	      switch(laPage) {
+     		case "0" :
+     		  	typeAppel="entree_taches.html?noDept=<? echo $noDept ?>";
+     			break;
+     		case "1" :
+     			typeAppel="liste_cours_taches.html?noDept=<? echo $noDept ?>";
+     			break;
+     		case "2" :
+                           if (document.Form1.select2.options[document.Form1.select2.selectedIndex].value == "") {
+                               alert ("Spécifiez un cours s.v.p.!");
+				    prob = 1;
+                           };
+			   if (3==checkDecimals(document.Form1.nb1, document.Form1.nb1.value)) {
+        				alert("Le nombre de lignes d'assignations demandé est invalide");
+					break;
+			   };
+     			   typeAppel="liste_cours_taches_mult.html?noDept=<? echo $noDept ?>&vers=reg";
+     			   break;
+     		case "3" :
+                           if (document.Form1.select3.options[document.Form1.select3.selectedIndex].value == "") {
+                               alert ("Spécifiez un cours s.v.p.!");
+				    prob = 1;
+                           };
+			   if (3==checkDecimals(document.Form1.nb2, document.Form1.nb2.value)) {
+        				alert("Le nombre de lignes d'assignations demandé est invalide");
+					break;
+			   };
+     			   typeAppel="liste_cours_taches_mult.html?noDept=<? echo $noDept ?>&vers=rat";
+     			   break;
+     		case "4" :
+                           if (document.Form1.select4.options[document.Form1.select4.selectedIndex].value == "") {
+                               alert ("Spécifiez un enseignant s.v.p.!");
+				    prob = 1;
+                           };
+			   if (3==checkDecimals(document.Form1.nb3, document.Form1.nb3.value)) {
+        				alert("Le nombre de lignes d'assignations demandé est invalide");
+					break;
+			   };
+
+     			   typeAppel="taches_prof.html?noDept=<? echo $noDept ?>";
+     			   break;
+     		case "5" :
+     			typeAppel="vue_globale.html?noDept=<? echo $noDept ?>&tri=code";
+     			break;
+     		case "6" :
+     			typeAppel="vue_globale_prof.html?noDept=<? echo $noDept ?>&type=prof";
+     			break;
+     		case "7" :
+     			typeAppel="vue_globale_prof.html?noDept=<? echo $noDept ?>&type=charg";
+     			break;
+     		case "8" :
+     			typeAppel="vue_globale_prof.html?noDept=<? echo $noDept ?>&type=supe";
+     			break;
+     		case "9" :
+     			typeAppel="liste_pr_off.html?noDept=<? echo $noDept?>";
+     			break;
+     		case "10" :
+     			typeAppel="liste_pr_resp.html?noDept=<? echo $noDept?>";
+     			break;
+     		case "11" :
+     			typeAppel="officialise_prof.html?noDept=<? echo $noDept?>";
+     			break;
+     		case "12" :
+     			typeAppel="officialise_prof.html?noDept=<? echo $noDept?>";
+     			break;
+     		case "13" :
+     			typeAppel="entree_encadre_mem.html?noDept=<? echo $noDept?>";
+     			break;
+			case "14" :
+     			typeAppel="recup_encadre_mem.html?noDept=<? echo $noDept?>";
+     			break;
+			case "15" :
+     			typeAppel="recup_encadre_fdr.html?noDept=<? echo $noDept?>";
+     			break;
+         	      };
+     if (typeAppel != " " && prob == 0) {
+          document.Form1.action=typeAppel;
+          document.Form1.submit();
+	  fenetreAttente();
+     } else {
+     	alert("Problème!.");
+     };
+}
+
+</script>
+<?
+if (isset($_SESSION["SavedEncadrement"]))
+{
+	Echo $_SESSION["SavedEncadrement"];
+	unset($_SESSION["SavedEncadrement"]);
+}
+?>
+
+     <form name="Form1" method="post" action="entree_taches.html">
+     <div>
+     <center>
+     <p>
+
+<?
+
+/*** On détermine la session paramètre et l'intitulé au long ****/
+$sql="select trim_ass_taches from parametres_divers";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$sessionAffHor = $sigare->Record["trim_ass_taches"];
+};
+/* pour Kamil à la session d'hiver */
+/*
+if ($xyc == "g031g2")
+	if (substr($sessionAffHor,4,1) == "3" ) $sessionAffHor=$sessionAffHor-2;
+	elseif (substr($sessionAffHor,4,1) == "2" )$sessionAffHor--;
+	else $sessionAffHor=$sessionAffHor-8;
+*/
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+
+if ((!isset($_REQUEST["session"])) or ($_REQUEST["session"]=="TRIMESTRE")) {
+		$sessionP = $sessionAffHor;
+} else $sessionP = $_REQUEST["session"];
+
+
+$sess = substr($sessionP,-1,1);
+if ($sess == '1') {
+     	$sessionSelect = (string) (((int) $sessionP) - 8);
+} else {
+     	$sessionSelect = (string) (((int) $sessionP) - 1);
+};
+
+/*** Un SELECTLIST contenant les trimestres disponibles ****/
+
+$sql4 = "SELECT distinct no_session  FROM offre_crs_gr where no_session >= '19783' and code_sta_offre = 'O' order by no_session desc";
+$compteur = 1;
+
+$sigare->executeSql($sql4);
+while ($sigare->recordSuivant()) {
+	$noSession = $sigare->Record["no_session"];
+
+	if ($compteur == 1)
+		echo '
+     <SELECT NAME="session" onchange="appelPage(\'0\')">';
+	echo '
+      <OPTION value="'.$noSession.'"'.(($noSession == $sessionP) ? "selected" : "").'>'.$saisons[strpos($sequence,substr($noSession,4,5))] . " " . substr($noSession,0,4).'</OPTION>';
+	$compteur++;
+};
+echo '
+     </SELECT>';
+//     <B><BR>
+//     <FONT size=-1>
+//      <INPUT TYPE="button" VALUE="Actualiser" NAME="Soumet6" onclick="appelPage(\'0\')">
+//     </FONT></B>
+echo '
+     </CENTER>
+
+     </p>
+     <p align=center><b><font color="#000000" size=5>ASSIGNER LES T&Acirc;CHES</font></b></p>
+	';
+/* on va chercher les différentes dates paramètres: date limite pour l'attribution des tâches
+	régulières, date limite pour les supervisions, etc..
+*/
+
+$sql4 = "SELECT date_lim_taches=date_lim_taches,jour_lim_taches=date_part('day',date_lim_taches),
+	mois_lim_taches=date_part('month',date_lim_taches),annee_lim_taches=date_part('year',date_lim_taches),
+	heure_lim_taches=date_part('hour',date_lim_taches),min_lim_taches=date_part('minute',date_lim_taches),
+	date_lim_superv=date_lim_superv,jour_lim_superv=date_part('day',date_lim_superv),
+	mois_lim_superv=date_part('month',date_lim_superv),annee_lim_superv=date_part('year',date_lim_superv),
+	heure_lim_superv=date_part('hour',date_lim_superv),min_lim_superv=date_part('minute',date_lim_superv),
+	date_deb_ass_taches=date_deb_ass_taches,jour_deb_ass_taches=date_part('day',date_deb_ass_taches),
+	mois_deb_ass_taches=date_part('month',date_deb_ass_taches),annee_deb_ass_taches=date_part('year',date_deb_ass_taches),
+	heure_deb_ass_taches=date_part('hour',date_deb_ass_taches),min_deb_ass_taches=date_part('minute',date_deb_ass_taches)
+	 FROM sessions where no_session = '$sessionP'";
+
+$sigare->executeSql($sql4);
+while ($sigare->recordSuivant()) {
+	$jour_lim_taches = $sigare->Record["jour_lim_taches"];
+	$mois_lim_taches = $sigare->Record["mois_lim_taches"];
+	$annee_lim_taches = $sigare->Record["annee_lim_taches"];
+	$heure_lim_taches = $sigare->Record["heure_lim_taches"];
+	$min_lim_taches = $sigare->Record["min_lim_taches"];
+	$date_lim_taches = $sigare->Record["date_lim_taches"];
+	$jour_lim_superv = $sigare->Record["jour_lim_superv"];
+	$mois_lim_superv = $sigare->Record["mois_lim_superv"];
+	$annee_lim_superv = $sigare->Record["annee_lim_superv"];
+	$heure_lim_superv = $sigare->Record["heure_lim_superv"];
+	$min_lim_superv = $sigare->Record["min_lim_superv"];
+	$date_lim_superv = $sigare->Record["date_lim_superv"];
+	$jour_deb_ass_taches = $sigare->Record["jour_deb_ass_taches"];
+	$mois_deb_ass_taches = $sigare->Record["mois_deb_ass_taches"];
+	$annee_deb_ass_taches = $sigare->Record["annee_deb_ass_taches"];
+	$heure_deb_ass_taches = $sigare->Record["heure_deb_ass_taches"];
+	$min_deb_ass_taches = $sigare->Record["min_deb_ass_taches"];
+	$date_deb_ass_taches = $sigare->Record["date_deb_ass_taches"];
+};
+
+$jour_lim_taches=sprintf("%02d",$jour_lim_taches);
+$mois_lim_taches=sprintf("%02d",$mois_lim_taches);
+$heure_lim_taches=sprintf("%02d",$heure_lim_taches);
+$min_lim_taches=sprintf("%02d",$min_lim_taches);
+$date_lim_taches = sprintf("%02d/%02d/%04d %02d:%02d",$jour_lim_taches,$mois_lim_taches,$annee_lim_taches,$heure_lim_taches,$min_lim_taches);
+$jour_lim_superv=sprintf("%02d",$jour_lim_superv);
+$mois_lim_superv=sprintf("%02d",$mois_lim_superv);
+$heure_lim_superv=sprintf("%02d",$heure_lim_superv);
+$min_lim_superv=sprintf("%02d",$min_lim_superv);
+$date_lim_superv = sprintf("%02d/%02d/%04d %02d:%02d",$jour_lim_superv,$mois_lim_superv,$annee_lim_superv,$heure_lim_superv,$min_lim_superv);
+$jour_deb_ass_taches=sprintf("%02d",$jour_deb_ass_taches);
+$mois_deb_ass_taches=sprintf("%02d",$mois_deb_ass_taches);
+$heure_deb_ass_taches=sprintf("%02d",$heure_deb_ass_taches);
+$min_deb_ass_taches=sprintf("%02d",$min_deb_ass_taches);
+$date_deb_ass_taches = sprintf("%02d/%02d/%04d %02d:%02d",$jour_deb_ass_taches,$mois_deb_ass_taches,$annee_deb_ass_taches,$heure_deb_ass_taches,$min_deb_ass_taches);
+
+$jour= strftime("%d");
+$mois= strftime("%m");
+$annee= strftime("%Y");
+$heure= strftime("%H");
+$minute= strftime("%M");
+$temps_lim_taches=$annee_lim_taches.$mois_lim_taches.$jour_lim_taches.$heure_lim_taches.$min_lim_taches;
+$temps_lim_superv=$annee_lim_superv.$mois_lim_superv.$jour_lim_superv.$heure_lim_superv.$min_lim_superv;
+$temps_deb_ass_taches=$annee_deb_ass_taches.$mois_deb_ass_taches.$jour_deb_ass_taches.$heure_deb_ass_taches.$min_deb_ass_taches;
+
+(($annee.$mois.$jour.$heure.$minute) <= $temps_lim_taches) ? $onPermetTaches = true : $onPermetTaches = false;
+(($annee.$mois.$jour.$heure.$minute) <= $temps_lim_superv) ? $onPermetSuperv = true : $onPermetSuperv = false;
+(($annee.$mois.$jour.$heure.$minute) >= $temps_deb_ass_taches) ? $onPermetAutres = true : $onPermetAutres = false;
+if (substr(strtolower($matricule),0,5) == 'g031g' or
+	substr(strtolower($matricule),0,5) == 'g031z') {
+	$onPermetAutres = true ;
+	$onPermetTaches = true;
+	$onPermetSuperv = true;
+}
+/* pour donner accès ou non aux départements à certaines fonctionnalités */
+$_SESSION["onPermetTaches"] = $onPermetTaches;
+$_SESSION["onPermetSuperv"] = $onPermetSuperv;
+$_SESSION["onPermetAutres"] = $onPermetAutres;
+echo '
+     <p align=left>Date limite d\'assignation des <b>t&acirc;ches r&eacute;guli&egrave;res</b> pour le trimestre d\''.$saisons[strpos($sequence,substr($sessionP,4,5))] . " " . substr($sessionP,0,4).': <b>'.$date_lim_taches.'</b></p>
+     <p align=left>Date limite d\'assignation des <b>supervisions</b> pour le trimestre d\''.$saisons[strpos($sequence,substr($sessionP,4,5))] . " " . substr($sessionP,0,4).' : <b>'.$date_lim_superv.'</b></p>
+     <p align=left>Date &agrave; partir de laquelle il est permis d\'assigner des t&acirc;ches de d\'autres d&eacute;partements pour le trimestre d\''.$saisons[strpos($sequence,substr($sessionP,4,5))] . " " . substr($sessionP,0,4).' : <b>'.$date_deb_ass_taches.'</b></p>
+	';
+srand((double)microtime()*1000000);
+$maintenant=substr(uniqid(rand()),-16);
+$t1 = "tt_t_1" . $maintenant;
+
+/* On va cumuler dans la table $t1 */
+
+/* les taches assignées mais non officialisées */
+$sql = "declare global temporary table session.$t1 as
+     	select t.no_session,t.sigle_cours,t.grp_cours,t.nb_superv,
+    	t.nb_tache,money(0.0) as nb_act,money(0.0) as nb_credits,o.nb_inscrits,o.fact_ratio_s
+    	 from entree_taches_prof t, offre_crs_gr o
+     	 where t.no_dept = '$noDept' and t.no_session = '$sessionP' and
+     	  flag_off in ('0','1') and t.no_session = o.no_session and
+    	 t.sigle_cours = o.sigle_cours and t.grp_cours = o.grp_cours
+    	 on commit preserve rows
+    	 with norecovery";
+$sigare->executeSql($sql);
+
+/* les contrats non officialisés */
+$sql = "insert into session.$t1
+     	select c.no_session,c.sigle_cours,c.grp_cours,nb_superv=c.nb_etudiants,
+     	nb_tache=c.pourc_tache,nb_act=0.0,nb_credits=0.0,o.nb_inscrits,o.fact_ratio_s
+     	 from contrat c, offre_crs_gr o  where c.no_dept = '$noDept'
+    	 and c.no_session = '$sessionP' and c.phase in ('P','V')
+     	 and o.no_session = c.no_session and o.sigle_cours = c.sigle_cours
+     	 and o.grp_cours = c.grp_cours ";
+$sigare->executeSql($sql);
+
+/* les taches régulières officialisées */
+$sql = "insert into session.$t1
+	select c.no_session,c.sigle_cours,c.grp_cours,nb_superv=0.0,
+	nb_tache=c.pourc_tache+c.pourc_charg,nb_act=0.0,nb_credits=0.0,o.nb_inscrits,o.fact_ratio_s
+	 from donne c, offre_crs_gr o  where c.no_dept = '$noDept'
+	 and c.no_session = '$sessionP'
+	 and o.no_session = c.no_session and o.sigle_cours = c.sigle_cours
+	 and o.grp_cours = c.grp_cours ";
+$sigare->executeSql($sql);
+
+/* les supervisions officialisées */
+$sql = "insert into session.$t1
+	select c.no_session,c.sigle_cours,c.grp_cours,nb_superv=c.nb_superv,
+	nb_tache=c.pourc_superv,nb_act=0.0,nb_credits=0.0,o.nb_inscrits,o.fact_ratio_s
+	 from supervise c, offre_crs_gr o  where c.no_dept = '$noDept'
+	 and c.no_session = '$sessionP'
+	 and o.no_session = c.no_session and o.sigle_cours = c.sigle_cours
+	 and o.grp_cours = c.grp_cours ";
+$sigare->executeSql($sql);
+
+/* on ajoute le nombre de crédits */
+$sql = "update session.$t1 t from cours_universel c
+     	set nb_credits = c.nb_credits where
+	 t.sigle_cours = c.sigle_cours and c.code_instit = '978003'";
+$sigare->executeSql($sql);
+
+/* on calcule le nombre d'activités que représente la tâche:
+	cours réguliers: nb de crédits divisé par 3
+	supervisions   : facteur de ratio multiplié par le nombre d'étudiants
+*/
+$sql = "update session.$t1
+     	set nb_act=(nb_superv*fact_ratio_s)+(nb_tache*int4(1.0-fact_ratio_S)) ";
+$sigare->executeSql($sql);
+
+
+$t2 = "tt_t_2" . $maintenant;
+
+/* on crée une deuxième table qui contient les cours-groupes avec la somme d'activités
+ et supervisions que chacun représente
+*/
+$sql = "declare global temporary table session.$t2 as
+     	select no_session,sigle_cours,grp_cours,nb_inscrits,nb_credits,fact_ratio_s,
+     	s_nb_act=sum(nb_act),s_nb_superv=sum(nb_superv)
+	 from session.$t1 group by no_session,sigle_cours,grp_cours,nb_inscrits,
+	 nb_credits,fact_ratio_s
+	 on commit preserve rows
+	 with norecovery";
+$sigare->executeSql($sql);
+
+/* On ajoute à cette table, les cours offerts qui n'ont pas été assignés
+*/
+$sql = "insert into session.$t2
+	select o.no_session,o.sigle_cours,o.grp_cours,o.nb_inscrits,nb_credits=0.0,
+	o.fact_ratio_s,s_nb_act=0.0,s_nb_superv=0.0
+	from offre_crs_gr o where o.no_dept = '$noDept'
+	 and o.code_sta_offre = 'O' and o.no_session = '$sessionP'
+	 and sigle_cours not like '%RECHER%' and sigle_cours not like '%THESE%'
+	 and  ind_no_s = 'O' and not exists (
+	  select t.no_session,t.sigle_cours,t.grp_cours
+	 from session.$t2 t where t.no_session = o.no_session
+	 and t.sigle_cours = o.sigle_cours and t.grp_cours = o.grp_cours )";
+$sigare->executeSql($sql);
+
+
+/* Au cas ou il y aurait des cours assignés non officialisés qui ne seraient pas dans $t2 */
+$sql = "insert into session.$t2
+	select t.no_session,t.sigle_cours,t.grp_cours,o.nb_inscrits,nb_credits=0.0,
+	o.fact_ratio_s,s_nb_act=0.0,s_nb_superv=0.0
+	from entree_taches_prof t, offre_crs_gr o where t.no_dept = '$noDept'
+	 and t.no_session = '$sessionP' and o.no_session = t.no_session and
+	 t.sigle_cours = o.sigle_cours and t.grp_cours = o.grp_cours
+	 and  t.flag_off in ('0','1') and not exists (
+	 select t2.no_session,t2.sigle_cours,t2.grp_cours
+	 from session.$t2 t2 where t.no_session = t2.no_session and t.sigle_cours =
+	 t2.sigle_cours and t.grp_cours = t2.grp_cours )";
+$sigare->executeSql($sql);
+
+echo '
+	<table width="100%" border="0">
+	  <tr>
+	    <td colspan=5><b>ENTR&Eacute;E PAR COURS:</b></td>
+	  </tr>
+	';
+
+if ($onPermetTaches) {
+	echo '
+	  <tr>
+	    <td width="6%">&nbsp;</td>
+	    <td colspan=4><u>Cours r&eacute;guliers</u></td>
+	  </tr>
+	  <tr>
+	    <td width="6%">&nbsp;</td>
+	    <td width="16%">&nbsp;</td>';
+/* appel de la page pour l'assignation simple */
+	echo '
+	    <td colspan=3 align=left><A href="javascript:appelPage(\'1\')">Assignations simples</A></td>
+	  </tr>
+	  <tr>
+	    <td width="6%">&nbsp;</td>
+	    <td width="16%">&nbsp;</td>
+	    <td width="20%" align=left>Assignations multiples</td>
+	    <td align=right>';
+/* Un selectList pour le choix du cours régulier en assignation multiple */
+	echo '
+	     <select name="select2" size="1">
+	      <option value="" selected>Spécifiez un cours
+	';
+/* On va chercher tous les cours réguliers */
+     $sql = "select distinct sigle_cours,grp_cours
+	 from session.$t2 t where fact_ratio_s = 0.0 order by sigle_cours,grp_cours";
+     $sigare->executeSql($sql);
+     while ($sigare->recordSuivant()) {
+     	$sigleCours = $sigare->Record["sigle_cours"];
+     	$grpCours = $sigare->Record["grp_cours"];
+	echo '
+	      <option value="'."$sigleCours-$grpCours\">$sigleCours-$grpCours\n";
+     };
+     echo '
+          </select>
+	     Nombre<input type="text" name="nb1" value="5" size=2 maxlength=2>
+	    </td>
+	    <td width="14%">
+	     <input type="button" name="soumet2" value="Soumettre" onclick="appelPage(\'2\')">
+	    </td>
+	  </tr>
+	  <tr>
+	    <td colspan=5>&nbsp;</td>
+	  </tr>';
+}
+echo '
+	  <tr>
+	    <td width="6%">&nbsp;</td>
+	    <td width="16%"><u>Supervisions</u></td>
+	    <td width="20%">&nbsp;</td>
+	    <td width="36%" align="right">
+	     <select name="select3">
+	      <option value="" selected>Spécifiez un cours
+	';
+
+/* 	On va chercher tous les cours à ratio (supervisions)	*/
+$sql = "select distinct sigle_cours,grp_cours,s_nb_superv,s_nb_act
+	 from session.$t2 t where fact_ratio_s != 0.0 order by sigle_cours,grp_cours";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+     	$sigleCours = $sigare->Record["sigle_cours"];
+     	$grpCours = $sigare->Record["grp_cours"];
+	$s_nb_superv=$sigare->Record["s_nb_superv"];
+	$s_nb_act=$sigare->Record["s_nb_act"];
+     	echo "	      <option value=\"$sigleCours-$grpCours\">$sigleCours-$grpCours\n";
+};
+echo '
+	     </select>
+	     Nombre<input type="text" name="nb2" value="10" size=2 maxlength=2>
+	    </td>
+	    <td width="22%">
+	     <input type="button" name="soumet3" value="Soumettre" onclick="appelPage(\'3\')">
+	    </td>
+	  </tr>
+';
+$tableEns=array();
+$tableToutEns=array();
+/*	On met dans une table la liste des professeurs actifs du département
+	en question.
+	Le code 99 est ajouté pour permettre l'assignation à Jonny Perron
+		*/
+$sql = "select e.no_emp,e.nom_emp,e.prenom_emp
+     	from employe e, departement d where
+     	 e.no_uni_adm = d.no_uni_adm and d.no_dept = '$noDept'
+     	and code_sta_ens in ('01','02','13','14','15','16','17','99')
+		and (dat_depart = ' ' or dat_depart > 'today')
+     	order by nom_emp,prenom_emp";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+        $tableEns[] =$sigare->Record;
+};
+/*	On met dans une table la liste de tous les professeurs du département
+	en question	qui sont actifs ou partis mais avec qqe chose dans leur banque, ou
+	partis mais depuis moins de 5 ans  */
+$sql = "select e.no_emp,e.nom_emp,e.prenom_emp,e.dat_depart,e.code_sta_ens
+     	from employe e, departement d where
+		e.no_uni_adm = d.no_uni_adm and d.no_dept = '$noDept'
+     	and
+     	(
+     	  (
+     		code_sta_ens in ('01','02','13','14','15','16','17','99')
+     		and (e.dat_depart = ' ' or e.dat_depart > 'TODAY' or
+     			(e.dat_depart != ' ' and interval('days',(date('today')-e.dat_depart)) < 730 ))
+     	  )
+     	  or
+     	  (
+     		no_emp in
+     		(select no_emp from donne where code_ens = 'B')
+     		or no_emp in
+     		(select no_emp from supervise where code_ens  = 'B')
+     		or no_emp in
+     		(select no_emp from encadrement_restant)
+     	  )
+     	)
+     	order by nom_emp,prenom_emp";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+        $tableToutEns[] =$sigare->Record;
+};
+echo '
+	  <tr>
+	    <td width="6%">&nbsp;</td>
+	    <td width="16%">&nbsp;</td>
+	    <td colspan=2 align=right width="56%">Nombre de jumelages &agrave; ajouter en plus du nombre d\'inscrits<input type="text" name="nb5" value="4" size=2 maxlength=2>
+		</td>
+	    <td width="22%">&nbsp;</td>
+	  </tr>
+	  <tr>
+	    <td width="6%">&nbsp;</td>
+	    <td width="16%">&nbsp;</td>
+	    <td width="20%">&nbsp;</td>
+	    <td width="36%">&nbsp;</td>
+	    <td width="22%">&nbsp;</td>
+	  </tr>
+	  <tr>
+	    <td COLSPAN=5><b>ENTR&Eacute;E PAR ENSEIGNANT:</b></td>
+	  </tr>
+	  <tr>
+	    <td colspan=4 align="right">';
+/*	un selectList contenant les professeurs du département */
+echo '
+	     <select name="select4">
+	      <option value="" selected>Spécifiez un enseignant
+	';
+/*for ($i=0; $i< count($tableEns); $i++) {
+     	echo '
+     		<option value="'.$tableEns[$i][0].'">'.$tableEns[$i][1].','.$tableEns[$i][2].' :'.$tableEns[$i][0]."\n";
+}*/
+for ($i=0; $i< count($tableToutEns); $i++) {
+     	echo '
+     		<option value="'.$tableToutEns[$i][0].'">'.$tableToutEns[$i][1].','.$tableToutEns[$i][2].' :'.$tableToutEns[$i][0].(($tableToutEns[$i][3]!= "" and $tableToutEns[$i][3]!= "9999-12-31 23:59:59")?" ***a quitté":(!ereg('(01|02|13|14|15|17)',$tableToutEns[$i][4])?" ***plus prof.":""))."\n";
+}
+
+echo '
+	     </select>
+	     Nombre<input type="text" name="nb3" value="5" size=2 maxlength=2>
+	    </td>
+	    <td width="22%">';
+/*	appel de la page pour l'entrée par enseignant	*/
+echo '
+	     <input type="button" name="soumet4" value="Soumettre" onclick="appelPage(\'4\')">
+	    </td>
+	  </tr>
+	</table>
+	';
+
+echo "
+	<table border=0 width=\"100%\">
+	  <tr>
+	    <td colspan=2><b>AUTRES OPTIONS:</B></td>
+	  </tr>
+       	  <tr>
+	    <td width=\"6%\">&nbsp;</td>
+           <td width=\"94%\">Vue globale de l'assignation par
+         <A href=\"javascript:appelPage('5')\">Cours</A>,
+         <A href=\"javascript:appelPage('6')\">Professeurs</A>,
+         <A href=\"javascript:appelPage('7')\">Charg&eacute;s de cours</A>,
+         <A href=\"javascript:appelPage('8')\">Superviseurs</A></td>
+          </tr>
+	  <tr>
+	    <td colspan=2>&nbsp;</td>
+	  </tr>
+
+";
+/*	l'officialisation des tâches est réservée aux gestionnaire et DBA	*/
+if(substr(strtolower($_SESSION["matricule"]),0,5) == 'g031g'
+	or substr(strtolower($_SESSION["matricule"]),0,5) == 'g031z') {
+	echo "
+	  <tr>
+	    <td width=\"6%\">&nbsp;</td>
+	    <td width=\94%\">
+	   	<A href=\"javascript:appelPage('9')\">Officialisation des t&acirc;ches par d&eacute;partement</A>
+	   	</td>
+	   </tr>
+	  <tr>
+	    <td colspan=2>&nbsp;</td>
+	  </tr>
+	   ";
+	echo '
+	  <tr>
+	    <td width=\"6%\">&nbsp;</td>
+	  <td>Officialisation des t&acirc;ches par enseignant
+	     <select name="select5" onchange="appelPage(\'11\');">
+	      <option value="" selected>Spécifiez un enseignant
+	      ';
+	for ($i=0; $i<count($tableToutEns); $i++) {
+     		echo '
+	      <option value="'.$tableToutEns[$i][0].'">'.$tableToutEns[$i][1].','.$tableToutEns[$i][2].' :'.$tableToutEns[$i][0].(($tableToutEns[$i][3]!= "" and $tableToutEns[$i][3]!= "9999-12-31 23:59:59")?" ***a quitté":(!ereg('(01|02|13|14|15|17)',$tableToutEns[$i][4])?" ***plus prof.":""))."\n";
+	}
+
+	echo '
+	    </select></td>
+	  </tr>
+	  <tr>
+	    <td colspan=2>&nbsp;</td>
+	  </tr>
+	  ';
+};
+/* 	Pour voir la fiche personnelle du professeur	*/
+echo "    <tr>
+	    <td width=\"6%\">&nbsp;</td>
+	    <td>Fiche personnelle d'un enseignant
+	     <select name=\"select6\" onchange=\"appelPage('12');\">
+	      <option value=\"\" selected>Spécifiez un enseignant\n";
+for ($i=0;$i<count($tableToutEns);$i++) {
+     	echo '
+	      <option value="'.$tableToutEns[$i][0].'">'.$tableToutEns[$i][1].','.$tableToutEns[$i][2].' :'.$tableToutEns[$i][0].(($tableToutEns[$i][3]!= "" and $tableToutEns[$i][3]!= "9999-12-31 23:59:59")?" ***a quitté":(!ereg('(01|02|13|14|15|17)',$tableToutEns[$i][4])?" ***plus prof.":""))."\n";
+}
+
+echo '
+	    </select></td>
+	  </tr>
+	  <tr>
+	    <td colspan=2>&nbsp;</td>
+	  </tr>
+	  ';
+
+/* récupération des encadrements de mémoires	*/
+	echo "    <tr>
+	    <td width=\"6%\">&nbsp;</td>
+	    <td>Récupération des encadrements de mémoires
+	     <select name=\"select8\" onchange=\"appelPage('14');\">
+	      <option value=\"\" selected>Spécifiez un enseignant\n";
+	for ($i=0;$i<count($tableToutEns);$i++) {
+  	   	echo '
+	      <option value="'.$tableToutEns[$i][0].'">'.$tableToutEns[$i][1].','.$tableToutEns[$i][2].' :'.$tableToutEns[$i][0].(($tableToutEns[$i][3]!= "" and $tableToutEns[$i][3]!= "9999-12-31 23:59:59")?" ***a quitté":(!ereg('(01|02|13|14|15|17)',$tableToutEns[$i][4])?" ***plus prof.":""))."\n";
+	}
+
+	echo '
+	    </select></td>
+	  </tr>
+	  <tr>
+	    <td colspan=2>&nbsp;</td>
+	  </tr>';
+/*	Entrée des encadrements de mémoires	*/
+if(substr(strtolower($_SESSION["matricule"]),0,5) == 'g031g'
+	or substr(strtolower($_SESSION["matricule"]),0,5) == 'g031z') {
+	echo '
+	  <tr>
+	    <td width="6%">&nbsp;</td>
+	    <td>Entr&eacute;e des encadrements de m&eacute;moires
+	     <select name="select7" onchange="appelPage(\'13\');">
+	      <option value="" selected>Spécifiez un enseignant'."\n";
+    	for ($i=0;$i<count($tableEns);$i++) {
+     		echo '
+	      <option value="'.$tableEns[$i][0].'">'.$tableEns[$i][1].','.$tableEns[$i][2].' :'.$tableEns[$i][0]."\n";
+    	}
+
+    	echo '
+	    </select>';
+
+		$sql4 = "SELECT distinct no_session  FROM offre_crs_gr where no_session >= '19783' and code_sta_offre in ('O','P') order by no_session desc";
+		$compteur = 1;
+
+		$sigare->executeSql($sql4);
+		while ($sigare->recordSuivant()) {
+			$noSessionEnc = $sigare->Record["no_session"];
+
+			if ($compteur == 1)
+				echo '
+     <SELECT NAME="session_enc" >';
+				echo '
+      <OPTION value="'.$noSessionEnc.'"'.(($noSessionEnc == $sessionP) ? "selected" : "").'>'.$saisons[strpos($sequence,substr($noSessionEnc,4,5))] . " " . substr($noSessionEnc,0,4).'</OPTION>';
+				$compteur++;
+		};
+		echo '
+     </SELECT></td>';
+
+    	echo '
+	  </tr>
+	  <tr>
+	    <td colspan=2>&nbsp;</td>
+	  </tr>
+	  ';
+}
+
+
+
+/* Récupération banque d'antication en FDR	*/
+echo "    <tr>
+<td width=\"6%\">&nbsp;</td>
+<td>Récupération banque d'ancitipation en FDR
+ <select name=\"select9\" onchange=\"appelPage('15');\">
+  <option value=\"\" selected>Spécifiez un enseignant\n";
+for ($i=0;$i<count($tableToutEns);$i++) {
+	 echo '
+  <option value="'.$tableToutEns[$i][0].'">'.$tableToutEns[$i][1].','.$tableToutEns[$i][2].' :'.$tableToutEns[$i][0].(($tableToutEns[$i][3]!= "" and $tableToutEns[$i][3]!= "9999-12-31 23:59:59")?" ***a quitté":(!ereg('(01|02|13|14|15|17)',$tableToutEns[$i][4])?" ***plus prof.":""))."\n";
+}
+
+echo '
+</select></td>
+</tr>
+<tr>
+<td colspan=2>&nbsp;</td>
+</tr>';
+
+
+
+/*	Pour spécifier les responsables de cours en assignation multiple	*/
+echo "
+	  <tr>
+	    <td width=\"6%\">&nbsp;</td>
+	  <td><A href=\"javascript:appelPage('10')\">Liste pour spécifier les responsables de cours en assignations multiples</A></td>
+	  </tr>
+	</table>";
+echo '
+     </div>
+     <blockquote>
+     <div align="left"></div>
+     </blockquote>
+     </form>
+';
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

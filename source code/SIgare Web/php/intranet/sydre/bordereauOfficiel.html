@@ -1,0 +1,284 @@
+<?
+/* Description: Cette page imprime le bordereau officiel des résultats d'un cours après
+	       que ceux-ci aient été enregistrés officiellement par l'enseignant ou sur 
+	       demande.*/
+
+ob_start();
+include("../config/config.php");
+include ($fonctions_dre);
+include($request_var); 		//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+$besoinSigare=1;
+
+$titrePage="Bordereau de résultats officiel";
+$page = "sydre/bordereauOfficiel.html?version=imp&vide=" . $maintenant;
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "drew004.html?session=". $session1 ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+		  "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&no_employe=". $no_employe;
+	              
+// Adresse pour actualiser la page
+$url_actualise = "entree_result.html?session=". $session1 ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+                 "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&no_employe=". $no_employe;
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+    	
+?>
+<?if ($login_ens != "sigare"){?>
+	<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+	<div align="center"><FONT SIZE=+2><B><? echo $titrePage ?></B></font></div>
+	<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+	
+	<!-- Menu d'option -->
+	<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+	<TR>
+	<?
+		// Si il y a un niveau supérieur
+	    if ($Niveau_Sup != "")
+	    {
+	?>
+		<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+			&nbsp;&nbsp;
+	    	<A HREF="<? echo $Niveau_Sup; ?>">
+	    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+		    </A>
+	    	&nbsp;&nbsp;
+		</TH>
+	<?
+		}
+	?>
+		<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+			&nbsp;&nbsp;
+	        <A HREF="<? echo $url_actualise ?>">
+	        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+	        </A>&nbsp;&nbsp;
+	  	</TH>
+	</TR>
+	</TABLE>
+	
+<?}
+  else
+     {
+	?>
+		<br><FONT SIZE=+2><B>&nbsp;<? echo $titrePage ?></B></font>
+<?}?>
+	
+<br><br>
+
+<!-- Information sur le cours, la session et l'enseignant -->
+<table width="50%">
+<tr>
+	<TD width=10%><B>Cours:</B>&nbsp;</TD>
+	<TD>
+    <!-- Selection du titre du cours -->
+    <?
+       	$sql = "select titre_cours from cours_universel ".
+           	   "where sigle_cours = '$sigle'";
+        $sigare->executeSql($sql);
+        $sigare->recordSuivant();
+            
+       	echo $sigle ."-". $groupe ." ". $sigare->Record["titre_cours"]; 
+    ?>
+    </TD>
+</TR>
+<TR>
+	<TD width=10%><B>Trimestre:</B>&nbsp;</TD>
+    <TD>
+    <!-- Selection de la session du cours -->
+    <?
+	if (substr($session1, 4, 1) == 1)
+       		echo "Hiver ";
+        elseif (substr($session1, 4, 1) == 2)
+           	echo "Été ";
+        else
+       	  	echo "Automne ";
+	            
+       	echo substr($session1, 0, 4) 
+   	?>
+	</TD>
+</TR>
+<TR>	
+	<TD valign=top nowrap width=10%><B>Enseignant(s):&nbsp;</B></TD>
+	<TD>
+<!-- Selection du nom de l'enseignant -->
+<?
+     	$premier = true;
+	     $sql = "select distinct
+	     	  	 e.nom_emp, e.prenom_emp, e.no_emp
+		     from donne d, employe e 
+       			 where d.no_session = '$session1' 
+				 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+				 and d.no_emp = e.no_emp and d.etat_cours not in ('2','3','4','5')
+			     union
+			     select distinct
+				 e.nom_emp, e.prenom_emp, e.no_emp
+			     from supervise d, employe e 
+			     where d.no_session = '$session1' 
+			 	 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+			 	 and d.no_emp = e.no_emp
+			     union
+			     select distinct 
+				 e.nom_emp, e.prenom_emp, e.no_emp
+			     from entree_taches_prof d, employe e 
+			     where d.no_session = '$session1' 
+				 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+				 and d.no_emp = e.no_emp
+				 and d.flag_off = '0'";
+	   $sigare->executeSql($sql);
+	   while ($sigare->recordSuivant()) 
+	   {
+	   		if (!$premier) 
+	            	echo "</TR><TR><TD></TD><TD>";
+	     		$premier=false;
+	     		
+	      		if ($no_employe == $sigare->Record["no_emp"])
+					echo "<b>";
+	     		
+	      		echo ucwords_custom($sigare->Record["nom_emp"]) .", ". ucwords_custom($sigare->Record["prenom_emp"]);
+	     	
+	     		if ($no_employe == $sigare->Record["no_emp"])
+					echo "</b>";
+	    };
+	    
+	    if ($non_jumel)
+	    {
+		if (!$premier)
+			echo "</TR><TR><TD></TD><TD>";
+	     			
+		echo "<b>Non jumelé(s)</b>";
+	    }
+	   ?>
+	    </TD>
+	</TR>
+	</TABLE>
+<?   
+     $sql = "select titre_cours from cours where sigle_cours = '$sigle'";
+     $sigare->executeSql($sql);
+	 
+     while ($sigare->recordSuivant()) 
+     	$titre_cours = $sigare->Record["titre_cours"];
+
+if($etudiantR)
+{
+
+	// Recherche de la liste officiel des étudiants
+	$etudiants = req_etud($session1, $sigle, $groupe, $no_employe, $superviseR);
+
+	// Recherche de toutes les informations des étudiants dans la liste
+	$etudiants = req_info_etud($etudiants);
+
+	// Rechercher toutes les cotes finales de la liste d'étudiants
+	$etudiants = req_cotes_etud($etudiants, $session1, $sigle, $groupe);
+	
+	$ind_off = false;     //Variable qui détermine si au moin une cote est officialisé (prof ou registraire)
+			
+	foreach($etudiants as $cdperm=>$attribut)
+	{
+		//echo $attribut["ind_off"] . " -- " . $attribut["resultat_off"] . "<br>";
+		
+		//Vérifie s'il y a au moin 1 résultat officialisé par le prof ou le registraire (table entree_resultats)
+		if ($attribut["ind_off"] >= 1)
+			$ind_off = true;
+			
+	}
+
+}
+else
+	$erreur = 2;	
+
+if ($ind_off){
+
+	// Nombre d'étudiant affiché
+	$nbr_etudiant = 0;
+	foreach($etudiants as $cdperm=>$attribut)
+	{
+		if ($cours["affiche_abandon"] == "O" || ($attribut["resultat_crs"] != 'X' && $attribut["resultat_crs"] != 'N'))
+			$nbr_etudiant++;
+	}
+?>
+
+     °<br><br><CENTER>
+	  <FONT SIZE=+2 COLOR="red">
+      Vos résultats ont été enregistrés OFFICIELLEMENT dans la base de données SIGARE.
+      </font>
+      </center>
+     <H5><center>Il n'est plus nécessaire de signer ni de faire parvenir ce bordereau au bureau du registraire. Celui-ci a été 
+         avisé que vous avez entré officiellement des résultats pour ce cours</center></H5><br><br>
+     ¬
+	<TABLE CELLSPACING=0 CELLPADDING=0 BORDER="1" WIDTH=85% align="center">
+	  <TR>
+	    <TH ALIGN="LEFT" BGCOLOR="<? echo $Couleur_Menu ?>"><FONT SIZE="-2">Code Permanent</FONT></TH>
+	    <TH ALIGN="LEFT" BGCOLOR="<? echo $Couleur_Menu ?>"><FONT SIZE="-2">Nom</FONT></TH>
+        <TH ALIGN="LEFT" BGCOLOR="<? echo $Couleur_Menu ?>"><FONT SIZE="-2">Prénom</FONT></TH>
+	    <TH ALIGN="LEFT" BGCOLOR="<? echo $Couleur_Menu ?>"><FONT SIZE="-2">Résultat</FONT></TH>
+	    <TH ALIGN="CENTER" BGCOLOR="<? echo $Couleur_Menu ?>"><FONT SIZE="-2">Faib. Français</FONT></TH>
+	  </TR>
+<?
+	foreach($etudiants as $cdperm=>$attribut)
+	{ 
+?>
+	  <TR BGCOLOR="<? if ($ii % 2 == 0) echo $Couleur_Ln_Pair; else echo $Couleur_Ln_Impair; ?>">
+	    <TD ALIGN="LEFT"><FONT SIZE="-2"><? echo $cdperm ?></FONT></TD>
+	    <TD ALIGN="LEFT"><FONT SIZE="-2"><? echo $attribut["nom"] ?></FONT></TD>
+	    <TD ALIGN="LEFT"><FONT SIZE="-2"><? echo $attribut["prenom"] ?></FONT></TD>
+	    <TD ALIGN="LEFT"><FONT SIZE="-2"><? echo (($attribut["resultat_crs"] != null && $attribut["resultat_crs"] != '  ' && $attribut["resultat_crs"] != '') ? $attribut["resultat_crs"] : "à venir") ?></FONT></TD>
+	    <TD ALIGN="CENTER"><FONT SIZE="-2"><? if (trim($attribut["faib_francais"]) != "") echo $attribut["faib_francais"]; else echo "&nbsp;" ?></FONT></TD>
+	  </TR>
+<?
+     };
+     
+}
+     if ($nbr_etudiant == 0 || !$ind_off) 
+	 {
+?>
+		<P>
+		<BR>
+		<CENTER>
+		<FONT SIZE=+2 COLOR="red">
+		Les résultats pour ce cours n'ont pas été enregistrés officiellement.
+		</FONT></CENTER>
+		<br><br>
+<?
+     } else {	?>
+	</TABLE>
+    <br><br>
+<?
+     };
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

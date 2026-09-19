@@ -1,0 +1,1944 @@
+<?
+/*
+  Sigare
+  Fichier:     sydre/drew004.html                                                                                                                                
+  Description: formulaire résultats d'évaluation*/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fonctions
+include ($fonctions_dre);
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Résultats d'appréciation";
+$sous_titre_page = "RÉSULTATS D'APPRÉCIATION"; //titre de l'application à afficher dans le menu de gauche
+
+//lien version imprimable
+$page = 'sydre/drew004.html?'. $QUERY_STRING .'&version=imp&vide=' . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "";
+
+// Adresse pour actualiser la page
+$url_actualise = "drew004.html?" . $QUERY_STRING;
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+$cycle = array("","Premier","Deuxième","Troisième");
+
+// ********************************************************************************
+// * 							Fonctions PHP utiles	 			              *
+// ********************************************************************************
+
+// Fonction de pour l'affichage uniforme des nombres
+function affiche_nombre($nombre, $decimal)
+{
+	if ($nombre != "")
+    {
+		for ($i = 0; $i < strlen($nombre); $i++)
+		{
+			if ((substr($nombre, $i ,1) < '0' || substr($nombre, $i, 1) > '9') && 
+        	      substr($nombre, $i, 1) != '.' &&  substr($nombre, $i, 1) != ',' && substr($nombre, $i, 1) != '-' && substr($nombre, $i, 1) != ' '
+				  &&  substr($nombre, $i, 1) != 'e' &&  substr($nombre, $i, 1) != '+')
+	           return $nombre;
+  		}
+
+   		$nombre = str_replace(",", ".", $nombre);
+	  	$nombre = round($nombre,2);
+   		$nombre = number_format($nombre, 2, ",", " ");
+    
+		if ($decimal == false)
+    		$nombre = str_replace(",00", "", $nombre);
+	    
+		return $nombre;
+  	}
+    else
+    	return $nombre;   
+}
+
+// *******************************************************************************************
+// *	  						  Information sur le cours								     *
+// *******************************************************************************************
+
+if($coursR)
+	$cours = req_info_cours($session1, $sigle, $groupe);
+else
+	$erreur = 1;
+
+
+// *******************************************************************************************
+// *  							Information sur les étudiants 								 *
+// *******************************************************************************************
+
+//forcer l'affichage de tout
+if ($type == "module")
+{
+	$cours["affiche_programme"] = "O";
+	$cours["affiche_nom"] = "O";
+	$cours["affiche_notes_non_pond"] = "O";
+	$cours["affiche_abandon"] = "O";
+}
+
+if($etudiantR)
+{
+	// Recherche de la liste officiel des étudiants
+	$etudiants = req_etud($session1, $sigle, $groupe, $_SESSION["matricule"], $superviseR);
+
+	// Recherche de toutes les informations des étudiants dans la liste
+	if($cours["affiche_nom"] == 'O')
+		$etudiants = req_info_etud($etudiants);
+		
+	// Recherche de tous les étudiants qui sont exclus du cours
+	$etud_exclus = req_etud_exclus($session1, $sigle, $groupe);
+	
+	// Recherche de tous les étudiants en difficulté
+	$etud_difficult = req_etud_diff($session1, $sigle, $groupe);
+	
+	// Rechercher toutes les notes intermediaires de la liste d'étudiants
+	if($travauxR)
+		$etudiants = req_notes_etud($etudiants, $session1, $sigle, $groupe, -1);
+
+	// Rechercher toutes les cotes finales de la liste d'étudiants
+	$etudiants = req_cotes_etud($etudiants, $session1, $sigle, $groupe);
+	
+	// Recherche de tous les commentaires personnels des étudiants
+	$etudiants = req_commentaire_etud($etudiants, $session1, $sigle, $groupe);
+	
+	// Nombre d'étudiant affiché
+	$nbr_etudiant = 0;
+	foreach($etudiants as $cdperm=>$attribut)
+	{
+		//** Faire passer la cote Y pour la cote X (abandon)
+		if($attribut["resultat_crs"] =='Y')
+		{
+			$etudiants[$cdperm]["resultat_crs"] = 'X';
+			$attribut["resultat_crs"] = 'X';
+		}
+		//**
+		
+		if ($cours["affiche_abandon"] == "O" || ($attribut["resultat_crs"] != 'X' && $attribut["resultat_crs"] != 'N'))
+			$nbr_etudiant++;
+	}
+	
+	
+	$ind_off = false;     //Variable qui détermine si au moin une cote est officialisé (prof ou registraire)
+	$officiel_reg = true; //Variable qui détermine si tous les cote son officialisé par le registraire
+	$officiel_prof = true; //Variable qui détermine si tous les cote son officialisé par le prof
+	$officiel_tous = true; //Variable qui détermine si tous les cote son officialisé
+			
+	foreach($etudiants as $cdperm=>$attribut)
+	{
+		//echo $attribut["ind_off"] . " -- " . $attribut["resultat_off"] . "<br>";
+		
+		//Vérifie s'il y a au moin 1 résultat officialisé par le prof ou le registraire (table entree_resultats)
+		if ($attribut["ind_off"] >= 1)
+			$ind_off = true;
+		
+		//Vérifie si tous les résultats on été officialisé par le prof (table entree_resultats)
+		if ($attribut["ind_off"] < 1 || $attribut["ind_off"] == '')
+			$officiel_prof = false;
+		
+		//Vérifie si tous les résultats on été officialisé par le registraire (table est_inscrit)	
+		if (!$attribut["resultat_off"])
+			$officiel_reg = false;	
+		
+		//Vérifie si tous les résultats sont officiel	
+		if(($attribut["ind_off"] < 1 || $attribut["ind_off"] == '') && !$attribut["resultat_off"])
+			$officiel_tous = false;	
+	}
+	
+	if ($officiel_reg)
+		$ind_off = true;
+	
+}
+else
+	$erreur = 2;
+
+// ********************************************************************************
+// *				Selection des données necessaires a l'affichage		  	      *
+// ********************************************************************************
+
+// Initialisation des variables
+$nb_etud_cote_finale = 0;
+
+// Initialisation de chaque nombre de cote a 0
+$nb_a_plus = 0;
+$nb_a	    = 0;
+$nb_a_moins = 0;
+$nb_b_plus = 0;
+$nb_b = 0;
+$nb_b_moins = 0;
+$nb_c_plus = 0;
+$nb_c = 0;
+$nb_c_moins = 0;
+$nb_d_plus = 0;
+$nb_d = 0;
+$nb_e = 0;
+$nb_n = 0;
+$nb_x = 0;
+$nb_i = 0;
+$nb_r = 0;
+$nb_s = 0;
+
+// Initialisation de la valeur de chaque cote en points
+$t_moy_cote['A+'] = round(($cours["max_a_plus"] 	+ $cours["max_a"] 	) / 2,2);
+$t_moy_cote['A']  = round(($cours["max_a"] 			+ $cours["max_a_moins"] 	) / 2,2);
+$t_moy_cote['A-'] = round(($cours["max_a_moins"] 	+ $cours["max_b_plus"] 	) / 2,2);
+$t_moy_cote['B+'] = round(($cours["max_b_plus"] 	+ $cours["max_b"] 	) / 2,2);
+$t_moy_cote['B']  = round(($cours["max_b"]			+ $cours["max_b_moins"]  ) / 2,2);
+$t_moy_cote['B-'] = round(($cours["max_b_moins"]	+ $cours["max_c_plus"]	) / 2,2);
+$t_moy_cote['C+'] = round(($cours["max_c_plus"] 	+ $cours["max_c"]	) / 2,2);
+if ($cours["cycle_cours"] == 1){
+	$t_moy_cote['C']  = round(($cours["max_c"] 		+ $cours["max_c_moins"] ) / 2,2);
+	$t_moy_cote['C-'] = round(($cours["max_c_moins"] 	+ $cours["max_d_plus"] 	) / 2,2);
+	$t_moy_cote['D+'] = round(($cours["max_d_plus"] 	+ $cours["max_d"] 	) / 2,2);
+	$t_moy_cote['D']  = round(($cours["max_d"] 		+ $cours["max_e"] 	) / 2,2);
+}
+else
+	$t_moy_cote['C']  = round(($cours["max_c"] 		+ $cours["max_e"] ) / 2,2);
+$t_moy_cote['E']  = round(($cours["max_e"]			+ 0	        ) / 2,2);
+$t_moy_cote['S']  = 0;
+$t_moy_cote['R']  = 0;
+$t_moy_cote['I']  = 0;
+
+// Selection des données de chaque travail pour dre_entete_col_notes
+$nb_eval = 0;
+unset($t_no_colonne);
+unset($t_titre_colonne);
+unset($t_no_emp);
+
+$sql = "select no_colonne, no_emp, titre_colonne, en_equipe, cd_note_cote, rang_affichage, ponderation, total_note, diffusion ".
+	   "from dre_entete_col_notes ". 
+   	   "where no_session = '" .$session1 . "' ".
+       "and sigle_cours = '" .$sigle . "' ".
+ 	   "and grp_cours = '" . $groupe . "' ".
+	   ($superviseR ? "and no_emp = '".  $_SESSION["matricule"] ."' " : "") .
+       "order by rang_affichage";
+$sigare->executeSql($sql);
+  
+while ($sigare->recordSuivant()) 
+{
+	$rang_affichage = $sigare->Record["rang_affichage"];
+	$t_no_colonne[$rang_affichage] = $sigare->Record["no_colonne"];
+	$t_no_emp[$rang_affichage] = $sigare->Record["no_emp"];
+	$t_titre_colonne[$rang_affichage] = $sigare->Record["titre_colonne"];
+	$t_en_equipe[$rang_affichage] = $sigare->Record["en_equipe"];
+	$t_cd_note_cote[$rang_affichage] = $sigare->Record["cd_note_cote"];
+	$t_ponderation[$rang_affichage] = $sigare->Record["ponderation"];
+	$t_total_note[$rang_affichage] = $sigare->Record["total_note"];
+	$t_diffusion[$rang_affichage] = $sigare->Record["diffusion"];
+	$nb_eval++;
+};
+
+if($etudiantR && isset($t_no_colonne))
+{
+	foreach($etudiants as $cdperm=>$attribut)
+	{
+		foreach($attribut as $no_travail=>$note)
+		{
+			if(is_int($no_travail))
+			{
+				$rang_affichage = array_search ($no_travail, $t_no_colonne);
+				$t_note_cote[$cdperm][$rang_affichage] = trim($note);
+				$t_au_moins_une_note[$rang_affichage] = true;
+			}
+		}
+	}
+}	
+
+//if ($superviseR)
+	//$erreur = 3;
+	
+// ********************************************************************************
+// * 								Javascript								      *
+// ********************************************************************************
+?>
+<SCRIPT LANGUAGE='JavaScript'>
+
+var fenetre;
+var fenetre_gra;
+var fenetre_com; 
+var fenetre_aide;
+var fenetre_etud;
+var preloadFlag = false;
+
+function newImage(arg) 
+{
+	if (document.images) 
+	{
+    	rslt = new Image();
+	    rslt.src = arg;
+    	return rslt;
+	}
+}
+
+function preloadImages() 
+{
+	if (document.images) 
+  	{
+  	<?
+  		for ($i = 0; $i < $nbr_etudiant; $i++)
+	    {
+		    echo "header_commentaire = newImage(\"".$url_img."commentaires.gif\");\n";
+	    	echo "header_pas_commentaire = newImage(\"".$url_img."pas_commentaires.gif\");\n";
+	    }
+	?>
+  		preloadFlag = true;
+  	}
+}
+    
+function  ChoisirSeparateur()
+{
+	fenetre=open("","",",menubar=yes,resizable=yes,scrollbars=yes,width=400,height=250,top=100,left=100");
+    fenetre.document.open();
+    fenetre.document.writeln("<HEAD><TITLE>Choix du séparateur de décimales<\/TITLE><\/HEAD>");
+    fenetre.document.writeln("<BODY BGCOLOR='<? echo $Couleur_BG; ?>'><FORM name=\"selectiontmp\" action='javascript:void(0)'><CENTER>");
+    fenetre.document.writeln("<img SRC='<?=$url_img;?>2ebot.gif' BORDER=0 height=11 width=100%><br>");
+    fenetre.document.writeln("<B><FONT SIZE='+2'>Choix du séparateur de décimales</B></FONT>");
+    fenetre.document.writeln("<img SRC='<?=$url_img;?>2ebot.gif' BORDER=0 height=11 width=100%><br>");
+    fenetre.document.writeln("<P><TABLE><TR><TD>");
+    fenetre.document.write("<INPUT TYPE=RADIO NAME=owa_separateur1 VALUE=',' CHECKED>virgule ( 78,92 )");
+    fenetre.document.write("<P><INPUT TYPE=RADIO NAME=owa_separateur1 VALUE='.'>point   ( 78.92 )");
+    fenetre.document.writeln("</TD></TR></TABLE><br>");
+    fenetre.document.writeln("<img SRC='<?=$url_img;?>2ebot.gif' BORDER=0 height=11 width=100%><br>");
+    fenetre.document.writeln("<P><INPUT TYPE='button' VALUE='Appliquer' ");
+    fenetre.document.write("onClick=\"self.opener.TraiterSeparateur();window.close();\"> ");
+    fenetre.document.writeln("<\/CENTER></BODY></HTML>");
+    fenetre.document.close();
+    fenetre.focus();
+}
+     
+function  TraiterSeparateur()
+{         
+	var lien;
+    
+	if(fenetre.document.forms[0].owa_separateur1[0].checked)
+		lien = "drew00h.html?<? echo $QUERY_STRING ?>&format=text&owa_separateur_num=V&temp=<? time(); ?>";
+    else
+        lien = "drew00h.html?<? echo $QUERY_STRING ?>&owa_format=text&owa_separateur_num=P&temp=<? time(); ?>";
+    
+	window.location.replace(lien);
+}
+
+function LienCommentaire(lien) 
+{
+	if  (fenetre_com && !fenetre_com.closed)
+		fenetre_com.close();
+	
+	fenetre_com = window.open( lien ,'LienCommentaires',',menubar=yes,resizable=yes,scrollbars=yes,width=550,height=400')
+    if (fenetre_com != null)
+    	fenetre_com.focus();
+    
+	return true;
+}
+
+function Graphique(lien) 
+{
+	if  (fenetre_gra && !fenetre_gra.closed)
+		fenetre_gra.close();
+		
+	fenetre_gra = window.open( lien ,'Graphiques',',menubar=yes,resizable=yes,scrollbars=yes,width=700,height=500')
+    if (fenetre_gra != null)
+   		fenetre_gra.focus();
+		
+	return true;
+}
+
+function ChangeCol() 
+{
+ 	document.form1.owa_mode.value=2
+    document.form1.submit();
+    
+	return true;    
+}
+ 
+function SuppComm() 
+{
+	if (confirm("Désirez-vous vraiment supprimer tous les commentaires personnels des étudiants? Si Oui, Cliquez sur «OK»"))
+	{
+    	document.form1.owa_mode.value=3
+        document.form1.submit();
+        
+		return true;    
+   	}
+}
+
+function Soumettre() 
+{
+	document.form1.submit();
+    
+	return true;    
+}
+
+preloadImages();
+</SCRIPT>
+
+<?
+// ********************************************************************************
+// *						Affichage du titre et du menu  	          		      *
+// ********************************************************************************
+?>
+
+°
+<!-- Affichage de la barre de titre -->
+<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+<A NAME="top"></A>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+<div align="center"><FONT SIZE=+2><B><? echo $titrePage ?></B></font></div>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+
+<!-- Menu d'option -->
+<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+<TR>
+<?
+	// Si il y a un niveau supérieur
+    if ($Niveau_Sup != "")
+    {
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+    	<A HREF="<? echo $Niveau_Sup; ?>">
+    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+	    </A>
+    	&nbsp;&nbsp;
+	</TH>
+<?
+	}
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+        <A HREF="<? echo $url_actualise ?>">
+        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;
+  	</TH>
+<?
+	if (!isset($erreur))
+    {
+?>
+	<td BGCOLOR="<? echo $Couleur_Menu ?>">
+    	&nbsp;&nbsp;
+        <A HREF="#" onclick="ChoisirSeparateur();">Exporter les données en texte</a>
+        &nbsp;&nbsp;
+    </td>
+	<td BGCOLOR="<? echo $Couleur_Menu ?>">
+    	&nbsp;&nbsp;
+        <A HREF="#" onclick="Soumettre();">
+        	<img SRC="<?=$url_img;?>enregistrer.gif" border=0 height=18 width=18 ALIGN="ABSCENTER" alt="Enregistrer">
+        </A>
+        &nbsp;&nbsp;
+  	</td>
+<?
+	}
+?>
+</TR>
+</TABLE>
+
+<?
+// ********************************************************************************
+// *							Affichage de la page		  	      			  *
+// ********************************************************************************
+?>
+
+<form NAME="form1" METHOD=POST ACTION="drew004m.html">
+
+<!-- Variables principales a envoyer dans le post -->
+<input type="hidden" name="session" value="<? echo $session ?>">
+<input type="hidden" name="genre" value="<? echo $genre ?>">
+<input type="hidden" name="noDept" value="<? echo $noDept ?>">
+<input type="hidden" name="session1" value="<? echo $session1 ?>">
+<input type="hidden" name="sigle" value="<? echo $sigle ?>">
+<input type="hidden" name="groupe" value="<? echo $groupe ?>">
+<input type="hidden" name="order" value="<? echo $order ?>">
+<input type="hidden" name="typeListe" value="<? echo $typeListe ?>">
+<input type="hidden" name="de" value="<? echo $de ?>">
+
+<!-- Etiquette avec information sur le cours -->
+
+<TABLE WIDTH=75%>
+<TR>
+	<TD VALIGN=TOP>
+¬		<TABLE WIDTH=75% CELLSPACING=2 CELLPADDING=0 border=0>
+		<TR>
+			<TD width=10%><B>Cours:</B>&nbsp;</TD>
+			<TD align="left" valign=top nowrap><? echo $sigle . "-" . $groupe ." " . $cours["nom_cours"] ?></TD>
+		</TR>
+		<TR>
+			<TD width=10%><B>Cycle:</B>&nbsp;</TD>
+			<TD align="left" valign=top nowrap><? echo $cycle[$cours["cycle_cours"]] ?></TD>
+		</TR>
+		<TR>
+			<TD width=10%><B>Trimestre:</B>&nbsp;</TD>
+			<TD align="left"><?
+		   			if (substr($session1, 4, 1) == 1)
+       					echo "Hiver ";
+		        	elseif (substr($session1, 4, 1) == 2)
+			           	echo "Été ";
+			   	    else
+			       	  	echo "Automne ";
+            
+			       	echo substr($session1, 0, 4) 
+			   	?>
+			</TD>
+		</TR>
+		<TR>
+			<TD valign=top nowrap width=10%><B>Enseignant(s):&nbsp;</B></TD>
+			<?
+			     $premier = true;
+			     $sql = "select distinct
+				    	 e.nom_emp, e.prenom_emp, e.no_emp
+					     from donne d, employe e 
+	        			 where d.no_session = '$session1' 
+				 		 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+						 and d.no_emp = e.no_emp and d.etat_cours not in ('2','3','4','5')
+					     union
+					     select distinct
+						 e.nom_emp, e.prenom_emp, e.no_emp
+					     from supervise d, employe e 
+				         where d.no_session = '$session1' 
+					 	 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+				 	 	 and d.no_emp = e.no_emp
+					     union
+					     select distinct 
+						 e.nom_emp, e.prenom_emp, e.no_emp
+					     from entree_taches_prof d, employe e 
+					     where d.no_session = '$session1' 
+						 and d.sigle_cours = '$sigle' and d.grp_cours = '$groupe' 
+						 and d.no_emp = e.no_emp
+						 and d.flag_off = '0'";
+     
+				$sigare->executeSql($sql);
+				
+				while ($sigare->recordSuivant()) 
+           		        {
+           		        	if(!$superviseR || $no_employe == $sigare->Record["no_emp"])
+           		        	{
+	           				if (!$premier) echo "</TR><TR><TD></TD>";
+							$premier=false;
+						echo "<td align=\"left\">";
+						
+						if ($no_employe == $sigare->Record["no_emp"])
+							echo "<b>";
+						
+						echo ucwords_custom($sigare->Record["nom_emp"]) .", ". ucwords_custom($sigare->Record["prenom_emp"]);
+						
+						if ($no_employe == $sigare->Record["no_emp"])
+							echo "</b>";
+						
+						echo "</td>";
+					} 
+				};
+			?>
+		</TR>
+		</TABLE>
+		°
+	</TD>
+<?
+if($erreur)
+	echo "</tr>\n";
+else
+{
+?>
+	<TD ALIGN=RIGHT VALIGN=TOP>
+		<!-- Sommaire de la page -->
+
+		<TABLE CELLPADDING=0 CELLSPACING=0>
+		<TR>
+        	<TD><I><B>Sommaire de la page:</B></I></TD>
+        </TR>
+		<TR>
+        	<TD><FONT SIZE=-1><A HREF="#liste">A-Résultats des étudiants</A></FONT></TD>
+        </TR>
+		<TR>
+        	<TD><FONT SIZE=-1>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<A HREF="#saisie">Calcul, graphique, diffusion</A></FONT></TD>
+        </TR>
+		<TR>
+        	<TD><FONT SIZE=-1><A HREF="#rep_notes">B-Répartition des résultats pondérés</A></FONT></TD>
+        </TR>
+		<TR>
+        	<TD><FONT SIZE=-1><A HREF="#intervalle">C-Intervalles des cotes</A></FONT></TD>
+        </TR>
+		<TR>
+        	<TD><FONT SIZE=-1><A HREF="#rep_cotes">D-Répartition des cotes</A></FONT></TD>
+        </TR>
+        	<TR>
+        	<TD><FONT SIZE=-1><A HREF="#liste_diff">E-Liste des étudiants en difficulté</A></FONT></TD>
+        </TR>
+		</TABLE>
+	</TD>
+</tr>
+<?
+}
+?>
+</TABLE> 
+¬
+<HR>
+
+<!-- Debut de l'affichage du tableau -->
+
+<?
+
+// Si il n'y a pas d'erreur
+if (!isset($erreur))
+{
+?>
+	<A NAME="liste"></A>
+	&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+	<FONT SIZE=+1><B>A- Résultats des étudiants</B></FONT>&nbsp;&nbsp;&nbsp;(Les cotes en <font color=red>rouge</font> ou à blanc sont temporaires)
+	<br>
+	<br>
+	°<div align=center>
+		<i>Afficher:</i>
+		<input TYPE="CHECKBOX" NAME="owa_affiche_programme" value="<? echo $cours["affiche_programme"] ?>" onclick="ChangeCol();" <? echo (($cours["affiche_programme"] == 'O')?'CHECKED':'') ?> ><font size=-1>Programme&nbsp;
+		<input TYPE="CHECKBOX" NAME="owa_affiche_nom" value="<? echo $cours["affiche_nom"] ?>" onclick="ChangeCol();" <? echo (($cours["affiche_nom"] == 'O')?'CHECKED':'') ?> >Nom&nbsp;
+		<input TYPE="CHECKBOX" NAME="owa_affiche_notes_non_pond" value="<? echo $cours["affiche_notes_non_pond"] ?>" onclick="ChangeCol();"<? echo (($cours["affiche_notes_non_pond"] == 'O')?'CHECKED':'') ?> >Résultats non pondérés&nbsp;
+		<input TYPE="CHECKBOX" NAME="owa_affiche_abandon" value="<? echo $cours["affiche_abandon"] ?>" onclick="ChangeCol();"<? echo (($cours["affiche_abandon"] == 'O')?'CHECKED':'') ?> >Abandons et auditeurs</font>
+	</div>¬
+
+	<CENTER>
+	<TABLE BORDER=1 CELLSPACING=0 CELLPADDING=0 NAME="form">
+	<TR>
+		<?
+
+?>
+	<? 
+		// On détermine le nombre de colonne pour afficher les tableaux
+		$nb_col_span = 2;
+   		if ($cours["affiche_programme"] == 'O') 
+			$nb_col_span++; 
+	   	if ($cours["affiche_nom"] == 'O') 
+			$nb_col_span++; 
+	?>
+		<TH ALIGN=CENTER COLSPAN=<? echo $nb_col_span ?>>Identification de l'étudiant</TH>
+	<?
+		// On détermine le nombre de colonne pour afficher les tableaux
+	   	$nb_col = $nb_eval + 2;
+   		if ($cours["affiche_notes_non_pond"] == 'O')
+	   	{
+			echo '<TH ALIGN=CENTER COLSPAN=' . $nb_col  . '>Résultats<br>non pondérés</TH>';
+			$nb_col = $nb_eval + 1;
+	   	} 
+   
+   		if ($nb_eval == 0)
+	   	  	$nb_col = $nb_eval + 3;
+   		if ($cours["max_perte_points"] > 0)
+			$nb_col++;
+	?>
+		<TH ALIGN=CENTER COLSPAN=<? echo $nb_col ?>>Résultats pondérés</TH>
+		<TH ALIGN=CENTER ROWSPAN="2" BGCOLOR="<? echo $Couleur_Menu ?>">C<BR>o<BR>t<BR>e</TH>
+		°<td ALIGN=CENTER ROWSPAN="2" BGCOLOR="<? echo $Couleur_Menu ?>"><font size=-2>Comm.</font><br><font size=-2>pers.</font><br><A HREF="javascript:SuppComm()"><img SRC="<?=$url_img;?>poubelle.gif" ALT="Pour supprimer TOUS les commentaires des étudiants" border=0 height=24 width=18></A></td>¬
+		°<TD ALIGN=CENTER ROWSPAN="2" BGCOLOR="<? echo $Couleur_Menu ?>"><FONT SIZE=-2>Exclus<BR>pour fins<BR>de calcul</FONT></TD>¬
+		<?if (!$superviseR && $responsableR){?>	
+			°<TD ALIGN=CENTER ROWSPAN="2" BGCOLOR="<? echo $Couleur_Menu ?>"><FONT SIZE=-2>En<BR>difficulté</FONT></TD>¬
+		<?}?>
+	</tr>
+	<TR>
+		<TH ALIGN=CENTER valign=top BGCOLOR="<? echo $Couleur_Menu ?>">No</TH>
+	<?
+		if ($cours["affiche_programme"] == 'O')
+		{
+	?>
+		<TH ALIGN=CENTER valign=top BGCOLOR="<? echo $Couleur_Menu ?>">Prog</TH>
+	<?
+		}	
+	?>
+		<TH ALIGN=CENTER valign=top BGCOLOR="<? echo $Couleur_Menu ?>">Code&nbsp;<BR>permanent</TH>
+	<?
+		if ($cours["affiche_nom"] == 'O')
+		{
+	?>
+		<TH ALIGN=CENTER valign=top BGCOLOR="<? echo $Couleur_Menu ?>">Nom</TH>
+	<?
+		}	
+	?>
+		<TD></TD>
+	<?
+		if ($cours["affiche_notes_non_pond"] == 'O')
+		{
+			if ($nb_eval > 0)
+		    {
+				foreach($t_titre_colonne as $cle=>$valeur) 
+				{
+					if ($t_cd_note_cote[$cle] == 'C')
+						$t_total_note[$cle] = 100.00;
+            
+					echo ('<TD ALIGN=CENTER valign=top BGCOLOR="' . $Couleur_Menu . '">'.$valeur.'<BR>('. affiche_nombre($t_total_note[$cle],false) .')</TD>');
+				}
+		   	}
+		    else
+    			echo ('<TD ALIGN=CENTER valign=top BGCOLOR="' . $Couleur_Menu . '"><b>Aucune <br>&nbsp;appréciation&nbsp;</b></TD>'); 
+	        
+			echo '<TD></TD>';
+		}
+
+		if ($nb_eval > 0)
+		{
+			foreach($t_titre_colonne as $cle=>$valeur) 
+				echo ('<TD ALIGN=CENTER valign=top BGCOLOR="' . $Couleur_Menu . '">'.$valeur.'<BR>('. affiche_nombre($t_ponderation[$cle], false) .')</TD>');
+		}
+		else
+			echo ('<TD ALIGN=CENTER valign=top BGCOLOR="' . $Couleur_Menu . '"><b>Aucune <br>&nbsp;appréciation&nbsp;</b></TD>');
+
+		if ($cours["max_perte_points"] > 0)
+		{
+	?>
+		<TD ALIGN=CENTER valign=top BGCOLOR="<? echo $Couleur_Menu ?>">Pond. négative<BR><B>-<? echo affiche_nombre($cours["max_perte_points"], false); ?></B></TD>
+	<?
+		}	
+
+		// 	Calcul du total de la ponderation positive
+		$tot_pond_pos = 0;
+		if ($nb_eval > 0)
+		{
+			if (isset($t_au_moins_une_note))
+			{
+			    foreach($t_au_moins_une_note as $cle=>$valeur)
+				{ 
+					if ($t_ponderation[$cle] >= 0)
+						$tot_pond_pos+=$t_ponderation[$cle];
+				}
+			}
+		}
+	?>
+		<TD ALIGN=CENTER valign=top BGCOLOR="<? echo $Couleur_Menu ?>">Total<BR><B><? echo affiche_nombre($tot_pond_pos, false); ?></B></TD>
+	</TR>
+	<?if ($type != "module"){?>
+	<tr BGCOLOR="<? echo $Couleur_Menu ?>">
+		<td ALIGN=RIGHT COLSPAN="<? echo $nb_col_span ?>"><b>Saisie des données&nbsp;</b></td>
+		<TD></TD>
+	<?
+		if ($cours["affiche_notes_non_pond"] == 'O')
+		{
+			if ($nb_eval > 0)
+		    {
+				foreach($t_titre_colonne as $cle=>$valeur) 
+		        {
+					$t_nb_etud[$cle] = 0;
+					if ($t_no_emp[$cle] == $_SESSION["matricule"]) 
+					{
+						$page_saisie = 'drew006.html';
+						if ($t_en_equipe[$cle] == 'O') 
+        		        	$page_saisie='drew00o.html';
+
+						echo '<td ALIGN=CENTER> °<a href="'. $page_saisie . '?affiche_abandon='. $cours["affiche_abandon"] .'&no_colonne=' . $t_no_colonne[$cle] . '&' . $QUERY_STRING . '">';
+						echo '<img SRC="'.$url_img.'edit.gif" BORDER=0 height=21 width=21 alt="Entrée des résultats d' . "'appréciation (" . $t_titre_colonne[$cle] . ')"></a>¬</td>';
+					} 
+					else 
+						echo ('<td ALIGN=CENTER>&nbsp;</td>'); 
+				}
+		   	}
+		    else
+    			echo "<td>&nbsp;</td>";
+        
+			echo '<TD></TD>';
+		}
+
+		if ($nb_eval > 0)
+		{
+			foreach($t_titre_colonne as $cle=>$valeur) 
+			{
+				$t_nb_etud[$cle] = 0;
+				if ($t_no_emp[$cle] == $_SESSION["matricule"]) 
+				{
+					$page_saisie = 'drew006.html';
+					if ($t_en_equipe[$cle] == 'O') 
+        		    	$page_saisie='drew00o.html';
+					echo '<td ALIGN=CENTER>°<a href="'. $page_saisie . '?affiche_abandon='. $cours["affiche_abandon"] .'&no_colonne=' . $t_no_colonne[$cle] . '&' . $QUERY_STRING . '">';
+					echo '<img SRC="'.$url_img.'edit.gif" BORDER=0 height=21 width=21 alt="Entrée des résultats d' . "'appréciation (" . $t_titre_colonne[$cle] . ')"></a>¬</td>';
+				} 
+				else 
+					echo ('<td ALIGN=CENTER>&nbsp;</td>'); 
+			}
+		}
+		else
+			echo "<td>&nbsp;</td>";
+
+		if ($cours["max_perte_points"] > 0)
+			echo ('<TD>&nbsp;</TD>');
+	
+		echo('<td ALIGN=CENTER>&nbsp;</td><td ALIGN=CENTER>');
+	
+		if (!$officiel_tous)
+			echo '°<a href="entree_result.html?' . $QUERY_STRING . '"><img SRC="'.$url_img.'edit.gif" BORDER=0 height=21 width=21 alt="Entrée manuelle des cotes finales"></a>¬';
+		else
+			echo '°<a href="#" onclick="alert(\'Les résultats pour ce cours ont déjà été enregistrés officiellement.\n\nVeuillez procéder par modifications auprès du Bureau du Registraire. \')"><img SRC="'.$url_img.'edit.gif" BORDER=0 height=21 width=21 alt="Entrée manuelle des cotes finales"></a>¬';
+
+		echo ('</td>
+			   °
+			   <td ALIGN=CENTER>&nbsp;</td>
+		       <td ALIGN=CENTER>&nbsp;</td>
+		      ');
+		
+		if (!$superviseR && $responsableR)		
+			echo '<td ALIGN=CENTER>&nbsp;</td>';
+		
+		echo "¬</tr>";
+		
+		}
+		
+		$premier = true;
+	   
+		$pair = true;
+		$no_etud=0;
+	
+		$nb_etud_total=0;
+		$total_note_pond_total = 0;
+	
+		$nb_etud_total_sans_exclus=0;
+		$total_note_pond_total_sans_exclus = 0;
+	                   
+		foreach ($etudiants as $cdperm => $attribut)
+		{
+			if ($cours["affiche_abandon"] == "O" || ($attribut["resultat_crs"] != 'X' && $attribut["resultat_crs"] != 'N'))
+			{ 
+				$total_note_pond = 0;
+				$total_note_neg = 0.00;
+				$a_total = false;
+			
+	    		$no_etud++;
+		    	echo "<tr ";
+		    
+				if ($pair) 
+		    	{
+      				if ($attribut["resultat_crs"] == "X")
+		            	echo 'BGCOLOR='. $Couleur_Abandon .'>';
+        		    elseif ($attribut["resultat_crs"] == "N")
+		            	echo 'BGCOLOR='. $Couleur_Auditeur .'>';
+		            else
+		     			echo 'BGCOLOR="' . $Couleur_Ln_Impair . '">';
+						
+		     		$pair = false;
+		     	}
+		     	else 
+		        {
+		        	if ($attribut["resultat_crs"] == "X")
+		            	echo 'BGCOLOR='. $Couleur_Abandon .'>';
+		            elseif ($attribut["resultat_crs"] == "N")
+		            	echo 'BGCOLOR='. $Couleur_Auditeur .'>';
+		            else
+		            	echo ">";
+						
+     				$pair = true;
+		     	}     	
+
+		     	echo '<TD ALIGN=CENTER nowrap>'.$no_etud.'</TD>';
+				
+				if ($cours["affiche_programme"] == 'O')
+					echo '<TD ALIGN=CENTER>' . $attribut["code_prog"] . '</TD>';
+				
+				$_SESSION["co_categ"] = "vision_etud";
+				echo '<TD ALIGN=LEFT><tt>&nbsp;'. $cdperm . '</tt>&nbsp;</TD>';
+	
+				if ($cours["affiche_nom"] == 'O')
+					echo '<TD><B>' . $attribut["nom"] . '</B>, ' . $attribut["prenom"] . ' '. ($attribut["resultat_crs"] == "X" ? '(Abandon)': '') . ($attribut["resultat_crs"] == "N" ? '(Auditeur)': '') .' </TD>';
+		
+				echo '<TD></TD>';
+				
+				if ($nb_eval > 0)
+				{
+	    			foreach($t_titre_colonne as $cle=>$valeur) 
+					{
+	    				$t_cote[$cle] = '';
+	    	
+		    			if (isset($t_note_cote[$cdperm][$cle]) && $t_note_cote[$cdperm][$cle]!= '')
+				    	{
+        			   		if ($attribut["resultat_crs"] != "X")
+		    					$a_total = true;
+		    		
+							if ($t_cd_note_cote[$cle] == 'C')
+							{
+								$t_cote[$cle] = $t_note_cote[$cdperm][$cle];
+								$t_note_cote[$cdperm][$cle]=$t_moy_cote[$t_cote[$cle]] ;
+								$t_total_note[$cle] = 100.00;
+							}
+        		    		else
+		        		    	$t_note_cote[$cdperm][$cle] = round($t_note_cote[$cdperm][$cle],2);
+	
+							$t_total[$cle] += $t_note_cote[$cdperm][$cle];
+						
+		        		    if($t_total_note[$cle] == 0)
+        		    			$t = 0;
+				            else
+								$t = $t_note_cote[$cdperm][$cle]*$t_ponderation[$cle]/$t_total_note[$cle];
+							
+							$t2 = $t;
+					    	$t_note_pond[$cdperm][$cle] = $t2;
+		
+							if ($attribut["resultat_crs"] != "X")
+		    					$total_note_pond += round($t_note_pond[$cdperm][$cle],2); 
+	    		
+		    				if ($t_ponderation[$cle] < 0) 
+								$total_note_neg += $t_note_pond[$cdperm][$cle]; 
+	
+							$t_total_pond[$cle] += $t_note_pond[$cdperm][$cle];
+	    				}
+			    	}
+		     	}
+				// fin du foreach $t_titre_colonne
+
+	    
+			    if ($cours["affiche_notes_non_pond"] == 'O')
+			    {
+        			if ($nb_eval > 0)
+		            {
+	    				foreach($t_titre_colonne as $cle=>$valeur) 
+            			{
+			    			echo '<TD ALIGN=CENTER>';
+						
+						if ($t_cd_note_cote[$cle] == 'C' && $t_cote[$cle] != '')
+	    						echo $t_cote[$cle] . '&nbsp;(' . affiche_nombre($t_note_cote[$cdperm][$cle], false) . ')';
+				    		elseif (isset($t_note_cote[$cdperm][$cle]) && trim($t_note_cote[$cdperm][$cle])!='')
+	    						echo affiche_nombre($t_note_cote[$cdperm][$cle], false);
+		    				else
+		    					echo '&nbsp;';
+						
+						
+							
+				    		echo '</TD>';
+		    			}
+		            }
+        		    else
+            			echo "<td>&nbsp;</td>";
+				
+			    	echo '<TD></TD>';
+				}
+		    	
+				if ($nb_eval > 0)
+		        {	
+				    foreach($t_titre_colonne as $cle=>$valeur) 
+		    	    {	 
+						if (isset($t_note_cote[$cdperm][$cle]) && trim($t_note_cote[$cdperm][$cle]) != '')
+							$t_nb_etud[$cle]++;
+
+						echo '<TD ALIGN=CENTER>'; 
+						
+						echo ($t_cd_note_cote[$cle] == 'C' && $t_cote[$cle] != '')?$t_cote[$cle] . '&nbsp;(':'';
+
+						if (isset($t_note_pond[$cdperm][$cle]))
+							echo affiche_nombre($t_note_pond[$cdperm][$cle], true);
+						else
+							echo '&nbsp;';
+					
+						echo ($t_cd_note_cote[$cle] == 'C' && $t_cote[$cle] != '')?')':'';
+						
+						echo '</TD>';
+		    		}
+	    	    }
+		        else
+        			echo "<td>&nbsp;</td>";
+				// fin du foreach $t_titre_colonne
+	   	
+				if ($cours["max_perte_points"] > 0)
+				{
+					if (abs($total_note_neg) > $cours["max_perte_points"])
+					{
+						$diff = abs($total_note_neg) - $cours["max_perte_points"];
+
+	            		if ($attribut["resultat_crs"] != "X")
+							$total_note_pond += $diff;
+					
+						$total_note_neg = $cours["max_perte_points"] * -1.00;
+					}
+
+					echo '<TD ALIGN=CENTER>';
+					echo affiche_nombre($total_note_neg, true);
+					echo '</TD>';
+				}		
+		
+	    		echo '<TD ALIGN=CENTER>';
+	    
+			    if ($total_note_pond < 0) 
+					$total_note_pond = 0;
+
+			    echo ($a_total)?affiche_nombre($total_note_pond, true):'&nbsp;';
+	    		echo '</td>';
+
+			    if ($a_total)
+	    		{
+			    	$nb_etud_total++;
+        		    if ($total_note_pond > 100)
+            			$t_nb_total_note_pond[100]++;
+		            else
+				    	$t_nb_total_note_pond[round($total_note_pond,0)]++;
+		
+			    	$t_pond_total[$cdperm] = $total_note_pond;
+	    		}
+	    	    	
+			    $total_note_pond_total += $total_note_pond;
+	
+			    if ($etud_exclus[$cdperm] != "X" && $attribut["resultat_crs"] != "X") 
+			    {	
+	    			$nb_etud_total_sans_exclus++;
+					$total_note_pond_total_sans_exclus += $total_note_pond;
+	    			$t_pond_total_sans_exclus[$cdperm] = $total_note_pond;
+			    }
+		
+	  			if ($attribut["resultat_crs"] == "")
+			  		$attribut["resultat_crs"] = "&nbsp;";
+	  			else
+			  	{
+					$nb_etud_cote_finale++;
+			
+					if ($attribut["resultat_crs"] == "A+") $nb_a_plus++;
+					elseif ($attribut["resultat_crs"] == "A") $nb_a++;
+					elseif ($attribut["resultat_crs"] == "A-") $nb_a_moins++;
+					elseif ($attribut["resultat_crs"] == "B+") $nb_b_plus++;
+					elseif ($attribut["resultat_crs"] == "B") $nb_b++;
+					elseif ($attribut["resultat_crs"] == "B-") $nb_b_moins++;
+					elseif ($attribut["resultat_crs"] == "C+") $nb_c_plus++;
+					elseif ($attribut["resultat_crs"] == "C") $nb_c++;
+					elseif ($attribut["resultat_crs"] == "C-") $nb_c_moins++;
+					elseif ($attribut["resultat_crs"] == "D+") $nb_d_plus++;
+					elseif ($attribut["resultat_crs"] == "D") $nb_d++;
+					elseif ($attribut["resultat_crs"] == "E") $nb_e++;
+        			elseif ($attribut["resultat_crs"] == "I") $nb_i++;
+		        	elseif ($attribut["resultat_crs"] == "R") $nb_r++;
+        			elseif ($attribut["resultat_crs"] == "S") $nb_s++;
+		        	elseif ($attribut["resultat_crs"] == "N") $nb_n++;
+        			elseif ($attribut["resultat_crs"] == "X") $nb_x++;
+		    	}
+
+				$icone_comm = 'commentaires.gif';
+		
+				if ($attribut["commentaire"] == "") 
+					$icone_comm = 'pas_commentaires.gif';
+				
+				$flag_checked = '';
+				$flag_diffchecked = '';
+				
+				if ($etud_exclus[$cdperm] == "X") 
+					$flag_checked = 'CHECKED';	
+				if (!isset($etud_exclus[$cdperm])) 
+					$etud_exclus[$cdperm] = 'null';
+				
+				echo '<TD ALIGN=left><B>';
+				
+				if ($attribut["ind_off"] == 0 && !$attribut["resultat_off"] && $attribut["resultat_crs"] != "N" && $attribut["resultat_crs"] != "X") //si les cotes sont temporaires (en rouge)
+					echo '<font color=red>';
+					
+				echo "&nbsp;&nbsp;". $attribut["resultat_crs"];
+				
+				if ($attribut["ind_off"] == 0 && !$attribut["resultat_off"] && $attribut["resultat_crs"] != "N" && $attribut["resultat_crs"] != "X") //si les cotes sont temporaires
+					echo '</font>';
+					
+				echo ('</B></TD>
+					   °<TD ALIGN=CENTER><a href="#" onClick="LienCommentaire(\'drew009.html?session='. $session .'&genre='. $genre .'&noDept='. $noDept .'&session1='. $session1 .'&sigle='. $sigle .'&groupe='. $groupe .'&order='. $order .'&typeListe='. $typeListe .'&de='. $de .'&cdperm='. $cdperm .'&ligne='. ($no_etud-1) .  '\')"><IMG name="commentaire'.($no_etud-1).'" SRC="'. $url_img . $icone_comm . '" alt="Cliquez ici pour modifier le commentaire adressé à ' . $attribut["prenom"] . ' ' . $attribut["nom"] . ' " HEIGHT=18 WIDTH=15 BORDER=0></A></TD>
+					   <td ALIGN=CENTER><input TYPE="hidden" value="' . $cdperm . '" NAME="owa_cd_perm' . $cdperm . '">
+					   <input TYPE="hidden" value="' . $etud_exclus[$cdperm] . '" NAME="owa_cd_exclure_moy_anc' . $cdperm . '">
+					   <input TYPE="CHECKBOX" value="' . $cdperm . '" NAME="owa_cd_exclure_moy' . $cdperm . '" ' . $flag_checked . '></td>
+			                   ');
+			                   
+			        if (!$superviseR && $responsableR && $attribut["resultat_crs"] != "N" && $attribut["resultat_crs"] != "X")
+			        {
+			        	$ind_syst = $etud_difficult[$cdperm]["ind_syst"];
+			        	$ind_ens = $etud_difficult[$cdperm]["ind_ens"];
+			        	
+			        	if(($ind_syst == "O" && ($ind_ens == " " || $ind_ens == "O")) || ($ind_syst == "N" && $ind_ens == "O"))
+			        		$diffchecked = "CHECKED";
+			        	elseif(($ind_syst == "N" && ($ind_ens == " " || $ind_ens == "N")) || ($ind_syst == "O" && $ind_ens == "N"))
+			        	 	$diffchecked = "";
+			        	
+					echo '<input TYPE="hidden" value="NC" NAME="owa_difficulte_ens' . $cdperm . '">';
+			        	echo '<td align="center"><input TYPE="CHECKBOX" value="' . $cdperm . '" NAME="owa_difficulte' . $cdperm . '" ' . $diffchecked . ' onclick="document.form1.owa_difficulte_ens' . $cdperm . '.value=(this.checked==true)?\'O\':\'N\'" ></td>';
+			        }
+			        elseif(!$superviseR && $responsableR)
+			        {
+			        	echo '<td align="center">&nbsp;</td>';
+			        }
+			                   
+				echo "¬</TR>";
+			}
+		}
+		// fin du foreach ($etudiants ...
+	?>
+	<TR BGCOLOR="<? echo $Couleur_Menu ?>">
+		<TD ALIGN=right COLSPAN="<? echo $nb_col_span ?>"><A NAME="saisie"><B>Nombre d'étudiants&nbsp;</B></TD> 
+		<TD></TD>
+	<?
+		if ($cours["affiche_notes_non_pond"] == 'O')
+		{
+    		if ($nb_eval > 0)
+			{
+	    		foreach($t_titre_colonne as $cle=>$valeur) 
+					echo ('<TD ALIGN=CENTER>' . $t_nb_etud[$cle] . '</TD>');
+        	}
+	        else
+    	    	echo "<td>&nbsp;</td>";
+   
+   	    	echo '<TD></TD>';
+		}
+      
+    	if ($nb_eval > 0)
+		{
+			foreach($t_titre_colonne as $cle=>$valeur) 
+				echo ('<TD ALIGN=CENTER>' . $t_nb_etud[$cle] . '</TD>');
+	   	}
+    	else
+       		echo "<td>&nbsp;</td>";
+        
+    
+		if ($cours["max_perte_points"] > 0)
+			echo ('<TD>&nbsp;</TD>');
+	?>
+		<TD ALIGN=CENTER><? echo ($nb_etud_total == 0)?'0':$nb_etud_total ?></TD>
+	<?
+		$valeur_total_cote = 0;
+		$nb_etud_cote_finale = 0;
+		$chaine_intCotes = '';
+	
+		Function intCotes ($cote,$val_cote,$nb,$max_prec,$max)
+		{
+			global $valeur_total_cote, $nb_etud_cote_finale, $t_moy_cote, $chaine_intCotes ;
+
+			$chaine_intCotes .= '<TR><TD>&nbsp;<B>' . $cote . '</B></TD>
+					    		 <TD><CENTER>[' . affiche_nombre($max_prec, false) . ' - ' . affiche_nombre($max, false) . ( ($cote == 'A+')?']':')') . '</CENTER></TD>
+					 		     <TD ALIGN=CENTER>' . affiche_nombre($t_moy_cote[$cote], true) . '</TD><td align=center>';
+			
+			$chaine_intCotes .= ($nb > 0)?$nb:'&nbsp;';
+			$chaine_intCotes .= '</td><td><b>X</b></td><td align=center>';
+		
+			$val = number_format($val_cote, 1, ',', ' ');
+			$val = str_replace('0,0','0',$val);
+			$chaine_intCotes .=  ($nb > 0)?$val:'&nbsp;';
+			$chaine_intCotes .=  '</td><td><b>=</b></td>';
+ 
+			$total = $nb * $val_cote;
+			$valeur_total_cote  += $total;
+			$nb_etud_cote_finale += $nb;
+			$total = number_format(round($total,1) , 1, ',', ' ');
+	
+			$chaine_intCotes .=  '<td align=center>';
+			$chaine_intCotes .=  ($nb > 0)?$total:'&nbsp;';
+			$chaine_intCotes .=  '</td></TR>';
+		}
+
+		intCotes ('A+',4.3,$nb_a_plus,	$cours["max_a"],		$cours["max_a_plus"]);
+		intCotes ('A' ,4.0,$nb_a,		$cours["max_a_moins"],	$cours["max_a"]);
+		intCotes ('A-',3.7,$nb_a_moins,	$cours["max_b_plus"],	$cours["max_a_moins"]);
+		intCotes ('B+',3.3,$nb_b_plus,	$cours["max_b"],		$cours["max_b_plus"]);
+		intCotes ('B' ,3.0,$nb_b,		$cours["max_b_moins"],	$cours["max_b"]);
+		intCotes ('B-',2.7,$nb_b_moins,	$cours["max_c_plus"],	$cours["max_b_moins"]);
+		intCotes ('C+',2.3,$nb_c_plus,	$cours["max_c"],		$cours["max_c_plus"]);
+		intCotes ('C', 2.0,$nb_c,		$cours["max_c_moins"],	$cours["max_c"]);
+		intCotes ('C-',1.7,$nb_c_moins,	$cours["max_d_plus"],	$cours["max_c_moins"]);
+		intCotes ('D+',1.3,$nb_d_plus,	$cours["max_d"],		$cours["max_d_plus"]);
+		intCotes ('D' ,1.0,$nb_d,		$cours["max_e"],		$cours["max_d"]);
+		intCotes ('E' ,0.0,$nb_e,		0,						$cours["max_e"]);
+
+		$moy_cote_finale = 0;
+		
+		if ($nb_etud_cote_finale > 0) 
+			$moy_cote_finale = $valeur_total_cote/$nb_etud_cote_finale;
+	?>
+		<TD ALIGN=CENTER><? echo $nb_etud_cote_finale ?></TD>
+		°<TD ALIGN=CENTER>&nbsp;</TD>
+		<TD ALIGN=CENTER><? echo $nb_etud_total_sans_exclus ?></TD>
+		
+		<?if(!$superviseR && $responsableR){?>
+			<TD ALIGN=CENTER>&nbsp;</TD>
+		<?}?>
+		
+		¬
+	</TR>
+	<TR BGCOLOR="<? echo $Couleur_Menu ?>">
+		<TD ALIGN=right COLSPAN="<? echo $nb_col_span ?>"><B>Moyenne&nbsp;</B></TD> 
+		<TD></TD>
+	<?
+		if ($cours["affiche_notes_non_pond"] == 'O')
+		{
+			if ($nb_eval > 0)
+			{
+		    	foreach($t_titre_colonne as $cle=>$valeur) 
+				{
+					echo '<TD ALIGN=CENTER>';
+					$t_moy[$cle]=0;
+	
+					if ($t_nb_etud[$cle]>0) 
+						$t_moy[$cle] = round($t_total[$cle]/$t_nb_etud[$cle], 2);
+
+					echo ($t_nb_etud[$cle]==0)?'N/A':affiche_nombre($t_moy[$cle], true); 
+					echo '</TD>';
+		    	}
+    	 	}
+        	else
+        		echo "<td>&nbsp;</td>";
+    	    echo '<TD></TD>';
+		}
+	  
+		if ($nb_eval > 0)
+		{
+		    foreach($t_titre_colonne as $cle=>$valeur) 
+			{
+				echo '<TD ALIGN=CENTER>';
+				$t_moy_pond[$cle]=0;
+				if ($t_nb_etud[$cle]>0)
+					$t_moy_pond[$cle] = round($t_total_pond[$cle]/$t_nb_etud[$cle], 2);
+
+		 		echo ($t_nb_etud[$cle]==0)?'N/A':affiche_nombre($t_moy_pond[$cle], true);  
+				echo '</TD>';
+		    }
+	  	}
+    	else
+       		echo "<td>&nbsp;</td>";
+        	
+		if ($cours["max_perte_points"] > 0)
+			echo ('<TD ALIGN=CENTER>&nbsp;</TD>');	
+
+		$moy_pond = 0;
+		if ($nb_etud_total > 0) 
+			$moy_pond = round($total_note_pond_total/$nb_etud_total,2);
+
+		$moy_sans_exclus = 0;
+		if ($nb_etud_total_sans_exclus > 0) 
+			$moy_sans_exclus = round($total_note_pond_total_sans_exclus/$nb_etud_total_sans_exclus,2);
+	?>
+
+		<TD ALIGN=CENTER><? echo ($nb_etud_total==0)?'N/A':affiche_nombre($moy_pond, true);  ?></TD>
+		<TD ALIGN=CENTER><B><? echo ($nb_etud_cote_finale==0)?'N/A':affiche_nombre($moy_cote_finale, true);  ?></B></TD>
+		°<TD ALIGN=CENTER>&nbsp;</TD>
+		<TD ALIGN=CENTER><B><? echo ($nb_etud_total_sans_exclus==0)?'N/A':affiche_nombre($moy_sans_exclus, true);  ?> </B></TD>
+		<?if(!$superviseR && $responsableR){?>
+			<TD ALIGN=CENTER>&nbsp;</TD>
+		<?}?>
+		¬
+	</TR>
+	<TR BGCOLOR="<? echo $Couleur_Menu ?>">
+		<TD ALIGN=right COLSPAN="<? echo $nb_col_span ?>"><B>Écart-type&nbsp;</B></TD> 
+		<TD></TD>
+	<?
+		if ($cours["affiche_notes_non_pond"] == 'O')
+		{
+    		if ($nb_eval > 0)
+			{
+		    	foreach($t_titre_colonne as $cle=>$valeur) 
+				{
+			    	$somme_ecart = 0;
+		    		foreach ($etudiants as $cdperm=>$valeur) 
+					{
+	    				if (isset($t_note_cote[$cdperm][$cle]))
+		    			{
+			    			$diff = $t_note_cote[$cdperm][$cle] - $t_moy[$cle];
+				    		$somme_ecart += pow($diff,2);
+		    			}
+	    			}
+				
+					echo '<TD ALIGN=CENTER>';
+					if ($t_nb_etud[$cle]>1)
+						$ecart_type = round(sqrt($somme_ecart / ($t_nb_etud[$cle] - 1)),2);
+					
+					echo ($t_nb_etud[$cle]<=1)?'N/A':affiche_nombre($ecart_type,true);
+					echo '</TD>';
+		    	}
+			}
+	        else
+    	    	echo "<td>&nbsp;</td>";
+	
+    		echo '<TD></TD>';
+		}
+    
+		if ($nb_eval > 0)
+		{
+			foreach($t_titre_colonne as $cle=>$valeur) 
+			{
+	    		$somme_ecart = 0;
+
+		    	foreach ($etudiants as $cdperm=>$valeur) 
+				{
+	    			if (isset($t_note_pond[$cdperm][$cle]))
+	    			{
+		    			$diff = $t_note_pond[$cdperm][$cle] - $t_moy_pond[$cle];
+		    			$somme_ecart += pow($diff,2);
+			    	}
+		    	}
+	
+				echo '<TD ALIGN=CENTER>';
+	    		
+				if ($t_nb_etud[$cle]>1)
+					$ecart_type = round(sqrt($somme_ecart / ( $t_nb_etud[$cle] - 1) ),2);
+				
+				echo ($t_nb_etud[$cle]<=1)?'N/A':affiche_nombre($ecart_type, true);
+				echo '</TD>';
+	 		}
+		}
+    	else
+      		echo "<td>&nbsp;</td>";
+        
+		if ($cours["max_perte_points"] > 0)
+			echo ('<TD>&nbsp;</TD>');
+	 
+	   	$somme_ecart = 0;
+   		foreach ($etudiants as $cdperm=>$valeur) 
+		{
+			if (isset($t_pond_total[$cdperm]))
+	    	{
+				$diff = $t_pond_total[$cdperm] - $moy_pond;
+				$somme_ecart += pow($diff,2);
+			}
+		}
+		
+		echo '<TD ALIGN=CENTER>';
+		if ($nb_etud_total>1)
+			$ecart_type = round(sqrt($somme_ecart / ($nb_etud_total - 1)),2);
+			
+		echo ($nb_etud_total<=1)?'N/A':affiche_nombre($ecart_type, true);
+		echo '</TD>';
+	?>
+		<TD ALIGN=CENTER>&nbsp;</TD>
+		°
+		<TD ALIGN=CENTER>&nbsp;</TD>
+
+	<?
+		$somme_ecart = 0;
+		foreach ($etudiants as $cdperm=>$valeur) 
+		{
+			if (isset($t_pond_total_sans_exclus[$cdperm]))
+			{
+		   		$diff = $t_pond_total_sans_exclus[$cdperm] - $moy_sans_exclus;
+	   			$somme_ecart += pow($diff,2);
+		   	}
+		}
+
+		echo '<TD ALIGN=CENTER>';
+		if ($nb_etud_total_sans_exclus>1)
+			$ecart_type = round(sqrt($somme_ecart / ($nb_etud_total_sans_exclus - 1)),2);
+
+		echo ($nb_etud_total_sans_exclus<=1)?'N/A':affiche_nombre($ecart_type, true);
+		echo '</TD>';
+	?>	
+		<?if(!$superviseR && $responsableR){?>
+			<TD ALIGN=CENTER>&nbsp;</TD>
+		<?}?>
+	
+		¬
+	</TR>
+		°
+	<tr>
+		<td COLSPAN="7"></td>
+	</tr>
+	<tr BGCOLOR="<? echo $Couleur_Menu ?>">
+		<td ALIGN=RIGHT COLSPAN="<? echo $nb_col_span ?>"><b>Graphique des résultats&nbsp;</b></td>
+		<TD></TD>
+	<?
+		if ($cours["affiche_notes_non_pond"] == 'O')
+		{
+    		if ($nb_eval > 0)
+			{
+	    		foreach($t_titre_colonne as $cle=>$valeur) 
+				{
+					echo ('<td ALIGN=CENTER>
+						   <a href="#" onClick="Graphique(\'drew003.html?session1=' . $session1 .'&sigle='.$sigle .'&groupe='. $groupe .'&no_colonne='.$t_no_colonne[$cle].'&pondere=N\');">
+						   <img SRC="'.$url_img.'graphique.gif" BORDER=0 height=24 width=24 alt="Répartition des résultats '.$t_titre_colonne[$cle].'">
+						   </a></td>
+						 ');
+		    	}
+    	    }
+        	else
+        		echo "<td>&nbsp;</td>";
+    	
+			echo '<TD></TD>';
+		}
+      
+		if ($nb_eval > 0)
+		{
+			foreach($t_titre_colonne as $cle=>$valeur) 
+			{
+				echo ('<td ALIGN=CENTER>
+					   <a href="#" onClick="Graphique(\'drew003.html?session1=' . $session1 .'&sigle='.$sigle .'&groupe='. $groupe .'&no_colonne='.$t_no_colonne[$cle].'&pondere=O\');">
+					   <img SRC="'.$url_img.'graphique.gif" BORDER=0 height=24 width=24 alt="Répartition des résultats '.$t_titre_colonne[$cle].'">
+					   </a></td>');
+		    }
+   		}
+	    else
+    	   	echo "<td>&nbsp;</td>";
+
+		if ($cours["max_perte_points"] > 0)
+			echo ('<TD>&nbsp;</TD>');
+	?>
+		<TD ALIGN=CENTER>&nbsp;</TD>
+		<td ALIGN=CENTER><center><a href="#" onClick="Graphique('drew003.html?session1=<? echo $session1 ?>&sigle=<? echo $sigle ?>&groupe=<? echo $groupe ?>&no_colonne=C');"><img SRC="<?=$url_img;?>graphique.gif" BORDER=0 height=24 width=24 alt="Répartition des cotes"></a></center></td>
+		<TD ALIGN=CENTER>&nbsp;</TD>
+		<TD ALIGN=CENTER>&nbsp;</TD>
+		<?if(!$superviseR && $responsableR){?>
+			<TD ALIGN=CENTER >&nbsp;</TD>
+		<?}?>
+		
+	</tr>
+	<TR BGCOLOR="<? echo $Couleur_Menu ?>">
+		<TD ALIGN=right COLSPAN="<? echo $nb_col_span ?>"><B>Résultats diffusés sur le Web&nbsp;</B></TD> 
+		<TD></TD>
+	<?
+		if ($cours["affiche_notes_non_pond"] == 'O')
+		{
+		   	if ($nb_eval > 0)
+			{
+		    	foreach($t_titre_colonne as $cle=>$valeur) 
+				{
+					echo ('<td ALIGN=CENTER>');
+					
+		    	    if ($t_diffusion[$cle] == 'O') 
+        				echo "oui";
+			        else
+    	    			echo "non";
+		
+			        echo ('</td>');
+	    		}
+	        }
+    	    else
+        		echo "<td>&nbsp;</td>";
+			
+	   	    echo '<TD></TD>';
+		}
+		  
+    	if ($nb_eval > 0)
+		{
+			foreach($t_titre_colonne as $cle=>$valeur) 
+			{	
+				if ($t_no_emp[$cle] != $_SESSION["matricule"]) 
+					echo ('<td ALIGN=CENTER>' . (($t_diffusion[$cle]!='O')?'non':'oui') . '</td>');
+				else
+				{
+					echo ('<td ALIGN=CENTER>
+						   <input type="hidden" name="owa_no_colonne' . $t_no_colonne[$cle] . '" value=' . $t_no_colonne[$cle] . '>
+						   <input type="hidden" name="owa_diffusion_anc' . $t_no_colonne[$cle] . '" value=' . $t_diffusion[$cle] . '>
+						   <font size=-1>
+	 					   <select NAME="owa_diffusion_new' . $t_no_colonne[$cle] . '">
+		 				     <option ' . (($t_diffusion[$cle]!='O')?' SELECTED ':'') . 'VALUE="N">non</option>
+					             <option ' . (($t_diffusion[$cle]=='O')?' SELECTED ':'') . 'VALUE="O">oui</option>
+						   </select>
+					       </font>
+			      		   </td>
+					     ');
+				}
+     		}
+	   	}	
+    	else
+       		echo "<td>&nbsp;</td>";
+		
+		if ($cours["max_perte_points"] > 0)
+			echo ('<TD>&nbsp;</TD>');
+	?>
+		<TD ALIGN=CENTER>&nbsp;</TD>
+	<?
+		// la cote finale est diffusée à l'étudiant sur le web lorsque le registraire ou le prof a officialisé tous les résultats
+		// ou que le prof est décidé de les diffuser via une liste de sélection
+	?>
+		<td ALIGN=CENTER>
+	<?	
+		if (((!$responsableR || $superviseR) && $cours["diffusion_cote"] == 'O') || $ind_off)
+			echo 'oui';
+		elseif ((!$responsableR || $superviseR) && !$cours["diffusion_cote"] != 'O')
+			echo 'non';
+		else{	
+			echo ('	
+				<font size=-1>
+				<input type="hidden" name="owa_diffusion_cote_anc" value=' . $cours["diffusion_cote"] . '>
+		 		<select NAME="owa_diffusion_cote_new' . '">
+			 	  <option ' . (($cours["diffusion_cote"]!='O')?' SELECTED ':'') . 'VALUE="N">non</option>
+				  <option ' . (($cours["diffusion_cote"]=='O')?' SELECTED ':'') . 'VALUE="O">oui</option>
+				</select>
+				</font>
+			      ');
+		}
+
+		
+	?> 
+		</td>
+		
+		<TD ALIGN=CENTER>&nbsp;</TD>
+		<TD ALIGN=CENTER>&nbsp;</TD>
+		
+		<?if(!$superviseR && $responsableR){?>
+			<TD ALIGN=CENTER>&nbsp;</TD>
+		<?}?>
+		
+		¬
+	</TR>
+	</TABLE>
+	</CENTER>
+	°
+	<br><center><input type="button" value="Enregistrer" onClick="Soumettre();"></center><br>
+	<table WIDTH=75%>
+	<tr>
+		<td valign=top><b>Note: </b></td>
+		<td>Advenant le cas d'une supervision, la liste de sélection de diffusion des cotes ne sera pas disponible.<br>
+  		    Autrement, elle sera disponible seulement lorsque l'enseignant est responsable et qu'aucune cote n'est officialisée.
+  		</td>
+	</tr>
+	</table>
+
+	<P>
+		<A HREF="#top">
+			<IMG SRC="<?=$url_img;?>fleche_gauche.gif" ALIGN="LEFT" BORDER=0 ALT="Aller au début de la page" HEIGHT=21 WIDTH=26>
+		</A>
+		<A HREF="#top">
+			<IMG SRC="<?=$url_img;?>fleche_gauche.gif" ALIGN="RIGHT" BORDER=0 ALT="Aller au début de la page" HEIGHT=21 WIDTH=26>
+		</A>
+	<P>
+	¬
+	<HR>
+	<A NAME="rep_notes"></A>
+	<FONT SIZE=+1><B>B- Répartition du total des résultats pondérés</B></FONT>
+
+	<CENTER>
+	<TABLE border=0 CELLSPACING=1 CELLPADDING=0 >
+	<TR VALIGN=BOTTOM>
+	<?
+		Function maxRep ($nb)
+		{
+			global $max_rep;
+		
+			if ($nb > $max_rep) 
+				$max_rep = $nb;
+		}
+
+		// Déterminer le nb. répétions max 
+		$max_rep = 0;
+		for ($i=0; $i <= 100; $i++)
+		{
+			maxRep ($t_nb_total_note_pond[$i]);
+		}
+
+		// Dans le but de trouver la hauteur max. en pixel
+		if ($max_rep > 0)
+			$hauteur_max = ceil(200/$max_rep);
+		else
+			$hauteur_max = 200;
+
+		for ($i=0; $i <=100; $i++)
+		{
+			$nb = $t_nb_total_note_pond[$i];
+			if ($nb == 0)
+				$h = 1;
+			else
+				$h = $nb * $hauteur_max;
+		
+			echo '<TH><SUP>' . $nb . '</SUP><BR><IMG SRC="'.$url_img.'point2.gif" HEIGHT=' . $h . ' width=5></TH>';
+		}
+	?>
+	</TR>
+	<TR>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TD>&nbsp;</TD>
+		<TH ALIGN=CENTER>|</TH>
+	</TR>
+	<tr>
+		<TH COLSPAN=3 ALIGN=LEFT>0</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>5</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>10</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>15</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>20</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>25</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>30</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>35</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>40</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>45</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>50</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>55</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>60</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>65</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>70</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>75</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>80</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>85</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>90</TH>
+		<TH COLSPAN=5 ALIGN=CENTER>95</TH>
+		<TH COLSPAN=3 ALIGN=RIGHT>100</TH>
+	</tr>
+	</TABLE>
+	</CENTER>
+
+	<BR>°
+	<A HREF="#top">
+		<IMG SRC="<?=$url_img;?>fleche_gauche.gif" ALIGN="LEFT" BORDER=0 ALT="Aller au début de la page" HEIGHT=21 WIDTH=26>
+	</A>
+	<A HREF="#top">
+		<IMG SRC="<?=$url_img;?>fleche_gauche.gif" ALIGN="RIGHT" BORDER=0 ALT="Aller au début de la page" HEIGHT=21 WIDTH=26>
+	</A>¬
+	<HR>
+	
+	<A NAME="intervalle"></A>
+	<FONT SIZE=+1><B>C- Intervalles des cotes&nbsp;&nbsp;</B></FONT>
+	° <a href="drew00a.html?session=<? echo $session ?>&genre=<? echo $genre ?>&noDept=<? echo $noDept ?>&session1=<? echo $session1 ?>&sigle=<? echo $sigle ?>&groupe=<? echo $groupe ?>&order=<? echo $order ?>&typeListe=<? echo $typeListe ?>&de=<? echo $de ?>"><img SRC="<?=$url_img;?>edit.gif" BORDER=0 height=21 width=21 align=ABSCENTER alt="Saisir les intervalles des cotes"></a> ¬
+	<BR>&nbsp;
+
+	<CENTER>
+	<TABLE border=0 CELLPADDING=0 CELLSPACING=0>
+	<tr>
+		<td><center><b>&nbsp;Cote&nbsp;</b></center></td>
+		<td><center><b>&nbsp; Intervalle&nbsp;</b></center></td>
+		<td><center><b>&nbsp; Moyenne&nbsp;</b></center></td>
+		<td><center><b>&nbsp; nombre&nbsp;</b></center></td>
+		<td><center><b>X</b></center></td>
+		<td><center><b>&nbsp; valeur&nbsp;</b></center></td>
+		<td><b>=</b></td>
+		<td><center><b>&nbsp; Total</b></center></td>
+	</tr>
+	<?
+		echo $chaine_intCotes;
+	?>
+	<tr>
+		<td COLSPAN="6"><div align=right><b>Valeurs totales&nbsp;</b></div></td>
+	  	<td><b>=</b></td>
+	  	<td align=center><b><? echo (number_format(round($valeur_total_cote,1),1,',',' ')) ?></b></td>
+	</tr>
+	<tr>
+  		<td COLSPAN="6"><div align=right><b>Moyenne du groupe&nbsp;</b></div></td>
+  		<td><b>=</b></td>
+	  	<td align=center><b><? echo ($nb_etud_cote_finale == 0)?'N/A':affiche_nombre($moy_cote_finale,true); ?></b></td>
+	</tr>
+	<TR>
+		<TH>( et )</TH>
+	    <TD>La borne est strictement exclue de l'intervalle</TD>
+	</TR>
+	<TR>
+		<TH>[ et ]</TH>
+	    <TD>La borne est incluse dans l'intervalle</TD>
+	</TR>
+	</TABLE>
+	</CENTER>
+	
+	<BR>°
+	<A HREF="#top">
+		<IMG SRC="<?=$url_img;?>fleche_gauche.gif" ALIGN="LEFT" BORDER=0 ALT="Aller au début de la page" HEIGHT=21 WIDTH=26>
+	</A>
+	<A HREF="#top">
+		<IMG SRC="<?=$url_img;?>fleche_gauche.gif" ALIGN="RIGHT" BORDER=0 ALT="Aller au début de la page" HEIGHT=21 WIDTH=26>
+	</A>¬
+	
+	<HR>
+	<A NAME="rep_cotes"></A>
+	<FONT SIZE=+1><B>D- Répartition  des cotes</B></FONT>
+
+	<CENTER>
+	<TABLE border=0 CELLSPACING=10 CELLPADDING=0 >
+	<TR VALIGN=BOTTOM>
+	<?
+		Function repCotes ($nb)
+		{	
+			global $hauteur_max,$url_img;
+	
+			echo '<TD>';
+			echo ($nb > 0)?$nb:'&nbsp;';
+			echo '<BR><IMG SRC="'.$url_img.'point2.gif" HEIGHT=';
+			echo ($nb > 0)?$nb*$hauteur_max:'1';
+			echo ' WIDTH=15></TD>';
+		}
+
+		// Déterminer le nb. répétions max 
+		$max_rep = 0;
+		if ($nb_x != 0) maxRep ($nb_x);
+		if ($nb_n != 0) maxRep ($nb_n);
+		if ($nb_s != 0) maxRep ($nb_s);
+		if ($nb_r != 0) maxRep ($nb_r);
+		if ($nb_i != 0) maxRep ($nb_i);
+		maxRep ($nb_e);
+		maxRep ($nb_d);
+		maxRep ($nb_d_plus);
+		maxRep ($nb_c_moins);
+		maxRep ($nb_c);
+		maxRep ($nb_c_plus);
+		maxRep ($nb_b_moins);
+		maxRep ($nb_b);
+		maxRep ($nb_b_plus);
+		maxRep ($nb_a_moins);
+		maxRep ($nb_a);
+		maxRep ($nb_a_plus);
+	
+		// Dans le but de trouver la hauteur max. en pixel
+		if ($max_rep > 0)
+			$hauteur_max = ceil(200/$max_rep);
+		else
+			$hauteur_max = 200;
+
+		if ($nb_x != 0) repCotes ($nb_x);
+		if ($nb_n != 0) repCotes ($nb_n);
+		if ($nb_s != 0) repCotes ($nb_s);
+		if ($nb_r != 0) repCotes ($nb_r);
+		if ($nb_i != 0) repCotes ($nb_i);
+		repCotes ($nb_e);
+		repCotes ($nb_d);
+		repCotes ($nb_d_plus);
+		repCotes ($nb_c_moins);
+		repCotes ($nb_c);
+		repCotes ($nb_c_plus);
+		repCotes ($nb_b_moins);
+		repCotes ($nb_b);
+		repCotes ($nb_b_plus);
+		repCotes ($nb_a_moins);
+		repCotes ($nb_a);
+		repCotes ($nb_a_plus);
+	?>
+	</TR>
+	<TR>
+	<?
+		if ($nb_x != 0) echo "<TH>X </TH>";
+		if ($nb_n != 0) echo "<TH>N </TH>";
+		if ($nb_s != 0) echo "<TH>S </TH>";
+		if ($nb_r != 0) echo "<TH>R </TH>";
+		if ($nb_i != 0) echo "<TH>I </TH>";
+	?>
+		<TH>E </TH>
+		<TH>D </TH>
+		<TH>D+</TH>
+		<TH>C-</TH>
+		<TH>C </TH>
+		<TH>C+</TH>
+		<TH>B-</TH>
+		<TH>B </TH>
+		<TH>B+</TH>
+		<TH>A-</TH>
+		<TH>A </TH>
+		<TH>A+</TH>
+	</tr>
+	</TABLE>
+	</CENTER>
+	°
+	<A HREF="#top">
+		<IMG SRC="<?=$url_img;?>fleche_gauche.gif" ALIGN="LEFT" BORDER=0 ALT="Aller au début de la page" HEIGHT=21 WIDTH=26>
+	</A>
+	<A HREF="#top">
+		<IMG SRC="<?=$url_img;?>fleche_gauche.gif" ALIGN="RIGHT" BORDER=0 ALT="Aller au début de la page" HEIGHT=21 WIDTH=26>
+	</A>
+	¬
+	<HR>
+	
+	<A NAME="liste_diff"></A>
+	<FONT SIZE=+1><B>E- Liste des étudiants en difficulté</B></FONT>
+
+	<CENTER>
+	<TABLE border=0 CELLSPACING=10 CELLPADDING=0 width='80%'>
+	<TR VALIGN=BOTTOM>
+	<td>
+	<?
+		echo "<table border ='0' width='100%'><tr>";
+					echo "<td width='25%'>&nbsp;<b>Code Permanent</b></td>";
+					echo "<td width='25%'>&nbsp;<b>Nom</b></td>";
+					echo "<td width='25%'>&nbsp;<b>Prenom</b></td>";
+					echo "<td width='25%'>&nbsp;<b>Moyenne à date</b></td>";
+					echo "</tr></table>";
+	
+		foreach($etudiants as $cdperm=>$attribut)
+		{
+			//s'il n'est pas à l'abandon ou auditeur
+			if ($attribut["resultat_crs"] != "X" && $attribut["resultat_crs"] != "N" && $etud_difficult[$cdperm])
+			{	
+				$ind_syst = $etud_difficult[$cdperm]["ind_syst"];
+				$ind_ens = $etud_difficult[$cdperm]["ind_ens"];
+				$moyenne = $etud_difficult[$cdperm]["moyenne_a_date"];
+				
+				if(($ind_syst == "O" && ($ind_ens == " " || $ind_ens == "O")) || ($ind_syst == "N" && $ind_ens == "O"))
+				{
+					echo "<table border ='0' width='100%'><tr>";
+					echo "<td width='25%'>&nbsp;<b>" . $cdperm . "</b></td>";
+					echo "<td width='25%'>&nbsp;" . $attribut["nom"] . "</td>";
+					echo "<td width='25%'>&nbsp;" . $attribut["prenom"] . "</td>";
+					echo "<td width='25%'>&nbsp;<font color='red'>" . ($ind_ens == 'O' ? " - " : $moyenne . " %") . "</font></td>";
+					echo "</tr></table>";
+				}
+			}	
+		}
+	
+	?>
+	</td>
+	</tr>
+	</table>
+	</center>
+	°
+	<A HREF="#top">
+		<IMG SRC="<?=$url_img;?>fleche_gauche.gif" ALIGN="LEFT" BORDER=0 ALT="Aller au début de la page" HEIGHT=21 WIDTH=26>
+	</A>
+	<A HREF="#top">
+		<IMG SRC="<?=$url_img;?>fleche_gauche.gif" ALIGN="RIGHT" BORDER=0 ALT="Aller au début de la page" HEIGHT=21 WIDTH=26>
+	</A>
+	¬
+	<HR>
+	
+	<INPUT TYPE='hidden' NAME='owa_annee' VALUE='<? echo $session1 ?>'>
+	<INPUT TYPE='hidden' NAME='owa_sigle' VALUE='<? echo $sigle ?>'>
+	<INPUT TYPE='hidden' NAME='owa_groupe' VALUE='<? echo $groupe ?>'>
+	<INPUT TYPE='hidden' NAME='owa_mode' VALUE='1'>
+<?
+}
+// Si il y a une erreur
+else
+	include ($msg_erreur);
+
+?>
+</FORM>
+</BLOCKQUOTE>
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+if ($type == "module")
+{
+	$css_add = "    <HEAD>
+		<TITLE>" .$titrePage. "</TITLE>
+	
+		<!--<META HTTP-EQUIV='refresh' content='" .$set_time_refresh. ";URL=index.html'>-->
+	
+		<LINK REL='StyleSheet' TYPE='text/css' HREF='" .$fic_css. "'>
+		</HEAD>
+		
+		<BODY BGCOLOR='#FDFBDE'>
+	
+	   ";
+	
+	//enlever le menu
+	$chaine = ob_get_contents();
+	$chaine = eregi_replace("°([^¬]*)¬","",$chaine);
+	ob_end_clean();
+	echo $css_add . $chaine;
+}
+else
+{
+	//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+	$chaineParam = ob_get_contents() ;
+	$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+	unset($_SESSION["chaineParam"]);
+	$_SESSION["chaineParam"] = $chaineParam;
+
+	// Pied de page
+    //c2 30828
+	include ($footer_sydre);
+}
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

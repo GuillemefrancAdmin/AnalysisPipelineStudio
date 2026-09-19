@@ -1,0 +1,525 @@
+<?
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+//include($request_var); 		//récupération des variables de session
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinSigareBiq=1;
+
+//titre et lien de la page
+$titrePage="Gestion d'un questionnaire";
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+$fic_css_section = $fic_css_biq;
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//Inclure les fonctions
+require_once($fonctions_biq);
+require_once($fonctions_sigare);
+require_once($fonctions_eva);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+if(!empty($_GET["noBanque"]))
+	$_SESSION["noBanque"] = $_GET["noBanque"];
+
+$noBanque = $_SESSION["noBanque"];
+
+$noQuestionnaire = $_GET["noQuestionnaire"];
+$noVersion = $_GET["noVersion"];
+$copie = $_GET["copie"];
+
+include("copierQuestionnaire.php");
+
+if(!empty($noQuestionnaire) && !empty($noVersion) && $copie == "1")
+	copierQuestionnaire($noQuestionnaire, $noVersion, true);
+
+//Fonctions nécessaires pour la page
+
+//Propriétés du dernier questionnaire
+$dernier_no_version_questionnaire = 0;
+$type_questionnaire = "";
+$date_debut_questionnaire = "";
+$date_fin_questionnaire = "";
+$eligibles = "";
+
+$versionsQuestionnaire = getVersionsQuestionnaire($noQuestionnaire);
+
+initDerniereVersion();
+
+
+function getIntervaleAccessibilite()
+{
+	global $date_debut_questionnaire;
+	global $date_fin_questionnaire;
+	
+	return "du " . $date_debut_questionnaire . " (08:00) au " . $date_fin_questionnaire . "(08:00)";
+}
+
+function getTypeQuestionnaire()
+{
+	global $type_questionnaire;
+	
+	if($type_questionnaire == "E")
+		return "Appréciation des enseignements";
+}
+
+function getVersionsQuestionnaire($noQuestionnaire)
+{
+	global $sigare_biq;
+	$ret = array();
+	
+	$rqtVersions = "SELECT no_version_questionnaire FROM BIQ_QUESTIONNAIRE WHERE no_questionnaire = " . $noQuestionnaire;
+
+	$sigare_biq->executeSql($rqtVersions);
+	
+	$nb = 0;
+	
+	while($sigare_biq->recordSuivant())
+		$ret[$nb++] = $sigare_biq->Record["no_version_questionnaire"];
+	
+	return $ret;
+}
+
+function getQuestionsSection_17a($noQuestionnaire, $noVersionQuestionnaire, $noSection, $noVersionSection)
+{
+	global $sigare_biq;
+	$ret = array();
+	
+	$rqtQuestionsSection = "select no_question from BIQ_SECTION_QUESTION sq1 WHERE no_section = " . $noSection . " AND no_version_section = " . $noVersionSection . " AND no_version_question IN (SELECT MAX(no_version_question) FROM BIQ_SECTION_QUESTION sq2 WHERE sq1.no_question = sq2.no_question)";
+
+	$sigare_biq->executeSql($rqtQuestionsSection);
+
+	$no = 0;
+	
+	while($sigare_biq->recordSuivant())
+		$ret[$no++] = $sigare_biq->Record["no_question"];
+	
+	return $ret;
+}
+
+function getPointsSection($noSection, $noVersionSection, $questions)
+{
+	global $sigare_biq;
+	$ret = 0;
+	
+	foreach($questions AS $noQuestion)
+	{
+		$rqtPointsQuestion = "select nbr_points FROM BIQ_SECTION_QUESTION sq1 WHERE no_section = " . $noSection . " and no_version_section = " . $noVersionSection . " AND no_question = " . $noQuestion . " AND no_version_question IN (SELECT MAX(no_version_question) FROM BIQ_SECTION_QUESTION sq2 WHERE sq1.no_question = sq2.no_question)";
+	
+		$sigare_biq->executeSql($rqtPointsQuestion);
+
+		while($sigare_biq->recordSuivant())
+			$ret += $sigare_biq->Record["nbr_points"];
+	}
+
+	return $ret;
+}
+
+function getSections($noQuestionnaire, $noVersionQuestionnaire)
+{
+	global $sigare_biq;
+	$ret = array();
+	$ret["no_section"] = array();
+	$ret["no_version_section"] = array();
+	$ret["nom_section"] = array();
+		
+	$rqtSections = "SELECT no_section, no_version_section, nom_section FROM BIQ_SECTION bs1 WHERE no_questionnaire = " . $noQuestionnaire . " AND no_version_questionnaire = " . $noVersionQuestionnaire . " AND no_version_section IN (SELECT MAX(no_version_section) FROM BIQ_SECTION bs2 WHERE bs1.no_section = bs2.no_section) ORDER BY no_ordre_section";
+	
+	$sigare_biq->executeSql($rqtSections);
+
+	$no = 0;
+	
+	while($sigare_biq->recordSuivant())
+	{
+		$ret["no_section"][$no] = $sigare_biq->Record["no_section"];
+		$ret["no_version_section"][$no] = $sigare_biq->Record["no_version_section"];
+		$ret["nom_section"][$no++] = $sigare_biq->Record["nom_section"];
+	}
+	
+	return $ret;
+}
+
+function initDerniereVersion()
+{
+	global $dernier_no_version_questionnaire;
+	global $type_questionnaire;
+	global $date_debut_questionnaire;
+	global $date_fin_questionnaire;
+	global $eligibles;
+	
+	global $noQuestionnaire;
+	global $sigare_biq;
+	
+	$rqtInfoQuestionnaire = "SELECT no_version_questionnaire, type_questionnaire, date_debut_questionnaire, date_fin_questionnaire, identification_usager, acces_etudiant_insc, acces_etudiant_actif, acces_etudiant_diplome FROM BIQ_QUESTIONNAIRE bq1 WHERE no_questionnaire = " . $noQuestionnaire . " AND no_version_questionnaire IN (SELECT MAX(no_version_questionnaire) FROM BIQ_QUESTIONNAIRE bq2 WHERE bq1.no_questionnaire = bq2.no_questionnaire)";
+
+	$sigare_biq->executeSql($rqtInfoQuestionnaire);
+
+	if($sigare_biq->recordSuivant())
+	{
+		$dernier_no_version_questionnaire = $sigare_biq->Record["no_version_questionnaire"];
+		$type_questionnaire = $sigare_biq->Record["type_questionnaire"];
+		$date_debut_questionnaire = $sigare_biq->Record["date_debut_questionnaire"];
+		$date_fin_questionnaire = $sigare_biq->Record["date_fin_questionnaire"];
+		
+		$identification = $sigare_biq->Record["identification_usager"];
+		
+		if($identification == "N")
+			$eligibles = "Aucune identification nécessaire";
+		elseif($identification == "I")
+			$eligibles = "Membres de l'intranet";
+		elseif($identification == "E")
+		{
+			if($sigare_biq->Record["acces_etudiant_insc"] == "O")
+				$eligibles = "Étudiants inscrits";
+			
+			if($sigare_biq->Record["acces_etudiant_actif"] == "O")
+			{
+				if(!empty($identification))
+					$eligibles .= ", ";
+				$eligibles = "Étudiants actifs";
+			}
+			
+			if($sigare_biq->Record["acces_etudiant_diplome"] == "O")
+			{
+				if(!empty($identification))
+					$eligibles .= ", ";
+				$eligibles .= "Étudiants diplômés";	
+			}
+		}
+	}
+}
+
+function getDerniersTrimestres()
+{
+	global $sigare_biq;
+
+
+	$dateDuJour = eregi_replace("([0-9].*)-([0-9].*)-([0-9].*)" ,"\\2-\\1-\\3", ObtenirDateDuJour());
+
+	$rqtTrimestre = "SELECT DISTINCT no_session FROM BIQ_SESSIONS";
+
+	$sigare_biq->executeSql($rqtTrimestre);
+	
+	$trimestres = array();
+
+	while($sigare_biq->recordSuivant())
+		$trimestres[] = $sigare_biq->Record["no_session"];
+
+	return $trimestres;
+}
+
+function getModuleEva17a()
+{
+	global $sigare_biq;
+
+	$rqt = "SELECT DISTINCT code_module,nom_module FROM BIQ_MODULE_QUESTIONNAIRE_COURS";
+
+	$sigare_biq->executeSql($rqt);
+	
+	$modules = array();
+
+	while($sigare_biq->recordSuivant())
+  {
+		$modules[] = $sigare_biq->Record;
+  }
+
+	return $modules;
+}
+
+function getSigleCoursModule()
+{
+	global $sigare_biq;
+
+	$rqt = "SELECT DISTINCT CONCAT(no_session,'~',code_module,'~',sigle_cours) as data FROM BIQ_QUESTIONNAIRE_COURS order by data";
+
+	$sigare_biq->executeSql($rqt);
+	
+	$modules = array();
+
+	while($sigare_biq->recordSuivant())
+  {
+		$SigleCoursModule .= $sigare_biq->Record["data"] . "|";
+  }
+  return $SigleCoursModule;
+}
+?>
+
+
+<style>	
+
+	#textecentre p{
+	margin-left: auto;
+	margin-right: auto;
+	text-align: center;
+	}
+
+	#listequestionnaires table {
+	margin-left: auto;
+	margin-right: auto;
+	width : 400px;
+	}
+
+	#listequestionnaires table td {
+	background:#FFF;
+	text-align:center;
+	}
+	
+	#menu_haut {
+	display:block;
+	margin-left: auto;
+	margin-right: auto;
+	text-align: center;
+	}
+	
+	#contenuQuestionnaire table {
+	margin-left:5px;
+	width : 700px;
+	}
+
+	#contenuQuestionnaire table td {
+	background:#FFF;
+	text-align:left;
+	}
+
+</style>
+<script type="text/javascript">
+
+function init_no_session()
+{
+   document.form1.no_session.value = document.form1.trimestre[document.form1.trimestre.selectedIndex].value;
+   document.form1.nom_trimestre.value = document.form1.trimestre[document.form1.trimestre.selectedIndex].text;
+   select_sigle_cours(document.form1.code_module.value);
+}
+
+function init_code_module()
+{
+   document.form1.code_module.value = document.form1.modules[document.form1.modules.selectedIndex].value;
+   document.form1.nom_module.value = document.form1.modules[document.form1.modules.selectedIndex].text;
+   select_sigle_cours(document.form1.code_module.value);
+}
+
+function init_sigle_cours()
+{
+
+   if (document.form1.sigle_cours[document.form1.sigle_cours.selectedIndex].value != 0)
+   {
+      document.form1.sigle.value = document.form1.sigle_cours[document.form1.sigle_cours.selectedIndex].text;
+   }
+   else
+   {
+      document.form1.sigle.value = "%";
+   }
+}
+
+
+function select_sigle_cours(code_module)
+{
+     clearselect();
+     var liste_sigle_cours = document.getElementById("sigle_cours");
+     tableau_modules = new Array();
+     SigleCoursModule = document.form1.SigleCoursModule.value;
+     tableau_modules = SigleCoursModule.split("|");
+
+     for(i=0;i<=tableau_modules.length-1;i++)
+     {
+        module_sigle_cours = tableau_modules[i].split("~");
+        if (module_sigle_cours[0] == document.form1.no_session.value)
+        {
+           if (code_module == module_sigle_cours[1])
+           {
+              var new_option = document.createElement("option") ;
+              new_option.value =  module_sigle_cours[1];  
+              new_option.innerHTML = module_sigle_cours[2]; 
+              liste_sigle_cours.appendChild(new_option) ;
+           }
+        }
+     }
+
+     return;
+}
+
+function accede(versionQuestionnaire)
+{
+  if (document.form1.trimestre[document.form1.trimestre.selectedIndex].value == 0)
+  {
+     alert ('Veuillez choisir un trimestre');
+     return;
+  }
+  if (document.form1.modules[document.form1.modules.selectedIndex].value == 0)
+  {
+     alert ('Veullez choisir un module');
+     return;
+  }
+  document.form1.noVersionQuestionnaire.value = versionQuestionnaire;
+  document.form1.submit();
+}
+
+function clearselect()
+{
+   var monselect=document.getElementById('sigle_cours');
+   var long=monselect.options.length;
+   var keep
+
+   for (i=0;i<long;i++)
+   {
+      if(monselect.options[i].text =="choisir un cours")
+      {
+          keep=monselect.options[i].cloneNode(true)
+      }
+   }
+   monselect.options.length=0
+   monselect.appendChild(keep)
+}
+
+</script>
+
+<div id="partie_droite">
+	
+	<h1>Fonctions associées au questionnaire</h1>
+	
+	<div id="boite_outils">
+	
+	<? getMenuHaut($_SESSION["noBanque"], $url_img);?>
+	
+	<a href="biqw001e.html?noBanque=<?echo $noBanque; ?>"><img src="<?=$url_img;?>retour.gif" alt="Niveau supérieur" title="Niveau supérieur" align="center" /></a>
+	<img src="<?=$url_img;?>separateur.gif" align="center" />
+	<a href="biqw017a.html"><img src="<?=$url_img;?>actualiser.gif" alt="Actualiser" title="Actualiser" align="center" /></a>
+	<img src="<?=$url_img;?>separateur.gif" align="center" />
+	<a href="biqw017a.html?noQuestionnaire=<?echo $noQuestionnaire; ?>&noVersion=<?echo $dernier_no_version_questionnaire; ?>&copie=1"><img src="<?=$url_img;?>ajout_ligne.gif" align="center" />Créer une nouvelle version du questionnaire</a>
+	<img src="<?=$url_img;?>separateur.gif" align="center" />
+	<a href="biqw017.html?noQuestionnaire=<?echo $noQuestionnaire; ?>">Modifier le questionnaire</a>
+	</div>
+
+<form name="form1" action="biqw043.html" method="post">
+
+	<div id="listequestionnaires">
+	
+	<table cellpadding="0" cellspacing="0">
+	<tr>
+		<th>Version(s) du questionnaire</th> 
+		<th>Trimestre</th>
+		<th>Module</th>
+		<th>Sigle cours</th>
+    <th>Échéance, suppression et masquage</th>
+	</tr>
+	
+	<?
+					    $SigleCoursModule = getSigleCoursModule();
+		foreach($versionsQuestionnaire AS $versionQuestionnaire)
+		{
+			echo "<tr><td>";
+			echo $versionQuestionnaire;
+			echo "</td><td>";
+			echo "<select id=\"trimestre\" name=\"trimestre\" OnChange=\"init_no_session();\">";
+					    echo "<option value=\"0\">Choisir un trimestre</option>";
+					    $trimestres = getDerniersTrimestres();
+
+					    foreach($trimestres AS $trimestre)
+              {
+						    echo "<option value=\"". $trimestre . "\">" . nomTrimestre($trimestre) . "</option>";
+              }
+			echo "</select>";
+			echo "</td><td>";
+			echo "<select id=\"modules\" name=\"modules\" OnChange=\"init_code_module();\">";
+					    echo "<option value=\"0\">Choisir un module</option>";
+					    $modules = getModuleEva17a();
+					    foreach($modules AS $module)
+              {
+						    echo "<option value=\"". $module["code_module"] . "\">" . $module["code_module"]." - ".$module["nom_module"] . "</option>";
+              }
+			echo "</select>";
+			echo "</td><td>";
+			echo "<select id=\"sigle_cours\" name=\"sigle_cours\" OnChange=\"init_sigle_cours();\">";
+					    echo "<option value=\"0\">choisir un cours</option>";
+
+			echo "</select>";
+			echo "</td><td>";
+?>
+			<a href="javascript:accede('<?=$versionQuestionnaire?>');"><img src="<?=$url_img . "openfolder.gif"?>" align=\"center\" />&nbsp;&nbsp;Accéder</a></td></tr>
+<?
+		}
+?>
+
+	</table>
+	<input type="hidden" name="code_module" value="">
+	<input type="hidden" name="no_session" value="">
+	<input type="hidden" name="nom_trimestre" value="">
+	<input type="hidden" name="nom_module" value="">
+	<input type="hidden" name="noQuestionnaire" value="<?=$noQuestionnaire?>">
+	<input type="hidden" name="noVersionQuestionnaire" value="">
+	<input type="hidden" name="sigle" value="%">
+	<input type="hidden" name="SigleCoursModule" value="<?=$SigleCoursModule?>">
+	</div>
+	
+	<div id="contenuQuestionnaire">
+	
+	<table cellpadding="0" cellspacing="0">
+	<tr>
+		<th><a href="biqw018.html?noQuestionnaire=<?echo $noQuestionnaire; ?>&noVersion=<?echo $dernier_no_version_questionnaire; ?>"><img src="<?=$url_img;?>ajout_ligne.gif" align="center" /></a></th> 
+		<th>Titre de la dimension</th>
+		<th>Nbr de questions</th>
+		<th>Points</th>
+	</tr>
+	
+	<?
+		$infoSections = getSections($noQuestionnaire, $dernier_no_version_questionnaire);
+		
+		for($x = 0; $x < count($infoSections["no_section"]); $x++)
+		{
+			$noQuestionsSection = getQuestionsSection_17a($noQuestionnaire, $dernier_no_version_questionnaire, $infoSections["no_section"][$x], $infoSections["no_version_section"][$x]);
+			
+			echo "<tr><td>&nbsp;</td><td>";
+			echo "<a href=\"biqw020a.html?noSection=" . $infoSections["no_section"][$x] . "&noVersionSection=" . $infoSections["no_version_section"][$x] . "&noQuestionnaire=" . $noQuestionnaire . "&noVersionQuestionnaire=". $dernier_no_version_questionnaire . "\">" . $infoSections["nom_section"][$x] . "</a>";
+			echo "</td><td>";
+			echo count($noQuestionsSection);
+			echo "</td><td>";
+			echo getPointsSection($infoSections["no_section"][$x], $infoSections["no_version_section"][$x], $noQuestionsSection);
+			echo "</td></tr>";
+		}
+	?>
+
+	</table>
+	
+	</div>
+</form>	
+	<h3>Paramètres</h2>
+	<dl>
+		<dd>Type de questionnaire : <?echo getTypeQuestionnaire(); ?></dd>
+		<dd>Accessibilité : <?echo getIntervaleAccessibilite(); ?></dd>
+		<dd>Sont éligibles : <?echo $eligibles; ?></dd>
+	</dl>
+	
+</div>
+
+<?
+   
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+//include ($footer);
+
+?>

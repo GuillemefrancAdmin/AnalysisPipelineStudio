@@ -1,0 +1,60 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. testm.
+
+ENVIRONMENT DIVISION.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+
+01 command          PIC x(100) VALUE 'ls -al > /tmp/ls.txt'.
+01 INPUT_FILE		PIC X(3) VALUE 'NL:'.
+01 OUTPUT_FILE		PIC X(3) VALUE 'T.T'.
+01 NO_MESS		PIC 9999 COMP.
+01 FLAGS		PIC S9(9) COMP VALUE 1.
+01 RET_STATUS		PIC 9.
+01 ws_callresult    PIC X(250).
+
+EXEC sql begin declare section END-EXEC.
+	01 ws_desc      pic x(80).
+	01 ws_code_prog pic x(4) VALUE SPACES.
+	01 ws_result    PIC 9.
+EXEC sql include '/opt/uqac/sources/includes/cobol/working_storage_vnode.cbl' END-EXEC.
+	
+EXEC sql end declare section END-EXEC.
+
+EXEC sql include sqlca END-EXEC.
+
+Linkage section.
+	01 l_code_prog pic x(4).
+	
+PROCEDURE DIVISION using l_code_prog returning ws_result.
+MAIN SECTION.
+BEGIN-MAIN.
+
+	MOVE 0 TO ws_result.
+	MOVE l_code_prog TO ws_code_prog.
+	
+	EXEC sql include '/opt/uqac/sources/includes/cobol/procedure_division_vnode.cbl' END-EXEC.
+	EXEC SQL CONNECT :vnode  END-EXEC.
+	
+	exec sql select nom_prog
+			into :ws_desc 
+			from programme
+			where code_prog = :ws_code_prog  end-exec.
+	
+	EXEC SQL DISCONNECT end-exec.
+	
+	display l_code_prog.
+	display ws_desc.
+	*>display result_usr.
+	*>display result_node.
+	
+	CALL "libspawn" USING command, BY CONTENT ws_callresult GIVING RET_STATUS.	
+	display RET_STATUS.
+			
+	*>IF RET_STATUS NOT EQUAL 1
+		MOVE 317 TO NO_MESS.
+		call "imprime_message" using NO_MESS.
+	*>END-IF.
+	
+END-MAIN.
+	EXIT.

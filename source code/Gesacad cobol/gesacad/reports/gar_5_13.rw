@@ -1,0 +1,87 @@
+/*************************** MODIFICATIONS *******************************
+*
+*
+**************************************************************************  
+      GAR_5_13 - IMPRESSION de la liste des chargés de cours et superviseurs
+		 de stages  avec statut d'emploi à partir de la liste de 
+		 pointage
+
+	- paramètres: 	cod1 ---> nom de la table temporaire 
+			t1   ---> table temporaire
+
+      ==========================================================================
+   */
+
+.name 	gar_5_13
+.output gar_5_13.lis
+
+.setup
+
+  create table $t1  as
+	select distinct	a.no_emp, nom_emp=e.nom_emp,prenom_emp=e.prenom_emp,
+	  code_sta_cha = e.code_sta_cha , 
+	   desc_sta_cha = '                    ',cpt_simpl = 0, cpt_doubl = 0
+	from  a_un_pnt a, employe e 
+	where   a.no_emp = e.no_emp ;
+
+  insert into $t1
+	select distinct	a.no_emp, nom_emp=e.nom_emp,prenom_emp=e.prenom_emp,
+	  code_sta_cha = e.code_sta_cha , 
+	   desc_sta_cha = '                    ',cpt_simpl = 0, cpt_doubl = 0
+	from  a_un_pnt_sup a, employe e 
+	where   a.no_emp = e.no_emp 
+		and a.no_emp not in (select no_emp from a_un_pnt) ;
+
+  create table $t2  as
+	select cpt = count(*) from $t1 
+	where code_sta_cha = '1';
+  update $t1 t1  from $t2 t2
+	  set cpt_doubl = t2.cpt ;
+
+  drop table $t2 ;
+  create table $t2  as
+	select cpt = count(*) from $t1 
+	where code_sta_cha = '2';
+  update $t1 t1  from $t2 t2
+	  set cpt_simpl = t2.cpt ;
+
+  update $t1 t1  from statut_char s
+    set desc_sta_cha = s.desc_sta_cha
+    where t1.code_sta_cha = s.code_sta_cha ;
+
+.cleanup
+   drop table $t1, $t2 ;
+
+
+.query	
+	select 	t1.*
+	  from  $t1 t1 
+
+.sort  nom_emp, prenom_emp, no_emp
+
+.formfeeds
+
+.head report
+	.pr "--- LISTE DES CHARGÉS DE COURS ET SUPERVISEURS DE STAGES ---  "
+	.pr current_date(d'03/02/1901')
+	.nl
+
+
+.detail
+	.PR  squeeze(nom_emp) ";" squeeze(prenom_emp) ";"
+	      .pr no_emp  ";"
+	.pr desc_sta_cha ";"  .pr code_sta_cha  ";"
+	.nl
+
+
+
+.FOOT report
+        .need 4
+        .nl 
+        .pr "Nbre de C.C. et S.S.(simple emploi): " cpt_simpl("zzzn") ";"
+	.nl
+        .pr "Nbre de C.C. et S.S.(double emploi): " cpt_doubl("zzzn") ";"
+        .nl 2
+	.pr "Nbre TOTAL de C.C. et S.S. ........: " countu(no_emp)("zzzn") ";"
+        .NOformfeeds
+

@@ -1,0 +1,496 @@
+<?
+// Header à ajouter en début de page
+ob_start();
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=2;
+
+//inclure les fichiers importants avant le header
+include($request_var); //récupération des variables de session
+
+
+// Inclure le header
+include($header);
+
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+//inclure le menu
+include($c_menu);
+
+
+
+?>
+
+<html>
+<head>
+
+
+</head>
+
+<script type="text/javascript">
+	
+
+	//cette fonction va lire le textbox qui a été remplit préalablement avec le code_document;code_comment;comment
+	function formsubmit(needclear)
+		{
+			//alert (document.getElementById('idcbores_1_BEAR01529108').value);
+			if (needclear==1)
+                {
+					ClearOptionsCours();
+					ClearOptionsProgramme();
+                }
+			if (needclear==2)
+                {
+					ClearOptionsCours();
+                }
+
+			document.forms["form2"].submit();
+		}
+		
+function ClearOptionsCours()
+{
+	var selectObj = document.getElementById('id_cbo_sigle_cours');
+	var selectParentNode = selectObj.parentNode;
+	var newSelectObj = selectObj.cloneNode(false); // Make a shallow copy
+	selectParentNode.replaceChild(newSelectObj, selectObj);
+	return newSelectObj;
+}
+
+function ClearOptionsProgramme()
+{
+	var selectObj = document.getElementById('id_cbo_code_prog_modification');
+	var selectParentNode = selectObj.parentNode;
+	var newSelectObj = selectObj.cloneNode(false); // Make a shallow copy
+	selectParentNode.replaceChild(newSelectObj, selectObj);
+	return newSelectObj;
+}
+</script>
+
+
+<style>
+	div.import_resultat{width:300px; border-width:1px; border-color:black;border-style:solid;}
+	
+	input.txt_res_numerique
+		{
+			width:35px;
+		}
+	
+	table#tab_resultat
+ 	{
+		border-width:1px; 
+		border-color:black;
+		border-style:solid;
+ 	}
+
+	th.entete_tab_res_etu
+ 	{
+		border-width:1px; 
+		border-color:black;
+		border-style:solid;
+		padding:1em;
+		background-color:#999999;
+ 	}
+
+	td.cell_res_etu
+ 	{
+		border-width:1px; 
+		border-color:black;
+		border-style:solid;
+ 	}
+</style>
+
+<body>
+<?
+
+
+$log_import="";
+include("mcgill_physio_gestion_resultat_modif.html");
+
+if ($_REQUEST["btn_sauvegarder_resultat_cours"]!='')
+	{
+		$log_import="";
+        foreach($_POST as $variable => $value)
+        {
+            mettre_a_jour_cbo_resultat (1, $variable, $value);
+        }
+		print "<input id='idlog_import' value='" . $log_import . "' type='hidden'>"; 
+		file_put_contents ("../Fichiers/log_mcgill.log", $log_import);
+		if ($log_import != "")
+			{
+				?>
+				<script type="text/javascript">
+					window.open('mcgill_physio_gestion_resultat_popup.html');
+				</script>
+				<?
+			}
+	}
+	
+if ($_REQUEST["btn_importer_sydre"]!='')
+	{
+        importer_de_sydre($_POST["cbo_sigle_cours"],$_POST["no_session_modification"]);
+        print "<input id='idlog_import' value='" . $log_import . "' type='hidden'>"; 
+		file_put_contents ("../Fichiers/log_mcgill.log", $log_import);
+		if ($log_import != "")
+					{
+						?>
+						<script type="text/javascript">
+							window.open('mcgill_physio_gestion_resultat_popup.html');
+						</script>
+						<?
+					}
+
+    }
+
+    
+$sql = " select  co_categ from tmvusgcateg  where code_usager = '" . strtolower($matricule) . "'";
+$sigare->executeSql($sql);
+$sigare->recordSuivant();
+$coCateg = $sigare->Record["co_categ"];
+
+// On vérifie les ACLs
+recupAcl('physio');
+
+if(verifAcl('physio') || $coCateg == "REG_PILOTE" || $coCateg == "DBA") 
+    {
+        print "<h2>Gestion des résultats Baccalauréat physiothérapie</h2>";
+        print "<div class='import_resultat'>";
+        print "<form name='form2' action='mcgill_physio_gestion_resultat.html' method='POST' ENCTYPE='multipart/form-data'>";
+        print "Choisir une session: ";
+        afficher_combo_session();
+        print "<br>Choisir un programme: ";
+        afficher_combo_prog();
+        print "<br>Choisir un sigles de cours: ";
+        afficher_combo_cours();
+        print "</SELECT>";	
+        print "<br><INPUT type='submit' value='Sauvegarder' name='btn_sauvegarder_resultat_cours'>";
+        print "<INPUT type='submit' value='Synchroniser avec Sydre' name='btn_importer_sydre'><br></div>";
+
+        //Afficher le tableau de résultat
+        if (isset($_POST["cbo_sigle_cours"]) OR isset($_POST["btn_sauvegarder_resultat_cours"]))
+        {
+            print "<br><br>";
+            print_tab_resultats();
+        }
+
+        print "</form></div>";
+    }
+
+else { ?>
+<div style="text-align: center;">
+	<h1>Vous ne possédez pas les droits. Veuillez communiquer avec le bureau du registraire pour plus d'informations.</h1>
+	<hr>
+	<br><br>
+</div>
+<?php } 
+
+
+print "</body>";
+
+function afficher_combo_prog ()
+	{
+        global $sigare;
+		print "<SELECT onchange='formsubmit(2)' name='code_prog_modification' id='id_cbo_code_prog_modification' >";
+        if ($_POST["no_session_modification"]!="")
+        {
+            $sql="SELECT DISTINCT(code_prog)
+                        FROM est_inscrit
+                        WHERE code_prog  = '1520' or code_prog='1521' or code_prog='1821' or code_prog='5821'
+                        AND (sta_ins ='A' OR sta_ins ='N')
+                        AND no_session='" . $_POST["no_session_modification"] . "'";
+            $sigare->executeSql($sql);
+            while($sigare->recordSuivant()) 
+                {
+                    if ($_POST["code_prog_modification"] == $sigare->Record["code_prog"])
+                        print "<option selected>" . $sigare->Record["code_prog"] . "</option>";
+                    else
+                        print "<option>" . $sigare->Record["code_prog"] . "</option>";
+                }
+		if ($_POST["code_prog_modification"]=="")
+			print "<option selected></option>";
+		else
+			print "<option></option>";
+        }
+		print "</SELECT>";
+	}
+
+function afficher_combo_session ()
+	{
+		global $sigare;
+		$sql="SELECT no_session 
+					FROM sessions 
+					where no_session >= 20123 ";
+		$sigare->executeSql($sql);
+		print "<SELECT onchange='formsubmit(1)'  name='no_session_modification' id='id_cbo_no_session_modification' >";
+		while($sigare->recordSuivant()) 
+			{
+				if ($_POST["no_session_modification"]==$sigare->Record["no_session"])
+					print "<option selected>" . $sigare->Record["no_session"] . "</option>";
+				else
+					print "<option>" . $sigare->Record["no_session"] . "</option>";
+			}
+		if ($_POST["no_session_modification"]=="")
+			print "<option selected></option>";
+		else
+			print "<option></option>";
+		
+		print "</SELECT>";
+	}
+
+function afficher_combo_cours ()
+	{
+		global $sigare;
+		print "<SELECT onchange='formsubmit(0)' name='cbo_sigle_cours' id='id_cbo_sigle_cours'>";
+        if (isset ($_POST["code_prog_modification"]))
+        {
+		$sql="SELECT DISTINCT(sigle_cours)
+					FROM est_inscrit
+					WHERE code_prog  = " . $_POST["code_prog_modification"] ."
+					AND (sta_ins ='A' OR sta_ins ='N')
+					AND no_session='" . $_POST["no_session_modification"] . "'";
+		$sigare->executeSql($sql);
+		
+		while($sigare->recordSuivant()) 
+			{
+				if ($_POST["cbo_sigle_cours"]==$sigare->Record["sigle_cours"])
+					print "<option selected>" . $sigare->Record["sigle_cours"] . "</option>";
+				else
+					print "<option>" . $sigare->Record["sigle_cours"] . "</option>";
+			}
+		if ($_POST["cbo_sigle_cours"]=='')
+				print "<option selected></option>";		
+        }
+        print "</SELECT>";
+	}
+
+
+
+	//convertir une date aaaa-mm-jj en mmjjaa
+function datesigare($strDate)
+	{
+		$date = explode('-',$strDate);
+
+		// On valide si l'année de la date est bonne sinon c'est vide
+		if(isset($date[0]) && strlen($date[0]) == 4 && $date[0] != "9999" && $date[0] != "0000")
+			return ($date[1].$date[2].substr($date[0],2,2));
+		else {
+			try {
+				throw new Exception("Suivit statut étranger");
+			} catch (Exception $e) {
+				$msg	= "<b>". $e->getMessage() ."</b><br>";
+
+				$trace = $e->getTrace();
+				$msg   .= "<hr>";
+				foreach($trace as $no=>$valeur) {
+					if(isset($valeur["file"]) && isset($valeur["line"]))
+						$msg .= $valeur["file"] ." (Ligne: ". $valeur["line"] .")<br>";
+				}
+				$msg .= "<hr><br>";
+			}
+			// Mail temporaire pour valider la modification
+			mail("sigare@uqac.ca", "suivi_statut_etranger_fonctions", "S'assurer que ce cas ne survienne que tres rarement sinon il y a un bug<br>". $msg);
+			return "";
+		}
+	}//fin datesigare
+
+
+
+
+
+	
+function print_tab_resultats ()
+	{
+		global $sigare;
+		$sql="SELECT ei.cdperm,etu.prenom_etud,etu.nom_etud,ei.grp_cours
+					FROM est_inscrit AS EI, etudiant AS etu
+					WHERE ei.cdperm = etu.cdperm
+					AND ei.no_session='" . $_POST["no_session_modification"] . "'
+					AND ei.sigle_cours='" . $_POST["cbo_sigle_cours"] . "'
+					AND ei.code_prog='" .  $_POST["code_prog_modification"] . "'
+					AND ( ei.sta_ins='N' OR ei.sta_ins='A')
+					ORDER BY cdperm";
+		$sigare->executeSql($sql);
+		$idx_cdperm=0;
+		while ($sigare->recordSuivant()) 
+			{
+				$tab_cdperm_prenom_nom[$idx_cdperm]["cdperm"] = $sigare->Record["cdperm"];	
+				$tab_cdperm_prenom_nom[$idx_cdperm]["prenom_etud"] = $sigare->Record["prenom_etud"];
+				$tab_cdperm_prenom_nom[$idx_cdperm]["nom_etud"] = $sigare->Record["nom_etud"];
+				$tab_cdperm_prenom_nom[$idx_cdperm]["grp_cours"] = $sigare->Record["grp_cours"];
+				$idx_cdperm++;
+			}
+
+		$sql="SELECT eim.cdperm , eim.resultat_crs, eim.examen_suppl, eim.grp_cours ,eim.res_en_pourc
+					FROM est_inscrit_mcgill AS eim
+					WHERE eim.code_prog='" .  $_POST["code_prog_modification"] . "'
+					AND eim.no_session='" . $_POST["no_session_modification"] . "'
+					AND eim.sigle_cours='" . $_POST["cbo_sigle_cours"] . "'
+					ORDER BY eim.cdperm,eim.no_seq";
+		$sigare->executeSql($sql);
+		$idx_res=0;
+		while ($sigare->recordSuivant()) 
+			{
+				$tab_resultats_cours[$idx_res]["cdperm"] = $sigare->Record["cdperm"];	
+				$tab_resultats_cours[$idx_res]["resultat_crs"] = trim($sigare->Record["resultat_crs"]);
+				$tab_resultats_cours[$idx_res]["grp_cours"] = trim($sigare->Record["grp_cours"]);
+				$tab_resultats_cours[$idx_res]["res_en_pourc"] = trim($sigare->Record["res_en_pourc"]);
+				$idx_res++;
+			}
+	
+		print "<TABLE cellspacing=0 cellpadding=0 id='tab_resultat'>
+						<TR>
+							<TH width=100px class='entete_tab_res_etu'>Code permanent</TH>
+							<TH width=100px class='entete_tab_res_etu'>Nom</TH>
+							<TH width=100px class='entete_tab_res_etu'>Prénom</TH>
+							<TH width=50px class='entete_tab_res_etu'>Grp</TH>
+							<TH width=100px class='entete_tab_res_etu'>Résultat</TH>
+						</TR>";
+		for ($index=0;$index < $idx_cdperm;$index += 1)
+			{
+				print "<TR><TD class='cell_res_etu'>" . $tab_cdperm_prenom_nom[$index]["cdperm"] . "</TD>";
+				print "<TD class='cell_res_etu'>" . $tab_cdperm_prenom_nom[$index]["nom_etud"] . "</TD>";
+				print "<TD class='cell_res_etu'>" . $tab_cdperm_prenom_nom[$index]["prenom_etud"] . "</TD>";
+				print "<TD class='cell_res_etu'>" . $tab_cdperm_prenom_nom[$index]["grp_cours"] . "<input name='grp_" . $tab_cdperm_prenom_nom[$index]["cdperm"] .  "' value='" . $tab_cdperm_prenom_nom[$index]["grp_cours"] . "' type='hidden'></TD>";
+				print_resultats ($tab_resultats_cours, $tab_cdperm_prenom_nom[$index]["cdperm"]);
+			}
+		print "</TABLE>";
+
+	}
+
+
+
+
+function print_resultats ($tab_results,$cdperm)
+	{
+		$flag_res_present=false;
+		print "<TD class='cell_res_etu'>";
+		for ($index=0;$index < count($tab_results) ; $index += 1)
+			{
+				if ($tab_results[$index]["cdperm"]==$cdperm)
+					{
+						$flag_res_present=true;
+						print_combo_resultats ($cdperm, 1, $tab_results[$index]["resultat_crs"], $tab_results[$index]["res_en_pourc"]);
+						break;
+					}
+			}
+		if (!($flag_res_present))
+			{
+				print_combo_resultats ($cdperm, 1 , "","");
+				print  "</TD>";
+			}
+		print  "</TD>";
+	}
+	
+function print_combo_resultats ($name, $no_result,  $res_en_lettre, $res_en_pourc)
+	{
+		if ($_POST["btn_chiflettre"]!='Voir note numérique')
+			{
+				print "<SELECT id='idcbores_" . $no_result . "_" . $name . "' name='cbores_" . $no_result . "_" . $name . "'>";
+				if ($res_en_lettre=='A') 
+					print "<OPTION SELECTED value='A'>A</OPTION>";
+				else
+					print "<OPTION value='A'>A</OPTION>";
+					
+				if ($res_en_lettre=='A-') 
+					print "<OPTION SELECTED value='A-'>A-</OPTION>";
+				else
+					print "<OPTION value='A-'>A-</OPTION>";
+					
+				if ($res_en_lettre=='B+') 
+					print "<OPTION SELECTED value='B+'>B+</OPTION>";
+				else
+					print "<OPTION value='B+'>B+</OPTION>";
+					
+				if ($res_en_lettre=='B') 
+					print "<OPTION SELECTED value='B'>B</OPTION>";
+				else
+					print "<OPTION value='B'>B</OPTION>";
+				if ($res_en_lettre=='B-') 
+				
+					print "<OPTION SELECTED value='B-'>B-</OPTION>";
+				else
+					print "<OPTION value='B-'>B-</OPTION>";
+					
+				if ($res_en_lettre=='C+') 
+					print "<OPTION SELECTED value='C+'>C+</OPTION>";
+				else
+					print "<OPTION value='C+'>C+</OPTION>";
+					
+				if ($res_en_lettre=='C') 
+					print "<OPTION SELECTED value='C'>C</OPTION>";
+				else
+					print "<OPTION value='C'>C</OPTION>";
+		
+				if ($res_en_lettre == 'D') 
+					print "<OPTION SELECTED value='D'>D</OPTION>";
+				else
+					print "<OPTION value='D'>D</OPTION>";
+		
+				if ($res_en_lettre=='F') 
+					print "<OPTION SELECTED value='F'>F</OPTION>";
+				else
+					print "<OPTION value='F'>F</OPTION>";
+					
+				if ($res_en_lettre=='L') 
+					print "<OPTION SELECTED value='L'>L</OPTION>";
+				else
+					print "<OPTION value='L'>L</OPTION>";
+
+				if ($res_en_lettre=='P') 
+					print "<OPTION SELECTED value='P'>P</OPTION>";
+				else
+					print "<OPTION value='P'>P</OPTION>";
+					
+				if ($res_en_lettre=='WL') 
+					print "<OPTION SELECTED value='WL'>WL</OPTION>";
+				else
+					print "<OPTION value='WL'>WL</OPTION>";
+				if ($res_en_lettre=='W') 
+					print "<OPTION SELECTED value='W'>W</OPTION>";
+				else
+					print "<OPTION value='W'>W</OPTION>";
+				
+			
+				if ($_POST["no_session_modification"]==="20201")
+				{
+			
+					if ($res_en_lettre=='K') 
+						print "<OPTION SELECTED value='K'>K</OPTION>";
+					else
+						print "<OPTION value='K'>K</OPTION>";
+					if ($res_en_lettre=='U') 
+						print "<OPTION SELECTED value='U'>U</OPTION>";
+					else
+						print "<OPTION value='U'>U</OPTION>";
+					if ($res_en_lettre=='S') 
+						print "<OPTION SELECTED value='S'>S</OPTION>";
+					else
+						print "<OPTION value='S'>S</OPTION>";
+				};					
+				
+				
+				
+				
+
+                if ($res_en_lettre=='') 
+					print "<OPTION SELECTED value=''></OPTION>";
+				else
+					print "<OPTION value=''></OPTION>";
+				print "</SELECT>";
+			}
+			print "<input class='txt_res_numerique' name='txtres_" . $no_result . "_" . $name . "' type='text' value='" . $res_en_pourc . "'>";
+	}
+	
+/* Requètes retirer billet #00051787 
+function print_chkbox_examsupp($chkname, $valeur , $no_result)
+	{
+		if (trim($valeur=='O'))
+			print "<input type='checkbox'  name='chksupp_" .  $no_result . "_" . $chkname . "' checked='checked'>";
+		else 
+			print "<input type='checkbox'   name='chksupp_" .  $no_result . "_" . $chkname . "' >";
+
+	}
+*/

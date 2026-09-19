@@ -1,0 +1,136 @@
+<?
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+//ouverture de session
+session_start();
+$_SESSION = array();
+session_destroy();
+// Inclure le fichier de configuration
+include("config/config.php");
+
+session_start();
+
+$erreur = $_GET['erreur'];
+
+//titre de la page
+$titrePage = "Sigare Intranet";
+
+include($header);
+
+// **********************************************
+// *			Affichage de la page			*
+// **********************************************
+
+?>
+<!-- Fonction Javascript -->
+
+<script src="https://www.google.com/recaptcha/api.js" async defer></script>
+
+<SCRIPT LANGUAGE="JavaScript">
+
+function popUp(url) {
+	sealWin=window.open(url,"win",'toolbar=0,location=0,directories=0,status=1,menubar=1,scrollbars=1,resizable=1,width=500,height=450');
+	self.name = "mainWin";
+}
+
+document.body.onload = function() {
+	document.body.classList.add('home');
+	document.Form1.matr.focus();
+};
+
+var onloadCallback = function() {
+    grecaptcha.render('recaptcha', {
+      'sitekey' : '<?=$recaptcha_sitekey;?>',
+      'callback': OnRecaptchaSuccess,
+      'expired-callback': OnRecaptchaExpired
+    });
+};
+
+var OnRecaptchaSuccess = function(response) {
+        document.getElementById("submit1").disabled = false;
+};
+
+var OnRecaptchaExpired = function(response) {
+        document.getElementById("submit1").disabled = true;
+};
+
+</SCRIPT>
+
+<FORM NAME='Form1' ICONNAME='PIForm'
+      ACTION='validation.html' TARGET= '_self' METHOD='POST'
+      onSubmit='document.Form1.nas.value=document.Form1.nas1.value;document.Form1.nas1.value=123456;'>
+
+<INPUT TYPE='hidden' NAME='nas' VALUE=' '>
+
+<br />
+
+<P><B>Conditions pr&eacute;alables &agrave; l'utlisation de l'INTRANET :</B></P>
+                  <ol>
+
+  <li>L'utilisation de cet INTRANET est r&eacute;serv&eacute;e aux <b>personnes
+    autoris&eacute;es</b> seulement;</li>
+                    <li>L'utilisation d'une version r&eacute;cente du navigateur
+                      Microsoft Edge ou Google Chrome est
+                      recommandée;</li>
+                    <li>Il est n&eacute;cessaire que vous r&eacute;gliez votre
+                      navigateur afin qu'il accepte les jetons (<a href="javascript:popUp('<?=$cookies?>')">cookies</a>).
+                      L'utilisation des jetons est n&eacute;cessaire afin d'assurer
+                      la s&eacute;curit&eacute; d'acc&egrave;s &agrave; l'INTRANET;</li>
+                    <li>Il est n&eacute;cessaire que votre navigateur puisse envoyer
+                      et recevoir des donn&eacute;es s&eacute;curis&eacute;es en
+                      utilisant le protocole <a href="javascript:popUp('<?=$ssl?>')">SSL</a>.</li>
+                  </ol>
+<P><B>Confidentialit&eacute; :</B></P>
+<ol>
+  <li>Pour assurer la confidentialit&eacute; des donn&eacute;es sur lesquelles vous travaillez, il est <b>imp&eacute;ratif</b>
+    que vous terminiez la liaison en cliquant sur &quot;<b>Quitter</b>&quot;. (On
+    n'a pas quitt&eacute; tant qu'on n'a pas quitt&eacute;.);</li>
+  <li>Sur un poste public, videz la <a href="javascript:popUp('<?=$caches?>')">cache</a> du navigateur;</li>
+                    <li>Cliquez <a href="<?=$c_confident;?>" target="_blank">ici</a>
+                      pour plus d'information sur la confidentialit&eacute;.</li>
+</ol>
+
+
+<P ALIGN='LEFT'><B>Instructions d'acc&egrave;s :</B></P>
+<UL><OL START='1' TYPE='1'>
+	<LI ALIGN='LEFT'><B>Entrez votre compte;</B></LI>
+	<LI ALIGN='LEFT'><B>Entrez votre mot de passe;</B></LI>
+	<LI ALIGN='LEFT'><B>Cliquez sur le bouton &lt;Valider&gt;.</B></LI></OL></UL>
+
+<TABLE BORDER='0' COLS='2' align='center'>
+   <TR>
+      <TD WIDTH='78'>Compte</TD>
+      <TD><INPUT TYPE='Text' NAME='matr' size='31'>&nbsp;</TD>
+   </TR>
+   <TR>
+      <TD WIDTH='78'>Mot de passe</TD>
+      <TD><INPUT TYPE='password' NAME='nas1' size='31'></TD>
+   </TR>
+   <TR>
+      <TD colspan='2'>
+        <br /><div id="recaptcha"></div>
+        <br />
+      </TD>
+   </TR>
+   <TR>
+      <TD colspan='2' align='right'>
+        <INPUT TYPE='Submit' id='submit1' NAME='Submit1' VALUE='Valider' ICONNAME='PISubmit' disabled>&nbsp;
+      </TD>
+   </TR>
+</TABLE>
+
+</FORM>
+
+<script src="https://www.google.com/recaptcha/api.js?onload=onloadCallback&render=explicit" async defer></script>
+
+<?
+include($footer);
+
+// Impression de l'output
+ob_end_flush();
+?>

@@ -1,0 +1,430 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. gap_5_13 initial.
+*>*
+*>*******************************************************************************
+*>* Modifications :
+*>*
+*>*********************************************************************
+*>*
+*>*  Programme de selection pour créer un fichier EXCEL 
+*>*
+*>*  les variables:
+*>*	f_no_session	--> numero de session
+*>*	f_selection_f 	--> selection de fichiers/fiches/étiquettes
+*>*	f_selection_1 	--> selection des statuts enseignants
+*>*
+*>*********************************************************************
+ENVIRONMENT DIVISION.
+INPUT-OUTPUT SECTION.
+FILE-CONTROL.
+	select prodin assign to EXTERNAL DISK "/ln/__ENV__/sources/gac_fich_excel.com" line sequential.
+
+	select prod assign to EXTERNAL DISK "prod.com" line sequential
+		file status is prod_err.
+
+DATA DIVISION.
+FILE SECTION.
+	FD  PRODIN.
+	01  prod_in.
+	    02 deb_rec		pic xx.
+	    02 no_insertion	pic xxx.
+	    02 filler		pic x(200).
+
+	FD  PROD.
+	01  prod_out	pic x(200).
+
+WORKING-STORAGE SECTION.
+## DECLARE
+## 01 no_mess pic 9999 usage comp.
+## 01  DATE-N.
+##     02 DATE-A.
+##        03 DAT-AN PIC 9999.
+##     02 DATE-M.
+##        03 DAT-MS PIC 99.
+##     02 DATE-J.
+##       03 DAT-JR PIC 99.
+## 01 DATE_ECLATE.
+##      03 DATE-A PIC XXXX.
+##      03 FILLER PIC X VALUE "/".
+##      03 DATE-M PIC XX.
+##      03 FILLER PIC X VALUE "/".
+##      03 DATE-J PIC XX.
+
+## 01  message_imp pic x(50) value spaces.
+## 01 nom_table_1 pic x(32) value spaces.
+## 01 nom_table_2 pic x(32) value spaces.
+## 01 nom_table_3 pic x(32) value spaces.
+## 01 nom_table_4 pic x(32) value spaces.
+## 01 f_var pic x value spaces.
+## 01 f_code_usager pic x(12) value spaces.
+## 01 f_smail pic x(50) value spaces.
+## 01 f_smail_envoyeur pic x(50) value spaces.
+## 01 finprog pic 9 value 0.
+## 01 finboucle pic 9 value 0.
+
+## 01 iiobjname pic x(32) value spaces.
+## 01 operation pic s9(9) usage is comp value 0.
+## 01 poubelle pic x(20) value spaces.
+## 01 VAR_FORME.
+##	03 f_dateform pic x(10) value spaces.
+## 	03 f_gesacad_id pic x(7) value "GESACAD".
+##	03 f_code_sta_ens pic xx value spaces.
+##	03 f_no_emp pic x(6) value space.
+##	03 ff_no_emp pic x(6) value space.
+##	03 f_nom_emp pic x(20) value space.
+##	03 f_prenom_emp pic x(20) value space.
+##	03 f_no_session pic xxxxx value spaces.
+##	03 f_selection_1 pic x value spaces.
+##	03 f_selection_f pic xx value spaces.
+
+## 01 whereclause pic x(640) value spaces.
+## 01 whereclause1 pic x(640) value spaces.
+## 01 rcount pic s9(9) comp value 0.
+
+## 01 nomchamps pic x(12) value spaces.
+## 01 dernlign pic s9(9) comp-5 value 0.
+## 01 n pic s9(9) comp value 0.
+## 01 j pic s9(9) comp value 0.
+## 01 resultat pic 9 comp value 0.
+## 01 statut pic 9 value 0.
+## 01 erreur pic 9 value 0.
+## 01 nom_rapport pic x(12) value spaces.
+## 01 ind_doc_vax_mac pic xx value spaces.
+## 01 max_copies pic xx value spaces.
+	77  prod_err	pic xx value "00".
+	01 flag_tous_dept	pic xxx.
+	   88   tous_dept		value 'oui'.
+	01 flag_blanc_trouve	pic xxx.
+	   88   blanc_trouve		value 'oui'.
+
+	01 cpt_emp 	pic 9999 value 0.
+	01 flag_reg 	pic xxx value spaces.
+	01 ind_depart	pic 999.
+	01 ind_fin	pic 999.
+	01 ind		pic 99.
+
+	01 flag_fin_prodin	pic xxx	value 'non'.
+	   88   fin_prodin		value 'oui'.
+## include "/ln/__ENV__/sources/includes/cobol/global_working_storage.cbl".
+
+
+PROCEDURE DIVISION.
+
+
+
+DECLARATIVES.
+100-prod-probleme section.
+    use after standard error procedure on prod.
+END DECLARATIVES.
+
+TIMESTAMP SECTION.
+	CALL "SYSTEM" USING "/ln/current/bin/system/timestamp.sh gap_5_13.qcb".
+END-TIMESTAMP.
+
+ 
+
+DEPART-000 SECTION.
+
+DEBUT.
+##  include "/ln/__ENV__/sources/includes/cobol/global_procedure_division.cbl".
+	perform 40_lecture thru 40_exit.
+
+	close prod.
+
+	exit program.
+
+
+00_prompt.
+	move SPACES to poubelle.
+	CALL "prompt_message" USING "mes_qes_162", BY REFERENCE poubelle.
+
+
+40_LECTURE.
+		open input prod.
+		if prod_err = '00'
+
+			perform 00_prompt until poubelle (1:1) = 'c' or 'n' or 'C' or 'N'
+			close prod
+
+			if poubelle (1:1) = 'c' or 'C'
+				open extend prod
+			else
+				open output prod
+			end-if
+		else
+			close prod
+			open output prod
+		end-if.
+
+##              retrieve (f_code_usager=DBMSINFO("username")).
+
+## 		retrieve (f_smail_envoyeur = tmvusager.adresse_email)
+##      		where tmvusager.code_usager = f_code_usager .
+
+
+	move "gar_5_13" to nom_rapport.
+
+  	move spaces to nom_table_1 nom_table_2 iiobjname.
+
+##	retrieve (iiobjname= right(squeeze(dbmsinfo('_bintim')) ,8))
+
+                string  'tt_t_' delimited by size
+                        iiobjname delimited by ' ' 
+'_a' delimited by size
+                into nom_table_1.
+
+                string  'tt_t_' delimited by size
+                        iiobjname delimited by ' ' 
+'_b' delimited by size
+                into nom_table_2.
+
+
+		open input prodin.
+		perform 100_traite_prodin thru 100_exit until fin_prodin.
+		close prodin.
+
+	call "gerepile" using "depile" poubelle poubelle.
+
+	move 66 to no_mess.
+	call "imprime_message_cbl" using no_mess.
+
+40_EXIT.    EXIT.
+
+
+42_NOMBRE_COPIES.
+	move SPACES to max_copies.
+	CALL "prompt_message" USING "mes_qes_155", BY REFERENCE max_copies.
+	if max_copies (1:1)  < "1"  or  max_copies (1:1)  > "9"  or
+	   max_copies (2:1) not = spaces  then
+			move 02  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		go to 42_nombre_copies
+	end-if.
+42_EXIT.     EXIT.
+
+
+
+
+49_PROMPT.
+	move SPACES to ind_doc_vax_mac.
+	CALL "prompt_message" USING "mes_qes_169", BY REFERENCE ind_doc_vax_mac.
+49_EXIT.     EXIT.
+
+
+50_PROMPT.
+	move ">> Impression sur Docutech ou Micro (D/M)? " to message_imp.
+##   	prompt (message_imp ,ind_doc_vax_mac)
+50_EXIT.     EXIT.
+
+51_PROMPT_EMAIL.
+	move spaces to f_smail.
+	move SPACES to f_smail.
+	CALL "prompt_message" USING "mes_qes_192", BY REFERENCE f_smail.
+51_EXIT.     EXIT.
+
+
+90_TRAITEMENT_RAPPORT.
+	move 1 to ind_depart.
+	perform 100_write_whereclause 8 times.
+
+	move " \g\q" to prod_out   write prod_out.
+
+		move spaces to prod_out.
+		string  "$report " delimited by size
+      vnode  delimited by spaces 
+" " delimited by size
+			nom_rapport delimited by size
+			into prod_out.
+		write prod_out.
+		move spaces to prod_out.
+		string  "$copy /ln/__ENV__/sources/etiquettes.tes "	 delimited by size
+			nom_rapport delimited by spaces 
+".lis " delimited by size
+			into prod_out.
+		write prod_out.
+		move spaces to prod_out.
+		string  "$append " delimited by size
+			nom_rapport delimited by spaces 
+".lis;-1 " delimited by size
+			nom_rapport delimited by spaces 
+".lis. " delimited by size
+			into prod_out.
+		write prod_out.
+		move spaces to prod_out.
+
+	perform 49_prompt thru 49_exit 
+		until ind_doc_vax_mac (1:1) = 'v' or 'm' or 'V' or 'M'.
+	move spaces to prod_out.
+
+	if ind_doc_vax_mac (1:1) = 'V'  or  'v'     
+	then
+		string  "$ rename  " delimited by size
+			nom_rapport delimited by spaces 
+".lis  " delimited by size
+			nom_rapport delimited by spaces 
+".vax " delimited by size
+			into prod_out
+		write prod_out
+		move spaces to prod_out
+		string  "$ shell filemanager -c -t lpr2pdf -b -i -s " delimited by size
+			nom_rapport delimited by spaces 
+".vax." delimited by size
+			into prod_out
+		write prod_out
+
+	else
+		move spaces to prod_out
+		string  "$ rename  " delimited by size
+			nom_rapport delimited by spaces 
+".lis  " delimited by size
+			nom_rapport delimited by spaces 
+".mac  " delimited by size
+			into prod_out
+		write prod_out
+	end-if.
+
+	move spaces to prod_out
+	move "$ purge/keep=3  gar_5_13_*.* "    to prod_out   write prod_out.
+
+	  move spaces to prod_out
+    string    "$quel " delimited by size
+      vnode  delimited by space
+      into prod_out  
+    write prod_out.
+
+	move " destroy TT_V151, TT_TSTA" to prod_out   write prod_out.
+	move " \g\q" to prod_out   write prod_out.
+
+	call "gerepile" using "depile" poubelle poubelle.
+
+	move 66  to no_mess.
+	call "imprime_message_cbl" using no_mess.
+90_EXIT.     EXIT.
+
+
+
+100_traite_prodin.
+	perform 300_lire_rec.
+	perform 200_copy_rec until deb_rec = "/*" or fin_prodin.
+	if fin_prodin go to 100_exit.
+
+	move spaces to prod_out.
+
+	evaluate no_insertion
+		when "009" perform 500_insertion_009
+		when other perform 500_other
+	end-evaluate.
+
+	perform 300_lire_rec with test after until deb_rec = "/*" or fin_prodin.
+
+100_exit.
+	exit.
+
+
+200_copy_rec.
+	write prod_out from prod_in.
+	perform 300_lire_rec.
+
+300_lire_rec.
+	move spaces to prod_in.
+	read prodin
+	at end
+		move 'oui' to flag_fin_prodin.
+
+
+500_insertion_009.
+	perform 51_prompt_email thru 51_exit .
+	if f_smail = SPACES    then
+			move f_smail_envoyeur to f_smail 
+	end-if.
+
+	move spaces to prod_out.
+		string "$ nom_rapport := """ delimited by size
+			nom_rapport delimited by spaces 
+""" " delimited by size
+			into prod_out.
+		write prod_out.
+
+	move spaces to prod_out.
+	MOVE "-" to f_no_session.
+		string "$ sess2 := """ delimited by size
+			f_no_session delimited by spaces 
+""" " delimited by size
+			into prod_out.
+		write prod_out.
+
+	move spaces to prod_out.
+		string "$ table1 := """ delimited by size
+			nom_table_1 delimited by spaces 
+""" " delimited by size
+			into prod_out.
+		write prod_out.
+
+	move spaces to prod_out.
+		string "$ table2 := """ delimited by size
+			nom_table_2 delimited by spaces 
+""" " delimited by size
+			into prod_out.
+		write prod_out.
+
+	move spaces to prod_out.
+	string  "$ impres := ""M"" "  delimited by size
+			into prod_out
+		write prod_out
+
+		move spaces to prod_out
+		string  "$ envoyeur := """ delimited by size
+			f_smail_envoyeur delimited by spaces 
+""" " delimited by size
+			into prod_out
+		write prod_out
+
+		move spaces to prod_out
+		string  "$ receveur := """ delimited by size
+			f_smail delimited by spaces 
+""" " delimited by size
+			into prod_out
+		write prod_out
+
+		move spaces to prod_out
+		string  "$ code_usager := """ delimited by size
+			f_code_usager delimited by spaces 
+""" " delimited by size
+			into prod_out
+		write prod_out.
+
+
+500_other.
+	move 152 to no_mess.
+	call "imprime_message_cbl" using no_mess.
+	move 'oui' to flag_fin_prodin.
+
+
+
+
+100_write_whereclause.
+
+	move 'non' to flag_blanc_trouve.
+	perform 110_cherche_blanc varying ind from 80 by -1 until ind < 0 or
+		blanc_trouve.
+
+	if ind < 0
+			move 59  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		endforms
+		stop run.
+
+	move whereclause(ind_depart:ind) to prod_out.
+	if prod_out not = spaces   then
+		write prod_out.
+	add ind to ind_depart.
+
+110_cherche_blanc.
+	compute ind_fin = ind_depart + ind - 1.
+	if whereclause (ind_fin:1) = space 
+		move 'oui' to flag_blanc_trouve.
+
+
+

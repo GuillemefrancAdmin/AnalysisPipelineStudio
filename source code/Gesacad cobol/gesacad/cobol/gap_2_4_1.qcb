@@ -1,0 +1,153 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. gap_2_4_1 initial.
+ENVIRONMENT DIVISION.
+INPUT-OUTPUT SECTION.
+FILE-CONTROL.
+DATA DIVISION.
+FILE SECTION.
+
+WORKING-STORAGE SECTION.
+## DECLARE
+## 01 no_mess pic 9999 usage comp.
+## 01  DATE-N.
+##     02 DATE-A.
+##        03 DAT-AN PIC 9999.
+##     02 DATE-M.
+##        03 DAT-MS PIC 99.
+##     02 DATE-J.
+##       03 DAT-JR PIC 99.
+## 01 DATE_ECLATE.
+##      03 DATE-A PIC XXXX.
+##      03 FILLER PIC X VALUE "/".
+##      03 DATE-M PIC XX.
+##      03 FILLER PIC X VALUE "/".
+##      03 DATE-J PIC XX.
+## 01 rcount pic s9(9) comp value 0.
+## 01 WS_SPAWN_RESULT PIC X(32000).
+## 01 WS-ZERO PIC 9(1) value 0.
+## 01 nomform pic x(12) value "GAF_2_4_1".
+## 01 VAR_FORME.
+##      03 f_dateform pic x(10) value spaces.
+##      03 f_gesacad_id pic x(7) value "GESACAD".
+##      03 f_no_session pic xxxxx value spaces.
+##      03 f_courriel pic x(40) value spaces.
+##      03 f_epuration pic x value space.
+## 01 WS-RETURN-SYS-CODE PIC 9(8) COMP VALUE ZEROES.
+## 01 WS-COMMAND PIC X(80).
+## 01 poubelle pic x(20) value spaces.
+
+PROCEDURE DIVISION.
+
+TIMESTAMP SECTION.
+	call "SYSTEM" USING "/ln/current/bin/system/timestamp.sh gap_2_4_1.qcb".
+END-TIMESTAMP.
+
+
+
+DEPART-000 SECTION.
+DEBUT.
+	call 'add_gaf_2_4_1'.
+              call 'setfrs' using 'frs', NULL, 'previousfield', 'activate', '1'
+
+                MOVE FUNCTION CURRENT-DATE TO  DATE-N.
+                MOVE CORRESPONDING DATE-N TO DATE_ECLATE.
+                MOVE DATE_ECLATE TO F_DATEFORM.
+
+                perform 40_lecture thru 40_exit.
+
+        exit program.
+
+40_LECTURE.
+
+##      display nomform fill
+##      initialize (dateform=f_dateform,
+##              gesacad_id=f_gesacad_id)
+##      {
+##      }
+
+
+##      activate field no_session:
+##      {
+##              getform (f_no_session = no_session)
+##              retrieve (rcount=count(sessions.no_session where
+##                      sessions.no_session = f_no_session))
+                if rcount > 0
+##                      resume next
+                else
+                        move 109  to no_mess
+                        call "imprime_message_cbl" using no_mess
+##                      resume
+                end-if.
+##      }
+
+
+##      activate field epuration:
+##      {
+##              getform (f_epuration = epuration)
+                if f_epuration not = "O" and not = "N"
+                        move 57  to no_mess
+                        call "imprime_message_cbl" using no_mess
+##                      resume
+                else
+##                      resume next
+                end-if.
+##      }
+
+##      activate menuitem "ok"
+##      {
+
+##              getform (f_no_session = no_session,f_epuration=epuration)
+##              retrieve (rcount=count(sessions.no_session where
+##                      sessions.no_session = f_no_session ))
+                if rcount not > 0
+                        move 109  to no_mess
+                        call "imprime_message_cbl" using no_mess
+
+##                      resume field no_session
+                end-if.
+
+                if f_epuration not = "O" and not = "N"
+                        move 57  to no_mess
+                        call "imprime_message_cbl" using no_mess
+##                      resume field epuration
+                end-if.
+
+                if f_courriel = SPACES
+                        move "obsolete"  to f_courriel
+                end-if.
+
+                move SPACES to WS-COMMAND.
+		string "fdcl /ln/__ENV__/sources/gap_2_4_1.cs1.com "
+		f_no_session delimited by size
+" "
+		f_epuration delimited by size
+" "
+		f_courriel delimited by size
+		into ws-command
+
+		call "libspawn_cbl" USING by content WS-COMMAND, by reference WS_SPAWN_RESULT, by value ws-zero
+				GIVING WS-RETURN-SYS-CODE.
+
+				if WS-RETURN-SYS-CODE not = 00000000
+					move "ERREUR : Échec de la production" to WS-COMMAND
+##			    	MESSAGE WS-COMMAND WITH STYLE=POPUP
+##					resume field no_session
+				else
+					move "La production est lancée" to WS-COMMAND
+##			    	MESSAGE WS-COMMAND WITH STYLE=POPUP
+				end-if.
+
+				call "gerepile" using "depile" poubelle poubelle.
+##				enddisplay.
+##      }
+
+
+
+##      activate menuitem "Quitter"
+##      {
+			call "gerepile" using "depile" poubelle poubelle.
+##			enddisplay.
+##      }
+##      finalize ()
+
+40_EXIT.        EXIT.

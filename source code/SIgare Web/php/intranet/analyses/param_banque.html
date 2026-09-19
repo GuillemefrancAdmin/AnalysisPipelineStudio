@@ -1,0 +1,148 @@
+<?
+/**********************************************************************************
+
+	Cette page est la page d'entrée pour voir la banque d'anticipations ou la banque d'encadrements. Elle 
+	permet de spécifier les trimestres concernés.
+	
+	Auteur:S.L.	
+
+	Modifications:
+	
+	19-04-11 S.L. Ajout de la possibilité de spécifier le type de tâches "payées qu'on veut"
+		
+***********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+$page = "param_clientele.html";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+$banque = (trim($_REQUEST["banque"]!=""))?$_REQUEST["banque"]:"enc";
+
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+//fonction javascript*********************************
+?>
+<SCRIPT>
+function soumetForme() 
+{
+	sessionEte=document.Form1.sessionEte.value;
+	if (sessionEte == "" )
+		alert ("Veuillez spécifier le trimestre d'été de l'année à analyser s.v.p.");
+	else
+	{
+		if (!document.Form1.trimEte.checked && !document.Form1.trimAutomne.checked && !document.Form1.trimHiver.checked)
+			alert ("Veuillez spécifier le(s) trimestre(s) faisant partie du calcul s.v.p.");
+		else
+		{
+			if (!document.Form1.trimEte.checked && (document.Form1.trimAutomne.checked || document.Form1.trimHiver.checked))
+				alert ("Les trimestres d'automne et d'hiver ne peuvent être spécifiés si celui d'été ne l'a pas été ");
+			else
+			{
+				if (!document.Form1.trimAutomne.checked && document.Form1.trimHiver.checked)
+					alert ("Le trimestre d'hiver ne peut être spécifié si celui d'automne ne l'a pas été ");
+				else {
+<? if ($banque=='antsrf'){
+	echo '
+		var selectOk = false;
+		for (i=0; i<document.Form1.tpaye.length; i++) {
+   			if (document.Form1.tpaye[i].checked) 
+      			selectOk = true;
+ 		};
+		if (!selectOk)
+			alert ("Veuillez spécifier le type de tâches payées s.v.p. ");
+		else {';
+	  }
+?>
+						document.Form1.action="etat_banque_<?php echo ereg('ant',$banque)?"ant":"encr"?>.html<?php echo ereg('srf',$banque)?"?type".(ereg('ant',$banque)?"ant":"enc")."=SRF":""?>";
+						document.Form1.method="POST";	
+						document.Form1.submit();	
+						fenetreAttente();
+<? if ($banque=='antsrf')
+	echo '					}';
+?>
+				}
+			}
+		}
+	}
+}
+	
+</SCRIPT>	
+	<TABLE BORDER="0" WIDTH="100%" COLS="1">
+	  <TR VALIGN="MIDDLE">
+	    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+     	     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l'enseignement			
+	     </FONT>
+	    </TD>
+	  </TR>
+	</TABLE>
+
+  <Form name="Form1">
+<p><b>Param&egrave;tres pour voir la banque <?php echo ereg('enc',$banque)?"d'encadrements":"d'anticipations"?></b></p>
+
+<p>Ann&eacute;e d&eacute;butant 
+  au trimestre d'été: 
+  <input type="text" name="sessionEte" size="5" maxlength="5">
+  (Ex. 20002)</p>
+<p>Trimestre(s) faisant partie du calcul: &Eacute;T&Eacute;<input type="checkbox" name="trimEte" >
+	    AUTOMNE<input type="checkbox" name="trimAutomne">  	HIVER<input type="checkbox" name="trimHiver">
+<? if ($banque== 'antsrf'){
+echo '</p>
+	<p>Tâches payées: Réellement payées seulement (contrats phase = "T")<input type="radio" name="tpaye" value="true">
+		    Toutes <input type="radio" name="tpaye" value="false">
+	</p>';
+};
+?>
+	<table>
+	  <tr> 
+	    <td colspan=2 align=center><A href="javascript:soumetForme();">Voir la banque</A></td>
+	  </tr>
+	</table>
+	</form>
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

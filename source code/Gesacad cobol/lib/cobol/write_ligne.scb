@@ -1,0 +1,64 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. write_ligne.
+*>*************************
+*>*PARAMETRES RECUS:
+*>*	LIGNE : char(100)
+*>*	NB_LI_BLANCHES: INTEGER   NB LIGNES BLANCHES APRES LA LIGNE
+*>*******************************************************************
+ENVIRONMENT DIVISION.
+
+INPUT-OUTPUT SECTION.
+
+FILE-CONTROL.
+
+	SELECT FICH ASSIGN TO filename
+		ORGANIZATION IS LINE SEQUENTIAL.
+
+DATA DIVISION.
+FILE SECTION.
+
+	FD  FICH.
+	01  LIGN PIC X(100).
+
+WORKING-STORAGE SECTION.
+exec sql include sqlca end-exec.
+
+exec sql begin declare section end-exec.
+exec sql include '/ln/__ENV__/sources/includes/cobol/global_working_storage.cbl' end-exec.
+exec sql end declare section end-exec.
+
+	01 filename PIC X(200).
+
+LINKAGE SECTION.
+	01 LIGNE	PIC X(100).
+	01 NB_LI_BLANCHES BINARY-SHORT SIGNED.
+
+PROCEDURE DIVISION USING
+	LIGNE, BY VALUE NB_LI_BLANCHES.
+
+DEBUT SECTION.
+000-DEBUT.
+
+	exec sql include '/ln/__ENV__/sources/includes/cobol/global_procedure_division.cbl' end-exec.
+
+	string
+        "aep_8_4_2_" delimited by size
+        function LOWER-CASE(username) delimited by spaces
+        ".pss" delimited by size
+        into filename.
+
+	open extend FICH.
+
+	MOVE SPACES TO LIGN.
+	MOVE LIGNE TO LIGN.
+	WRITE LIGN.
+
+	MOVE SPACES TO LIGN.
+	PERFORM NB_LI_BLANCHES TIMES
+		WRITE LIGN END-WRITE
+	END-PERFORM.
+
+	CLOSE FICH. 
+	EXIT PROGRAM.
+
+END PROGRAM write_ligne.

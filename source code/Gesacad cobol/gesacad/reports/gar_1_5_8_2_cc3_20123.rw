@@ -1,0 +1,229 @@
+/***************************************************************************** 
+      GAR_1_5_8_2_cc3_20123 -  2- liste DE RÉTROACTIVITÉ DE CONTRATS 
+				qui ont des fiches
+				trié PAR  NOM ET PRÉNOM
+ 
+                        à partir de la table tempor. $t1 (ind_trait='OUI')
+                         créée par GAR_1_5_8_2_CC_20123
+ 				
+******************************************************************************
+*/
+
+.name 	GAR_1_5_8_2_cc3_20123
+.output gar_1_5_8_2_cc3_20123.lis
+
+.formfeeds
+
+.cleanup
+
+.query
+        select t.*,e.nom_emp,e.prenom_emp,d.desc_dept,no_dept_socio = d.no_dept
+          from $t1 t, employe e, departement d
+          where t.no_emp = e.no_emp  and
+                e.no_uni_adm = d.no_uni_adm 
+		and t.ind_trait = 'OUI'
+
+.sort nom_emp, prenom_emp, no_emp, no_session,code_ens, no_cont
+
+.declare
+	  tot_forfait = money,
+	  cpt_1 = integer4,
+	  cpt_2 = integer4,
+	  cpt_3 = integer4,
+	  jour = varchar (2),
+	  mois = integer,
+	  annee= varchar (4)
+	
+
+.header	REPORT
+	.let jour = varchar(date_part('day',current_date))
+	.let mois = date_part('month',current_date)
+	.let annee= varchar(date_part('year',current_date))
+	.let cpt_1 = 0
+	.let cpt_2 = 0
+	.let cpt_3 = 0
+
+	.leftmargin 1
+	.rightmargin 132
+	.newpage
+
+
+.head	PAGE
+	.nl   	.t 2 .pr "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+	.t 122 .pr "PAGE:" ,page_number("zzzzn")
+	.nl 2
+	.ce
+.pr "------- LISTE DES CONTRATS SUR FICHES DE LA RÉTROACTIVITÉ -----"
+	.nl 2
+	.ce .pr 'POUR LES TRIMESTRES DE L''ANNÉE 2012'
+	.nl 2
+
+
+.header	no_emp
+	.let tot_forfait = 0.0
+	.if line_number >= 50   .then
+		.newpage
+	.else
+		.nl 3
+	.endif
+	.t 2 .PR "NOM : " nom_emp " " prenom_emp
+	.t 65 .pr    "MATR.: " no_emp
+	.t 80 .pr desc_dept
+	.nl .t 65 .pr "CL.E.: " classe_echelon_ccss 
+	.if classe_echelon_ccss = '' .then
+		.t 90 .pr '??????'
+	.endif
+	.nl  
+	.t 2 .PR
+  "TRIMEST. NO CONTRAT  HON-VERSÉ  HON-AJUSTÉ  M-FÉRIÉ  AJUSTEMENT "
+
+	.t 66 .PR
+  "COURS        ETA ENS DATE-DEB-1 DATE-FIN-1 NB-ETU %SUP. %TACHE"
+	.nl 
+	.t 2 .PR
+  "=======  ==========  =========  ==========  =======  ==========  "
+	.t 66 .PR
+  "========     === === ========== ========== ====== ====  ======"
+
+.head	code_ens
+	.t 1
+
+.detail
+	.nl
+	.t 1 .pr phase
+	.t 4 .pr no_session 
+	.t 11 .pr no_cont 
+	.t 20 .pr classe_echelon
+		.t 23 .pr mnt_contrat("$$$$$N.NN")
+		.t 34 .pr  mnt_indexe("$$$$$N.NN") 
+                .IF mnt_indexe < 0 .then
+                        .pr '-'
+                .endif
+                .t 45 .pr   mnt_ferie_nouv("$$$$N.NN") 
+           .if mnt_ferie_nouv < 0 .then
+                	.pr '-' 
+   	   .endif
+		.t 55 .pr   mnt_ajust("$$$$$N.NN")
+           .if mnt_ajust < 0   .then
+                	.pr '-' 
+   	   .endif
+
+	.T 66 .PR SIGLE_COURS .pr '-' grp_cours
+	.t 81 .pr etat_cours 
+	.t 84 .pr code_ens 
+	.t 87 .pr date_debut_1(d"1901/02/03")
+	.t 98 .pr date_fin_1(d"1901/02/03")
+
+	.if nb_etudiants != 0.00   .then
+		.t 108 .pr nb_etudiants("zzn.nn")
+	.endif
+
+	.if pourc_superv != 0.000    .then
+		.t 115 .pr pourc_superv ("zn.nnn")
+	.endif
+	.if pourc_tache != 0.000    .then
+		.t 122 .pr pourc_tache("Zn.nnn")
+	.endif
+
+
+ 	   .if (flag_a_un_pnt = 0) 	   .then
+			.let cpt_1 = cpt_1 + 1
+	   .endif
+ 	   .if etat_cours != '1'    .then
+			.let cpt_2 = cpt_2 + 1
+	   .endif
+ 	   .if mnt_contrat > 
+		(mnt_indexe + mnt_ferie_nouv + mnt_cont_v + mnt_ferie)
+   		or (mnt_ajust = 0.0 )
+	   .then
+			.let cpt_3 = cpt_3 + 1
+	   .endif
+
+	   .if (etat_cours != 1) .then
+			.t 130 .pr 'et'
+ 	   .elseif mnt_contrat > 
+		(mnt_indexe + mnt_ferie_nouv + mnt_cont_v + mnt_ferie)
+	    .then
+			.t 130 .pr '?'
+	   .endif
+
+	   .if mnt_ajust <= 0.0   .then
+		.t 131 .pr '?'
+	   .endif
+	   .if (flag_a_un_pnt = 0)  .then
+			.t 131 .pr '0'
+	   .endif
+
+	.if date_debut_2 != ''   .then
+		.nl
+		.t 87 .pr date_debut_2(d"1901/02/03")
+		.t 98 .pr date_fin_2(d"1901/02/03")
+	.endif
+
+	.if line_number >= 60   .then
+		.newpage
+	.endif
+
+        .IF retro_recu > 0  .THEN
+                .nl
+                .t 5 .pr 'RÉTRO déjà reçu: '
+                .t 23 .pr retro_recu("$$$$$N.NN")
+                .t 35 .pr 'nb sem:' .pr squeeze(varchar(nb_sem))
+                        .pr ' sem_av_c:' .pr squeeze(varchar(nb_sem_av_c))
+
+                .t 60 .pr 'Anc. férié:' .pr mnt_ferie("$$$$N.NN")
+        .elseif mnt_ferie > 0 .then
+                .nl
+                .t 35 .pr 'nb sem:' .pr squeeze(varchar(nb_sem))
+                        .pr ' sem_av_c:' .pr squeeze(varchar(nb_sem_av_c))
+                .t 60 .pr 'Anc. férié:' .pr mnt_ferie("$$$$N.NN")
+        .ENDIF
+
+.footer code_ens
+	.nl
+	.if code_ens = '4'   .then
+	   .IF sum(mnt_ajust) != 0.0   .then
+     	        .t 39 .pr    "TOTAL C.C.:"
+		.t 55 .pr sum(mnt_ajust)("$$$$$N.NN")
+                .IF sum(mnt_ajust) < 0 .then
+                        .pr '-'
+                .endif
+		.nl 
+	   .endif
+
+	.else
+	   .IF sum(mnt_ajust) != 0.0   .then
+     	        .t 39 .pr    "TOTAL S.S.:"
+		.t 55 .pr sum(mnt_ajust)("$$$$$N.NN")
+                .IF sum(mnt_ajust) < 0 .then
+                        .pr '-'
+                .endif
+		.nl 
+	   .endif
+	.endif
+
+
+.footer no_emp
+	.IF sum(mnt_ajust) != 0.0   .then
+     	        .t 39 .pr    "TOTAL RÉTRO"
+		.t 55 .pr sum(mnt_ajust)("$$$$$N.NN")
+		.IF sum(mnt_ajust) > 1000  .then
+			.t 70 .pr '****** > 1000 *******'
+		.endif
+		.nl 
+	.endif
+
+
+.FOOT report
+	.need 8
+	.nl 4
+	.t 2 .pr "Nombre de Chargés de cours: " countu(no_emp)("zzzn")
+	.nl 2
+	.t 2 .pr "Nombre total de Contrats QUI ONT DES FICHES : " 
+		countu(no_cont)("zzZzn")
+        .nl 2  .t 2 .pr "GRAND TOTAL à payer (ajustements) : "
+           .t 45 .pr (sum(mnt_ajust))("$$$$$$$N.NN")
+
+    .noformfeeds
+
+

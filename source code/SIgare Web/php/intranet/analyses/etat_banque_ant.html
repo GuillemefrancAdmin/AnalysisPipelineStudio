@@ -1,0 +1,1598 @@
+<?
+/*********************************************************************************
+
+	Cette page permet d'afficher l'état de la banque d'anticipation des professeurs 
+	à une année. L'année est déterminée à partir 
+	du trimestre d'été demandé en paramètre lorsque la page est appelée.
+	Le paramètre type est passé pour déterminer si on veut la banque d'anticipation 
+	version du Service des Ressources Financières (type=SRF) ou la version standard 
+	(sans la notion de coût)
+	
+	Auteur: S.L.	25-11-04
+	
+	modifié le:
+
+	03-06-05 S.L. Problème lorsqu'il n'y a eu aucune assignation dans un département.
+	14-06-05 S.L. Ajout de colonnes donnant plus de détail sur les taches anticipées
+					et la dette.
+	15-03-06 S.L. Ajustement en raison de la modification du champ nb_tache de la table
+					EXCEPT_TACHE_ANN.
+	09-06-06 S.L. Correction du calcul de la dette des profs pour tenir compte des profs
+					qui s'absentent en cours de route.
+	13-07-06 S.L. Définir $sessionEte dans request.inc à partir de $_REQUEST["sessionEte"]
+	11-10-06 S.L. Les tâches des profs étaient associées au département du cours et non au 
+					département du prof. Il manquait les tâches non officialisées.
+	09-05-07 S.L. Oubli du statut d'enseignant 13 lors de l'établissement du premier trimestre
+					comme professeur.
+	07-07-08 S.L. On ne compte plus les tâches et encadrements non officialisés
+	09-07-08 S.L. Ajout d'une notice concernant les tâches non officialisées.
+	09-09-08 S.L. On va chercher le statut de prof. le plus ancien mais sans interruption
+					d'un statut de non prof.
+	19-09-08 S.L. Oubli d'enlever les tables tt_t_sl lors de la dernière modif.
+	01-10-08 S.L. Correction à apporter à fact_div pour ceux qui sont dans except_tach_ann.
+	17-06-09 S.L. On ajoute l'option SRF qui affichera l'information financière pour le 
+					service des ressources financières.
+	23-06-09 S.L. On tient compte du fait que le no. de contrat a été ajouté dans DONNE et SUPERVISE
+	21-07-09 S.L. On donne la possibilité de voir la banque pour un ou deux ou trois trimestres
+	08-07-10 S.L. Enlever les encadrements récupérés en fonds de développement pour le 
+			calcul de la dette.
+	08-07-10 S.L. Bug dans la liste des tâches anticipées payées. On doit prendre le montant
+			du contrat au lieu de l'évaluation du montant.
+	26-07-10 S.L. Amélioration de l'évaluation du coût de la tâche anticipée lorsqu'elle
+			n'a pas encore été payée.
+	27-07-10 S.L. Petite correction encore sur le calcul de la dette.
+	19-04-11 S.L. Traitement du type de tâches "payées"
+	12-05-11 S.L. Les tâches nouvelles et payées dans l'année examinée avaient été oubliées.
+	15-06-11 S.T. J'ai fait les modifs relatives au coût de la dette qui n'arrivait pas.  C'était due 
+		      à une contrainte qui faisait qu'on ne comptait pas les dettes/surplus  de (+/-)0.03 taches.
+		      J'en ai aussi profité pour régler un problème qui faisait que la dette d'un professeur 
+		      n'ayant donné aucune tâche durant une année n'était pas ajouté, ce qui faussait les 
+		      données du tableau et du pdf.
+    21-09-12 M.L Correction d'un bug de petits Bug (Voir version SVN)
+	
+*********************************************************************************/
+
+/* Fonction pour imprimer la fin de la page	*/
+
+function imprimeFin(){
+
+	global $footer,$fin_page;
+	global $barre_fin;
+	$chaineParam = ob_get_contents() ;
+	$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+	$_SESSION["chaineParam"]=$chaineParam;
+
+	
+	// Pied de page
+	include ($footer);
+
+//inclure les fichiers importants apres le footer
+	include($fin_page);
+	exit;
+}
+// Header à ajouter en début de page
+ob_start();
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+
+
+//lien version imprimable
+$page = "analyses/etat_banque_ant.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+if (isset($noDept) and $noDept != "") $whereDept = " and d.no_dept = '$noDept' ";
+else $whereDept = '';
+
+/* type= SRF => Banque d'anticipation version Service des ressources financières */
+
+if ($_REQUEST["typeant"]=="SRF") $flagSrf =true; else $flagSrf = false;
+if ($_REQUEST["tpaye"]!="") $tpaye =$_REQUEST["tpaye"]; else $tpaye = "false";
+
+$trimEte=$_REQUEST["trimEte"];
+$trimAutomne=$_REQUEST["trimAutomne"];
+$trimHiver=$_REQUEST["trimHiver"];
+
+$exercice= "l'exercice <B>".substr($sessionEte,0,4).'-'.(substr($sessionEte,0,4)+1).'</B>';
+	
+$exercice2 = "Pour le(s) trimestre(s): ".(($trimEte == "on")?$sessionEte:"").",".
+		(($trimAutomne == "on")?$sessionEte+1:"").",".(($trimHiver == "on")?$sessionEte+9:"");
+$exercice2=rtrim($exercice2,",");	
+$borneInf=$sessionEte;
+
+if ($trimAutomne!= "on" and $trimHiver!= "on") 
+	$borneSup=$sessionEte+1;
+else
+	if ($trimHiver!= "on") 
+		$borneSup = $sessionEte+9;
+	else
+		$borneSup=$sessionEte+10;
+
+/*!!!!*/
+//echo "<br>borneinf = ".$borneInf."<br>";
+//echo "<br>bornesup = ".$borneSup."<br>";
+/*!!!!*/
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+echo '
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l\'enseignement le '.$aujourdhui.' 			
+     </FONT>
+    </TD>
+  </TR>
+</TABLE>';
+echo '	   
+     		<P align=center><FONT size=3>&Eacute;tat de la banque d\'anticipations pour '.$exercice.'</font></P>
+     		<P align=center><FONT size=3>'.$exercice2;
+
+/* On met dans la table t1 les supervisions anticipées qui n'ont
+   pas été utilisées ou utilisées en appoint */
+
+$sql = "declare global temporary table session.t1 as
+	select no_dept=' ',s.no_session,s.no_emp,s.sigle_cours,s.grp_cours,
+	pourc_tache=decimal(s.pourc_superv,4,3),s.code_ens,s.ses_ant_rep,money(0) as cout_act,
+	varchar('                    ') as nom_emp,varchar('                    ') as prenom_emp,
+	char('                   ') as co_budget,s.no_cont,phase=ifnull(c.phase,' ') 
+	from (supervise s left join contrat c on s.no_cont = c.no_cont and c.no_emp = s.no_emp and s.no_session = c.no_session)
+	where  s.code_ens = 'B' or (s.code_ens = '3' and s.ses_ant_rep != ' ') or (s.code_ens = 'R' and s.ses_ant_rep != ' ')
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/* On ajoute les supervisions anticipées qui ont
+   été utilisées  en tâches normales */
+
+$sql = "insert into session.t1
+	select no_dept=' ',s.no_session,s.no_emp,s.sigle_cours,s.grp_cours,
+	pourc_tache=decimal(s.pourc_superv,4,3),s.code_ens,ses_ant_rep,money(0) as cout_act,
+	varchar('                    ') as nom_emp,varchar('                    ') as prenom_emp,
+	char('                   ') as co_budget,char('          ') as no_cont,char(' ') as phase 
+	from supervise s
+	where  s.ses_ant_rep != ' ' and s.code_ens = '1' ";
+$sigare->executeSql($sql);
+
+/****************************************************************************************/
+/* On ajoute les supervisions anticipées qui ont été utilisées  en correction de banque */
+/****************************************************************************************/
+$sql = "insert into session.t1
+	select no_dept=' ',s.no_session,s.no_emp,s.sigle_cours,s.grp_cours,
+	pourc_tache=decimal(s.pourc_superv,4,3),s.code_ens,ses_ant_rep,money(0) as cout_act,
+	varchar('                    ') as nom_emp,varchar('                    ') as prenom_emp,
+	char('                   ') as co_budget,char('          ') as no_cont,char(' ') as phase 
+	from supervise s
+	where  s.ses_ant_rep != ' ' and s.code_ens = 'V' ";
+$sigare->executeSql($sql);
+/****************************************************************************************/
+/****************************************************************************************/
+
+/* On ajoute les tâches régulières anticipées non utilisées ou utilisées en appoint */
+
+$sql = "insert into session.t1
+	select no_dept=' ',d.no_session,d.no_emp,d.sigle_cours,d.grp_cours,
+	pourc_tache=decimal(d.pourc_tache,4,3),d.code_ens,d.ses_ant_rep,money(0) as cout_act,
+	varchar('                    ') as nom_emp,varchar('                    ') as prenom_emp,
+	char('                   ') as co_budget,d.no_cont,phase=ifnull(c.phase,' ') 
+	from (donne d left join contrat c on d.no_cont = c.no_cont and d.no_emp = c.no_emp and d.no_session = c.no_session)
+	where  d.code_ens = 'B' or (d.code_ens = '3' and d.ses_ant_rep != ' ' ) or (d.code_ens = 'R' and d.ses_ant_rep != ' ' )";
+$sigare->executeSql($sql);
+
+/* On ajoute les tâches régulières anticipées utilisées en tâches normales */
+
+$sql = "insert into session.t1 
+	select no_dept=' ',s.no_session,s.no_emp,s.sigle_cours,s.grp_cours,
+	pourc_tache=decimal(s.pourc_tache,4,3),s.code_ens,ses_ant_rep,money(0) as cout_act,
+	varchar('                    ') as nom_emp,varchar('                    ') as prenom_emp,
+	char('                   ') as co_budget,char('          ') as no_cont,char(' ') as phase 
+	from donne s
+	where  s.ses_ant_rep != ' ' and s.code_ens = '1' ";
+$sigare->executeSql($sql);
+
+/****************************************************************************************/
+/* On ajoute les tâches régulières anticipées utilisées en correction de banque */
+/****************************************************************************************/
+$sql = "insert into session.t1 
+	select no_dept=' ',s.no_session,s.no_emp,s.sigle_cours,s.grp_cours,
+	pourc_tache=decimal(s.pourc_tache,4,3),s.code_ens,ses_ant_rep,money(0) as cout_act,
+	varchar('                    ') as nom_emp,varchar('                    ') as prenom_emp,
+	char('                   ') as co_budget,char('          ') as no_cont,char(' ') as phase 
+	from donne s
+	where  s.ses_ant_rep != ' ' and s.code_ens = 'V' ";
+$sigare->executeSql($sql);
+
+/****************************************************************************************/
+/****************************************************************************************/
+
+/* On met le nom et prénom ainsi que le no de département de l'enseignant */
+
+$sql="update session.t1 t1 from employe e,departement d
+	set no_dept = d.no_dept,nom_emp=e.nom_emp,prenom_emp=e.prenom_emp
+	where t1.no_emp = e.no_emp and e.no_uni_adm = d.no_uni_adm";
+$sigare->executeSql($sql);
+
+/* On met le coût de l'activité pour celles qui ont été payées (en appoint ou
+ * ou tâche normale) ou pourraient être payées en appoint */
+
+/* d'abord les contrats */
+$sql="update session.t1 t1 from contrat c
+	set cout_act = mnt_contrat,co_budget=c.co_budget
+	where t1.no_cont = c.no_cont and
+	t1.no_cont != ' '
+	and t1.no_emp = c.no_emp
+	and t1.no_session = c.no_session"	;
+$sigare->executeSql($sql);
+
+/* On évalue le coût de l'activité avec le pourcentage de tâche au lieu de la fraction
+	correspondante si cette dernière n'a pas été trouvée dans la table equiv_fact_ratio
+*/
+
+$sql="update session.t1 t1 from cout_session c
+	set cout_act = c.montant_base * t1.pourc_tache
+	where concat(t1.no_session,'01') = c.cle_cout_session 
+	and t1.no_cont = ' ' and cout_act = 0.0";
+$sigare->executeSql($sql);
+
+/* On  crée une autre table contenant la banque d'anticipation avant
+        l'année analysée */
+
+$sql="declare global temporary table session.t3 as
+     	select t.* from session.t1 t
+        where no_session < '$borneInf' and (code_ens = 'B' or
+        (ses_ant_rep != ' ' and ses_ant_rep >= '$borneInf'))
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+
+
+/*      De cette table on crée une autre table qui contiendra le total par
+        département des tâches anticipées données avant l'année analysée  */
+
+$sql = "declare global temporary table session.t2 as
+     	select no_dept,tot_tache=sum(pourc_tache),tot_cout_tache=sum(cout_act)
+		from session.t3
+    	group by no_dept
+	 	on commit preserve rows
+	 	with norecovery";
+$sigare->executeSql($sql);
+
+/* On  crée une autre table contenant la banque d'anticipation après
+        l'année analysée */
+
+$sql="declare global temporary table session.t33 as
+     	select t.* from session.t1 t
+        where no_session < '$borneSup' and (code_ens = 'B' or
+        (ses_ant_rep != ' ' and ses_ant_rep >= '$borneSup')";
+if ($tpaye=="true") 
+	$sql .= " or 
+        (ses_ant_rep >= '$borneInf' and ses_ant_rep < '$borneSup' and phase != 'T' 
+        and code_ens = '3')";
+$sql.=") 
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+
+/* 
+	taches anticipées payées pendant l'année analysée (
+	si $tpaye = true => dont la phase = 'T' dans CONTRAT (i.e. dont le paiement a réellement été fait)
+	si $tpaye = false => peu importe la phase dans CONTRAT 
+	 	) 
+*/
+
+$whereTpaye=($tpaye=="true")?" and phase = 'T' ":"";
+
+$sql="declare global temporary table session.t4 as
+		select t.*
+		from session.t1 t
+        where ses_ant_rep >= '$borneInf' and ses_ant_rep < '$borneSup' and
+        		((code_ens = '3' $whereTpaye) or (code_ens != '3' and code_ens != 'V'))
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+
+/*      
+	Total par département des tâches payées durant l'année analysée 
+*/
+
+$sql = "declare global temporary table session.t5 as
+		select no_dept,tot_tache=sum(pourc_tache),tot_cout_tache=sum(cout_act)
+		from session.t1 
+        where ses_ant_rep >= '$borneInf' and ses_ant_rep < '$borneSup' and
+        		((code_ens = '3' $whereTpaye) or (code_ens != '3' and code_ens != 'V'))
+	    group by no_dept
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+/*
+         Nouvelles taches anticipées pendant l'année analysée 
+*/
+
+$sql = "declare global temporary table session.t6 as
+		select t.* 
+		from session.t1 t
+        where no_session >= '$borneInf' and no_session < '$borneSup'
+        and (code_ens = 'B' or ses_ant_rep >= '$borneInf') and code_ens != 'V'
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+/*
+        Total par département des nouvelles tâches
+*/
+
+$sql="declare global temporary table session.t7 as
+		select no_dept,tot_tache=sum(pourc_tache),tot_cout_tache=sum(cout_act)
+		from session.t1
+        where no_session >= '$borneInf' and no_session < '$borneSup'
+        and (code_ens = 'B' or ses_ant_rep >= '$borneInf') and code_ens != 'V'
+     	group by no_dept
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+/* 
+	tâches anticipées utilisées en correction de banque durant l'année analysée 
+*/
+$sql="declare global temporary table session.tCorrection as
+		select t.*
+		from session.t1 t
+        where ses_ant_rep >= '$borneInf' and ses_ant_rep < '$borneSup' and
+        code_ens = 'V'
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+/*      
+	Total par département des tâches anticipées utilisées en correction de banque durant l'année analysée 
+*/
+$sql = "declare global temporary table session.tCorrectionTotal as
+		select no_dept,tot_tache=sum(pourc_tache),tot_cout_tache=sum(cout_act)
+		from session.t1 
+        where ses_ant_rep >= '$borneInf' and ses_ant_rep < '$borneSup' and
+        		code_ens = 'V'
+	    group by no_dept
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+
+/*******************************************************************
+       Calcul de la dette des professeurs
+*******************************************************************/
+
+/*
+        On crée une table contenant les professeurs avec le trimestre de
+        départ pour l'analyse de la dette
+
+		On va chercher le statut de prof. le plus ancien mais sans interruption
+		d'un statut de non prof.
+*/
+
+$sql="declare global temporary table session.t8 as
+		select a.no_emp,ses_debut=min(no_session)                                 
+         from a_un_sta_ens a, employe e                                    
+         where a.code_sta_ens in ('01','02','13','14','15','17')           
+         and no_session != ' ' and dat_depart = ' ' and e.no_emp =         
+  		a.no_emp and  no_session >                                               
+ 		(select max(no_session) from                                              
+ 		employe e1, a_un_sta_ens a1                                               
+ 		where a1.code_sta_ens not in ('01','02','13','14','15','17')              
+  		and a.no_emp = a1.no_emp  and e1.no_emp = e.no_emp                                                  
+  		and e1.no_emp = a1.no_emp)                                               
+         group by a.no_emp
+	union
+		select a.no_emp,ses_debut=min(no_session)
+		from a_un_sta_ens a, employe e
+		where a.code_sta_ens in ('01','02','13','14','15','17')
+		and no_session != ' ' and dat_depart = ' ' and e.no_emp =
+		a.no_emp and  not exists (
+		select a1.no_emp from a_un_sta_ens a1
+		where a1.code_sta_ens not in ('01','02','13','14','15','17')
+		and a1.no_emp = e.no_emp)
+		group by a.no_emp
+       	on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+/*
+        l'analyse de la dette commence à l'été 2002
+*/
+
+$sql= "update session.t8
+		set ses_debut = '20022' where ses_debut < '20022'";
+$sigare->executeSql($sql);
+
+/* 
+        On crée une table qui va contenir les tâches des profs pour l'année
+        analysée en commencant par les tâches officialisées qui ne sont pas des supervisions
+*/
+
+$sql="declare global temporary table session.t9 as
+        select d.no_dept,d.no_session,d.sigle_cours,d.grp_cours,
+        nb_tache=d.pourc_tache+d.pourc_charg,ses_ant_rep,code_ens,float4(0.0) as nb_superv,
+        flag_off='3',float4(0.0) as fact_ratio_s,ind_tri=' ',annee='    ',
+        desc_degage='                                                            ',
+        no_emp=b.no_emp,cdperm='            ',nom_etud='                              ',
+        prenom_etud='                    ',code_prog='    ',code_encadrement=' ',
+        type_encadrement=' ',source=' ',no_session_recup='     ',
+        float4(0.0) as pourc_tache ,no_session_calcul=d.no_session
+        from donne d, session.t8 b
+        where  d.no_emp = b.no_emp and code_ens not in ('4','5','7','9')
+        and (no_session >= b.ses_debut or
+        (ses_ant_rep >= b.ses_debut  and ses_ant_rep != ' '
+                and d.code_ens != 'C'))
+        on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+/*
+        On ajoute les supervisions
+*/
+
+$sql="insert into session.t9
+        select d.no_dept,d.no_session,d.sigle_cours,d.grp_cours,
+        nb_tache=pourc_superv,ses_ant_rep,code_ens,nb_superv,
+        flag_off='4',fact_ratio_s,ind_tri=' ',annee='    ',
+        desc_degage='                                                            ',
+        no_emp=b.no_emp,cdperm='            ',nom_etud='                              ',
+        prenom_etud='                    ',code_prog='    ',code_encadrement=' ',
+        type_encadrement=' ',source=' ',no_session_recup='     ',
+        float4(0.0) as pourc_tache,no_session_calcul=d.no_session
+        from supervise d, offre_crs_gr o , session.t8 b
+        where d.no_emp = b.no_emp and code_ens not in ('4','5','7','9')
+        and (d.no_session >= b.ses_debut
+        or (d.ses_ant_rep >= b.ses_debut  and d.ses_ant_rep != ' '
+                and d.code_ens != 'C'))
+        and o.no_session = d.no_session and
+         o.sigle_cours = d.sigle_cours and o.grp_cours = d.grp_cours";
+$sigare->executeSql($sql);
+
+/*
+        On ajoute les dégagements officialisés
+*/
+
+$sql="insert into session.t9
+        select no_dept=dp.no_dept,no_session,sigle_cours=e.code_degage,
+        grp_cours=' ',nb_tache=nb_degage,ses_ant_rep=' ',code_ens='1',nb_superv=0.0,
+        flag_off='5',fact_ratio_s=0.0,ind_tri='1',annee='    ',desc_degage,
+        no_emp=b.no_emp,cdperm='            ',nom_etud='                              ',
+        prenom_etud='                    ',code_prog='    ',code_encadrement=' ',
+        type_encadrement=' ',source=' ',no_session_recup='     ',
+        float4(0.0) as pourc_tache,no_session_calcul=no_session
+        from est_degage e, degagement d, session.t8 b, employe ep ,
+		departement dp
+        where  e.no_emp = b.no_emp and e.code_degage= d.code_degage
+        and no_session >= b.ses_debut and b.no_emp = ep.no_emp and
+        ep.no_uni_adm = dp.no_uni_adm";
+$sigare->executeSql($sql);
+
+/*
+        On ajoute les récupérations d'encadrement qui ne l'ont pas été 
+        sous forme de fonds de recherche ni de fonds de développement
+*/
+
+$sql="insert into session.t9
+        select no_dept=de.no_dept,no_session,sigle_cours=' ',
+        grp_cours=' ',nb_tache=pourc_recup,ses_ant_rep=no_session_recup,
+        code_ens,nb_superv=0.0,flag_off,fact_ratio_s=0.0,ind_tri='1',annee='    ',
+		desc_degage='                                                            ',
+        e.no_emp,cdperm,nom_etud,prenom_etud,code_prog,code_encadrement,
+        type_encadrement,source,no_session_recup,pourc_tache,
+        no_session_calcul=no_session
+        from entree_encadrement e, session.t8 b, employe ep, departement de
+        where no_session_recup > b.ses_debut
+        and e.no_emp = b.no_emp and e.code_ens not in  ('R','7','V') and b.no_emp = ep.no_emp and
+        ep.no_uni_adm = de.no_uni_adm";
+$sigare->executeSql($sql);
+
+/*
+        On calcule le nombre de tâches pour les supervisions
+*/
+
+$sql="update session.t9 set nb_tache=nb_superv*fact_ratio_s
+		where fact_ratio_s != 0.0";
+$sigare->executeSql($sql);
+
+/*
+        On identifie les types de tâches normales
+*/
+
+$sql="update  session.t9 set ind_tri='1'
+        where (code_ens = '1' or code_ens = '2') and ind_tri != '3'"; 
+$sigare->executeSql($sql);
+
+/*
+        tâches anticipées
+*/
+
+$sql="update  session.t9 set ind_tri='2'
+        where code_ens = 'B' and ses_ant_rep = ' '";
+$sigare->executeSql($sql);
+
+/*
+        tâches en appoint
+*/
+
+$sql="update  session.t9 set ind_tri= '3'
+        where code_ens = '3'";
+$sigare->executeSql($sql);
+
+/*
+        tâches récupérées
+*/
+
+$sql="update  session.t9 set ind_tri= '4'
+        where code_ens = 'C'";
+$sigare->executeSql($sql);
+
+/* 
+        On identifie la session qui servira au calcul
+*/
+
+$sql="update  session.t9 set no_session_calcul=ses_ant_rep
+        where ses_ant_rep != ' ' and code_ens != 'C'";
+$sigare->executeSql($sql);
+
+/*
+        On identifie l'année
+*/
+
+$sql="update  session.t9 set annee=left(varchar(no_session_calcul),4)
+        where right(no_session_calcul,1) > '1'";
+$sigare->executeSql($sql);
+
+$sql="update session.t9 set annee=varchar(int4(left(varchar(no_session_calcul),4))-1)
+        where right(no_session_calcul,1) = '1'";
+$sigare->executeSql($sql);
+
+/*
+        On crée une table contenant le total de tâche par employé pour
+        l'année par type de tâche. fact_div est un facteur de division
+        qui permettra avec tache_ann de calculer le nombre de tâche à 
+        faire par le professeur dans l'année
+*/
+
+$sql="declare global temporary table session.t10 as
+	select no_emp,annee,ind_tri,fact_div=1,decimal(4,5,2) as tache_ann,tot_tache=sum(nb_tache)
+         from session.t9
+         group by no_emp,annee,ind_tri
+		on commit preserve rows
+		with norecovery";
+$sigare->executeSql($sql);
+
+
+/*
+        Le facteur de division sera 2 au lieu de 1 si le professeur a été
+        engagé à l'hiver.
+*/
+
+$sql="update session.t10 b3 from session.t8 b1
+                set fact_div=2 where
+                b3.no_emp = b1.no_emp and right(b1.ses_debut,1) = '1' and
+                annee = varchar(int4(left(varchar(b1.ses_debut),4))-1)";
+$sigare->executeSql($sql);
+
+/*
+        On totalise le nombre de tâches par professeur par année pour les
+        tâches normales et les tâches récupérées
+*/
+
+
+$sql="declare global temporary table session.t11
+     as select t.no_emp,t.annee,t.fact_div,t.tache_ann,tot_tache=sum(t.tot_tache),
+		float4(0.0) as tot_dette,money(0) as cout_dette
+     from session.t10 t
+        where t.ind_tri in ('1','4')
+     group by t.no_emp,t.annee,t.fact_div,t.tache_ann
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+
+/*
+        On insère une occurence pour chaque professeur pour pouvoir y mettre
+        la dette avant 20022
+*/
+
+$sql="insert into session.t11
+     select distinct no_emp,annee='2001',fact_div=1,tache_ann=4.0,
+     tot_tache=0,tot_dette=0.0,cout_dette=0
+     from session.t11";
+$sigare->executeSql($sql);
+
+/*
+        taches_report_prof contient la dette avant 20022
+*/
+
+$sql="update session.t11 t4 from taches_report_profs p
+     set tot_dette=p.nb_tache_report 
+	where
+     t4.no_emp = p.no_emp and t4.annee = '2001'";
+$sigare->executeSql($sql);
+
+
+
+
+
+/* On traite les années où il n'y a pas eu d'activité */
+
+$no_emp_anc = '';
+$no_emp_act = '';
+$annee_anc = '';
+$annee_act = '';
+$sql_insert_annee = '';
+
+$sql = "select * 
+	from session.t11 
+	where annee > '2001' 
+	order by no_emp, annee";
+
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) 
+{
+	$no_emp_act = $sigare->Record["no_emp"];
+	
+	if($no_emp_act != $no_emp_anc)
+	{		
+		if($annee_anc <= substr($borneInf,0,4) && ($annee_act - $annee_anc) < 0)
+		{
+			while(	$annee_anc <= substr($borneInf,0,4))
+			{
+				$sql_insert_annee[] = "insert into session.t11
+				(no_emp,annee,fact_div,tache_ann,tot_tache,tot_dette,cout_dette)
+				values('".$no_emp_anc."', '".$annee_anc."', '1', 4, 0, float4(0.0), money(0)); ";
+
+				$annee_anc++;
+			}
+		}
+
+		$annee_act = $sigare->Record["annee"];
+		$annee_anc = $annee_act;
+		$no_emp_anc = $sigare->Record["no_emp"];
+	}
+	else
+	{
+		$annee_act = $sigare->Record["annee"];
+	}
+	
+	if( $annee_anc != '' and (($annee_act - $annee_anc) >= 1))
+	{
+		while(	$annee_anc < $annee_act)
+		{
+			$sql_insert_annee[] = "insert into session.t11
+			(no_emp,annee,fact_div,tache_ann,tot_tache,tot_dette,cout_dette)
+			values('".$no_emp_act."', '".$annee_anc."', '1', 4, 0, float4(0.0), money(0)); ";
+			
+			$annee_anc++;
+		}
+	}
+	$annee_anc++;
+}
+
+for($cpt = 0 ; $cpt < count($sql_insert_annee) ; $cpt ++)
+{
+	if(isset($sql_insert_annee[$cpt]))
+	{
+		$sigare->executeSql($sql_insert_annee[$cpt]);
+	}
+}
+
+
+/*
+        except_tache_ann contient les professeurs qui n'ont pas un nombre de
+        tâches standard à faire
+*/
+
+$sql="update session.t11 t4 
+		from except_tache_ann e
+        set tache_ann=e.nb_taches,fact_div=1
+        where e.no_emp = t4.no_emp and
+           t4.annee= varchar(left(varchar(no_session_ete),4))";
+$sigare->executeSql($sql);
+
+/*
+        On calcule la dette pour chaque prof 
+*/
+
+$sql="update session.t11
+	set tot_dette= tot_tache-(tache_ann/fact_div)
+	where annee != '2001'";
+$sigare->executeSql($sql);
+
+/* On calcule le cout de la dette par année. Pour ce faire, on utilise le coût des 
+ * tâches d'appoint pour les trimestres d'hiver de l'année.
+*/
+$sql="update session.t11 t11 
+		from cout_session c
+	set cout_dette= t11.tot_dette* c.montant_base
+	where concat(VARCHAR(int4(substr($sessionEte,0,4))+1),'101') = c.cle_cout_session";
+$sigare->executeSql($sql);
+
+
+/*
+        On totalise la dette par année par prof
+*/
+
+$sql="declare global temporary table session.t12 as
+	select t4.no_emp,t4.annee,tot_dette=sum(t5.tot_dette),cout_dette=sum(t5.cout_dette) 
+	from session.t11 t4, session.t11 t5
+     where t4.no_emp = t5.no_emp and
+     t4.annee >= t5.annee
+     group by t4.no_emp,t4.annee
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*
+        Table contenant le total de la dette par département pour 
+        l'année analysée
+*/
+
+$sql="declare global temporary table session.t13 as
+     select d.no_dept,tot_dette=sum(t4.tot_dette),cout_dette=sum(t4.cout_dette)
+      from session.t11 t4, employe e, departement d
+     where annee = varchar(left('$borneInf',4))
+     and t4.no_emp =  e.no_emp and
+     e.no_uni_adm = d.no_uni_adm and
+     t4.cout_dette !=  0
+     group by d.no_dept
+	 on commit preserve rows
+	 with norecovery";
+$sigare->executeSql($sql);
+
+
+/*
+        Table contenant le total de la dette par département pour 
+        l'année précédente
+*/
+
+$sql="declare global temporary table session.t14 as
+     select d.no_dept,tot_dette=sum(t4.tot_dette),cout_dette=sum(t4.cout_dette)
+      from session.t12 t4, employe e, departement d
+     where annee = varchar(int4(left('".$borneInf."',4))-1)
+     and t4.no_emp =  e.no_emp and
+     e.no_uni_adm = d.no_uni_adm and
+     t4.cout_dette !=  0
+     group by d.no_dept
+	 on commit preserve rows
+	 with norecovery";
+$sigare->executeSql($sql);
+
+/*
+        Table contenant le tableau final
+*/
+
+$sql="declare global temporary table session.tt_tt_sl_206 as
+	select t1.no_dept,avant=t1.tot_tache,cout_avant=t1.tot_cout_tache,
+	money(0.0) as dette_avant,money(0) as cout_dette_avant,
+	money(0.0) as total_avant,money(0) as total_cout_avant,
+	money(0.0) as paye,money(0) as cout_paye,
+	money(0.0) as correction,money(0) as cout_correction,
+	money(0.0) as nouvelles,money(0) as cout_nouvelles,
+	money(0.0) as dette,money(0) as cout_dette,
+	money(0.0) as total_annee,money(0) as total_cout_annee,
+	money(0.0) as tot_tache_apres,money(0) as tot_cout_tache_apres,
+	money(0.0) as tot_dette_apres,money(0) as tot_cout_dette_apres,
+	money(0.0) as tot_apres,money(0) as tot_cout_apres
+	from session.t2 t1 where t1.no_dept not in ('A','E','C','M','9')
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+$sql = "update session.tt_tt_sl_206 t6
+		from session.t14 t5
+		set dette_avant=t5.tot_dette,cout_dette_avant=t5.cout_dette
+		where t6.no_dept = t5.no_dept";
+$sigare->executeSql($sql);
+
+$sql = "update session.tt_tt_sl_206
+		set total_avant=avant+dette_avant,
+		total_cout_avant=cout_avant+cout_dette_avant";
+$sigare->executeSql($sql);
+
+$sql = "update session.tt_tt_sl_206 t6
+		from session.t5 t5
+		set paye=t5.tot_tache,cout_paye=t5.tot_cout_tache
+		where t6.no_dept = t5.no_dept";
+$sigare->executeSql($sql);
+
+/*correction de banque*/
+$sql = "update session.tt_tt_sl_206 t6
+		from session.tCorrectionTotal tc
+		set correction=tc.tot_tache,cout_correction=tc.tot_cout_tache
+		where t6.no_dept = tc.no_dept";
+$sigare->executeSql($sql);
+
+$sql = "update session.tt_tt_sl_206 t6
+		from session.t7 t5
+		set nouvelles=t5.tot_tache,cout_nouvelles=t5.tot_cout_tache
+		where t6.no_dept = t5.no_dept";
+$sigare->executeSql($sql);
+
+$sql = "update session.tt_tt_sl_206 t6
+		from session.t13 t5
+		set dette=t5.tot_dette,cout_dette=t5.cout_dette
+		where t6.no_dept = t5.no_dept";
+$sigare->executeSql($sql);
+
+$sql = "update session.tt_tt_sl_206
+		set total_annee=-paye-correction+nouvelles+dette,
+		total_cout_annee=-cout_paye-cout_correction+cout_nouvelles+cout_dette";
+$sigare->executeSql($sql);
+
+$sql = "update session.tt_tt_sl_206 t6
+		set tot_tache_apres=avant-paye-correction+nouvelles,
+		tot_cout_tache_apres=cout_avant-cout_paye-cout_correction+cout_nouvelles";
+$sigare->executeSql($sql);
+
+$sql = "update session.tt_tt_sl_206 t6
+		set tot_dette_apres=dette_avant + dette,
+		tot_cout_dette_apres=cout_dette_avant + cout_dette";
+$sigare->executeSql($sql);
+
+$sql = "update session.tt_tt_sl_206 t6
+		set tot_apres=tot_tache_apres + tot_dette_apres,
+		tot_cout_apres=tot_cout_tache_apres + tot_cout_dette_apres";
+$sigare->executeSql($sql);
+
+/*********************************************************
+
+	Création des fichiers PDF 
+	
+****************************************************************/
+$tcel=array(1,2.5,1,1.5,1,.75,.75,1,1,1,1.5);																	
+
+/* pour générer un fichier en format PDF on utilisera la classe FPDF */
+define('FPDF_FONTPATH',$path_app.'font/');
+require($fpdf);
+/* Une extension pour définir le haut et bas de page et les fonctions nécessaires à l'impression
+	des rapports sur les tâches anticipées						*/
+class PDF extends FPDF
+{
+	var $titre='';
+
+/* 	Hauteurs de lignes */
+
+	var $grandeHauteur=.5;
+	var $petiteHauteur=.25;
+
+/*	Entête de page	*/
+	function Header()
+	{
+		global $tcel,$grandeHauteur,$flagSrf;
+	    //Police Arial gras 12
+	    $this->SetFont('Arial','B',12);
+	    //Décalage
+	    //$this->Cell(1);
+	    //Titre 
+	    $this->Cell(0,.5,$this->titre,0,1,'C');
+		$this->Cell(0,.5,'Département:  '.$this->impDept,0,1,'L');
+		$this->SetFont('Helvetica','B',10);
+		$this->Cell($tcel[0],$this->grandeHauteur,'No. emp.','B',0,'L');
+		$this->Cell($tcel[1],$this->grandeHauteur,'Nom emp.','B',0,'L');
+		$this->Cell($tcel[2],$this->grandeHauteur,'Trimestre','B',0,'L');
+		$this->Cell($tcel[3],$this->grandeHauteur,'Enseignement','B',0,'L');
+		$this->Cell($tcel[4],$this->grandeHauteur,'Cours','B',0,'L');
+		$this->Cell($tcel[5],$this->grandeHauteur,'Groupe','B',0,'L');
+		$this->Cell($tcel[6],$this->grandeHauteur,'% tâche','B',0,'R');
+		$this->Cell($tcel[7],$this->grandeHauteur,'Trim. récup.','B',$flagSrf?0:1,'R');
+		if ($flagSrf){
+			if (ereg('payées',$this->titre)){ 
+					$this->Cell($tcel[8],$this->grandeHauteur,'Coût','B',0,'R');
+					$this->Cell($tcel[9],$this->grandeHauteur,'No. Cont.','B',0,'R');
+					$this->Cell($tcel[10],$this->grandeHauteur,'Code Budg.','B',1,'R');
+				} else 
+					$this->Cell($tcel[8],$this->grandeHauteur,'Coût','B',1,'R');
+		}
+		$this->SetFont('Helvetica','',8);
+
+	}
+
+/*	Ligne de détail	*/
+	
+	function ligneProf($touteLigne,$noEmp,$nomEmp,$noSession,$descEns,$sigleCours,$grpCours,$pourcTache,$sesAntRep,$coutTache,$noCont,$coBudget,$flagPaye)
+	{
+		global $tcel,$flagSrf;
+		if ($touteLigne){
+			$this->Cell($tcel[0],$this->petiteHauteur,$noEmp,0,0,'L');
+			$this->Cell($tcel[1],$this->petiteHauteur,$nomEmp,0,0,'L');
+		} else $this->Cell($tcel[0]+$tcel[1],$this->petiteHauteur,'',0,0,'L');
+		$this->Cell($tcel[2],$this->petiteHauteur,$noSession,0,0,'L');
+		$this->Cell($tcel[3],$this->petiteHauteur,$descEns,0,0,'L');
+		$this->Cell($tcel[4],$this->petiteHauteur,$sigleCours,0,0,'L');
+		$this->Cell($tcel[5],$this->petiteHauteur,$grpCours,0,0,'L');
+		$this->Cell($tcel[6],$this->petiteHauteur,number_format($pourcTache,2),0,0,'R');
+		$this->Cell($tcel[7],$this->petiteHauteur,$sesAntRep,0,$flagSrf?0:1,'R');
+		if ($flagSrf){
+			if ($flagPaye){
+				$this->Cell($tcel[8],$this->petiteHauteur,'$'.$coutTache,0,0,'R');
+				$this->Cell($tcel[9],$this->petiteHauteur,$noCont,0,0,'R');
+				$this->Cell($tcel[10],$this->petiteHauteur,$coBudget,0,1,'R');
+			} else
+				$this->Cell($tcel[8],$this->petiteHauteur,'$'.$coutTache,0,1,'R');
+		}
+	}
+
+/*	Total d'un prof	*/	
+	function footerProf($totProf,$totCoutProf)
+	{
+		global $tcel,$flagSrf;
+		$this->Cell($tcel[0]+$tcel[1]+$tcel[2]+$tcel[3]+$tcel[4]+$tcel[5],$this->petiteHauteur,'Total du professeur',0,0,'R');
+		$this->Cell($tcel[6],$this->petiteHauteur,number_format($totProf,2),'T',0,'R');
+		$this->Cell($tcel[7],$this->petiteHauteur,' ',0,$flagSrf?0:1,'R');
+		if ($flagSrf)
+			$this->Cell($tcel[8],$this->petiteHauteur,'$'.$totCoutProf,'T',1,'R');
+		
+}
+
+/*	Total d'un département	*/	
+	function footerDept($totDept,$totCoutDept)
+	{
+		global $tcel,$flagSrf;
+		$this->SetFont('Helvetica','B',9);
+		$this->Cell($tcel[0]+$tcel[1]+$tcel[2]+$tcel[3]+$tcel[4]+$tcel[5],$this->grandeHauteur,'Total du département','T',0,'R');
+		$this->Cell($tcel[6],$this->grandeHauteur,number_format($totDept,2),'T',0,'R');
+		$this->Cell($tcel[7],$this->grandeHauteur,' ',0,$flagSrf?0:1,'R');
+		if ($flagSrf)
+			$this->Cell($tcel[8],$this->grandeHauteur,'$'.$totCoutDept,'T',1,'R');
+		$this->SetFont('Helvetica','',8);
+	}
+
+/*	Grand total	*/	
+	function footerGrand($grdTot,$grdTotCout)
+	{
+		global $tcel,$flagSrf;
+		$this->SetFont('Helvetica','B',9);
+		$this->Cell($tcel[0]+$tcel[1]+$tcel[2]+$tcel[3]+$tcel[4]+$tcel[5],$this->grandeHauteur,'Grand total','T',0,'R');
+		$this->Cell($tcel[6],$this->grandeHauteur,'$'.number_format($grdTot,2),'T',$flagSrf?0:1,'R');
+		if ($flagSrf){
+			$this->Cell($tcel[7],$this->grandeHauteur,' ','T',0,'R');
+			$this->Cell($tcel[8],$this->petiteHauteur,'$'.$grdTotCout,'T',1,'R');
+		}
+		$this->SetFont('Helvetica','',8);
+	}
+
+/*	pied de page	*/	
+	function Footer()
+	{
+	    //Positionnement à .5 pouce du bas
+	    $this->SetY(-.3);
+	    //Police Arial italique 8
+	    $this->SetFont('Arial','I',8);
+	    //Numéro et nombre de pages
+	    $this->Cell(0,$this->grandeHauteur,'Page '.$this->PageNo().'/{nb}',0,0,'C');
+	}
+}
+/* Une extension pour définir le haut et bas de page et les fonctions nécessaires à l'impression
+	des rapports sur les dettes						*/
+
+class PDFdette extends FPDF
+{
+	var $titre='';
+	var $grandeHauteur=.5;
+	var $petiteHauteur=.25;
+
+/*	En-tête de page	*/
+	function Header()
+	{
+		global $tcel,$grandeHauteur,$flagSrf;
+	    //Police Arial gras 12
+	    $this->SetFont('Arial','B',12);
+	    //Décalage
+	    //$this->Cell(1);
+	    //Titre 
+	    $this->Cell(0,.5,$this->titre,0,1,'C');
+		$this->Cell(0,.5,'Département:  '.$this->impDept,0,1,'L');
+		$this->SetFont('Helvetica','B',10);
+		$this->Cell($tcel[0],$this->grandeHauteur,'No. emp.','B',0,'L');
+		$this->Cell($tcel[1],$this->grandeHauteur,'Nom emp.','B',0,'L');
+		$this->Cell($tcel[6],$this->grandeHauteur,'Dette(-)/Surplus','B',$flagSrf?0:1,'R');
+		if ($flagSrf)
+			$this->Cell($tcel[8],$this->grandeHauteur,'Coût','B',1,'R');
+		$this->SetFont('Helvetica','',8);
+
+	}
+
+/*	Ligne de détail		*/	
+	function ligneProf($noEmp,$nomEmp,$dette,$coutDette)
+	{
+		global $tcel,$flagSrf;
+		$this->Cell($tcel[0],$this->petiteHauteur,$noEmp,0,0,'L');
+		$this->Cell($tcel[1],$this->petiteHauteur,$nomEmp,0,0,'L');
+		$this->Cell($tcel[6],$this->petiteHauteur,number_format($dette,3),0,$flagSrf?0:1,'R');
+		if ($flagSrf)
+			$this->Cell($tcel[8],$this->petiteHauteur,'$'.number_format($coutDette,2),0,1,'R');
+	}
+
+/*	Total d'un département	*/	
+	function footerDept($totDept,$totCoutDetteDept)
+	{
+		global $tcel,$flagSrf;
+		$this->SetFont('Helvetica','B',9);
+		$this->Cell($tcel[0]+$tcel[1],$this->grandeHauteur,'Total du département','T',0,'R');
+		$this->Cell($tcel[6],$this->grandeHauteur,number_format($totDept,2),'T',$flagSrf?0:1,'R');
+		if ($flagSrf)
+			$this->Cell($tcel[8],$this->grandeHauteur,'$'.number_format($totCoutDetteDept,2),'T',1,'R');
+		$this->SetFont('Helvetica','',8);
+	}
+
+/*	Grand total	*/	
+	function footerGrand($grdTot,$grdTotCoutDette)
+	{
+		global $tcel,$flagSrf;
+		$this->SetFont('Helvetica','B',9);
+		$this->Cell($tcel[0]+$tcel[1],$this->grandeHauteur,'Grand total','T',0,'R');
+		$this->Cell($tcel[6],$this->grandeHauteur,number_format($grdTot,2),'T',$flagSrf?0:1,'R');
+		if ($flagSrf)
+			$this->Cell($tcel[8],$this->grandeHauteur,'$'.number_format($grdTotCoutDette,2),'T',1,'R');
+		$this->SetFont('Helvetica','',8);
+	}
+
+/*	Pied de page	*/	
+	function Footer()
+	{
+	    //Positionnement à .5 pouce du bas
+	    $this->SetY(-.3);
+	    //Police Arial italique 8
+	    $this->SetFont('Arial','I',8);
+	    //Numéro et nombre de pages
+	    $this->Cell(0,$this->grandeHauteur,'Page '.$this->PageNo().'/{nb}',0,0,'C');
+	}
+}
+
+
+/*	Fonction pour imprimer les listes de tâches anticipées.	*/
+
+function imprimeRapportAnt($table,$nomFichImp,$fich,$titre,$pdf,$whereDept) {
+	global $sigare,$maintenant,$flagSrf;
+	if (ereg('payées',$titre)) $flagPaye = true; else $flagPaye = false;	
+	fwrite($fich,"$titre\n");
+	$rec="Dépt.	No. emp.	Nom emp.	Trimestre	Enseignement	Code de cours	Groupe	% tâche	Session récup".(($flagSrf)?"	Coût.".(($flagPaye)?"	No. cont.	Code budg.":""):"")."\n";
+	fwrite($fich,$rec);
+	/* On crée une instance de PDF . On travaillera en pouces format lettre orientation landscape*/
+	
+	/* Pour mémoriser le nombre de pages */
+	$pdf->AliasNbPages();
+	
+	/* On définit le titre*/
+	$pdf->titre=$titre;
+	$pdf->tcel=$tcel;
+	/* on ouvre le document de sortie */
+	$pdf->Open();
+	
+	/* Saut de page automatique marge de .5 pouce en haut et en bas */
+	$pdf->SetAutoPageBreak(true,0.5);
+	
+	/* marges de gauche et droite */
+	$pdf->setMargins(.5,.5);
+	
+	$deptAvant="";
+	$profAvant="";
+	$totDept=0;
+	$totCoutDept=0;
+	$totProf=0;
+	$totCoutProf=0;
+	$grdTot=0;
+	$grdTotCout=0;
+	
+	$sql="select t4.*,desc_dept,desc_ens from $table t4, departement d, enseignement e
+			where t4.no_dept = d.no_dept and t4.code_ens = e.code_ens $whereDept
+			order by no_dept,nom_emp,prenom_emp,no_session,code_ens,sigle_cours,
+				grp_cours";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+			$noDept=$sigare->Record["no_dept"];
+			$descDept=$sigare->Record["desc_dept"];
+			$noEmp=$sigare->Record["no_emp"];
+			$nomEmp=trim($sigare->Record["nom_emp"]).",".$sigare->Record["prenom_emp"];
+			$noSession=$sigare->Record["no_session"];
+			$descEns=$sigare->Record["desc_ens"];
+			$sigleCours=$sigare->Record["sigle_cours"];
+			$grpCours=$sigare->Record["grp_cours"];
+			$pourcTache=$sigare->Record["pourc_tache"];
+			$sesAntRep=$sigare->Record["ses_ant_rep"];
+			$coutTache=$sigare->Record["cout_act"];
+			if ($flagPaye){
+				$noCont=$sigare->Record["no_cont"];
+				$coBudget=$sigare->Record["co_budget"];
+			} else {
+				$noCont=" ";
+				$coBudget=" ";
+			};
+			if ($deptAvant != $descDept) {
+/*	changement de département	*/
+				if ($deptAvant != ""){
+					$pdf->footerProf($totProf,$totCoutProf);
+					$pdf->footerDept($totDept,$totCoutDept);
+				} 
+				$pdf->impDept=$sigare->Record["desc_dept"];
+				$pdf->AddPage();
+				$deptAvant=$descDept;
+				$profAvant=$noEmp;
+				$totDept=0;
+				$totCoutDept=0;
+				$totProf=0;
+				$totCoutProf=0;
+				$touteLigne=true;	/* on imprime le no. d'employé et le nom	*/
+				$pdf->ligneProf($touteLigne,$noEmp,$nomEmp,$noSession,$descEns,$sigleCours,$grpCours,$pourcTache,$sesAntRep,$coutTache,$noCont,$coBudget,$flagPaye);
+			} else {
+				if ($profAvant != $noEmp){
+/*	changement de professeur	*/
+					$pdf->footerProf($totProf,$totCoutProf);
+					$profAvant = $noEmp;
+					$totProf=0;
+					$totCoutProf=0;
+					$touteLigne=true;	
+				} else {
+					$touteLigne=false;
+				}
+				$pdf->ligneProf($touteLigne,$noEmp,$nomEmp,$noSession,$descEns,$sigleCours,$grpCours,$pourcTache,$sesAntRep,$coutTache,$noCont,$coBudget,$flagPaye);
+			}
+
+			$rec="$noDept	$noEmp	$nomEmp	$noSession	$descEns	$sigleCours	$grpCours	$pourcTache	$sesAntRep".(($flagSrf)?"	$coutTache".(($flagPaye)?"	$noCont	$coBudget":""):"")."\n";
+			fwrite($fich,$rec);
+			$totProf+=$pourcTache;
+			$totDept+=$pourcTache;
+			$grdTot+=$pourcTache;
+			$totCoutProf+=$coutTache;
+			$totCoutDept+=$coutTache;
+			$grdTotCout+=$coutTache;
+	};
+	$pdf->footerProf($totProf,$totCoutProf);
+	$pdf->footerDept($totDept,$totCoutDept);
+	$pdf->footerGrand($grdTot,$grdTotCout);
+	$pdf->Output($nomFichImp,false);
+	$pdf->Close();
+}
+
+/*	Fonction pour imprimer les listes des professeurs avec dette.	*/
+
+
+function imprimeRapportDette($table,$nomFichImp,$titre,$pdf,$whereDept,$annee) {
+	global $sigare,$maintenant,$flagSrf;
+	
+	
+	/* Pour mémoriser le nombre de pages */
+	$pdf->AliasNbPages();
+	
+	/* On définit le titre*/
+	$pdf->titre=$titre;
+	$pdf->tcel=$tcel;
+	/* on ouvre le document de sortie */
+	$pdf->Open();
+	
+	/* Saut de page automatique marge de .5 pouce en haut et en bas */
+	$pdf->SetAutoPageBreak(true,0.5);
+	
+	/* marges de gauche et droite */
+	$pdf->setMargins(.5,.5);
+	
+	$deptAvant="";
+	$totDept=0;
+	$totCoutDetteDept=0;
+	$grdTot=0;
+	$grdTotCoutDette=0;
+	
+	$sql="select t4.*,no_dept,desc_dept,nom_emp,prenom_emp from $table t4, employe e, departement d
+			where e.no_uni_adm = d.no_uni_adm and t4.no_emp = e.no_emp
+			and annee = '$annee' and
+			cout_dette !=  0
+			$whereDept
+			order by no_dept,nom_emp,prenom_emp";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+			$descDept=$sigare->Record["desc_dept"];
+			$noEmp=$sigare->Record["no_emp"];
+			$nomEmp=trim($sigare->Record["nom_emp"]).",".$sigare->Record["prenom_emp"];
+			$dette=$sigare->Record["tot_dette"];
+			$coutDette=$sigare->Record["cout_dette"];
+			if ($deptAvant != $descDept) {
+				if ($deptAvant != ""){
+					$pdf->footerDept($totDept,$totCoutDetteDept);
+				}
+				$pdf->impDept=$sigare->Record["desc_dept"];
+				$pdf->AddPage();
+				$deptAvant=$descDept;
+				$totDept=0;
+				$totCoutDetteDept=0;
+			};
+			$pdf->ligneProf($noEmp,$nomEmp,$dette,$coutDette);
+			$totDept+=$dette;
+			$totCoutDetteDept+=$coutDette;
+			$grdTot+=$dette;
+			$grdTotCoutDette+=$coutDette;
+	};
+	$pdf->footerDept($totDept,$totCoutDetteDept);
+	$pdf->footerGrand($grdTot,$grdTotCoutDette);
+	$pdf->Output($nomFichImp,false);
+	$pdf->Close();
+}
+
+/* il faut créer autant d'objets que l'on a besoin de fichiers PDF différents  */
+	/* On crée une instance de PDF . On travaillera en pouces format lettre orientation landscape*/
+
+/************************************************************************
+
+		Création de deux fichiers PDF et EXCEL contenant les tâches anticipées payées durant
+		l'année courante.
+***************************************************************************/
+
+
+$pdf1=new PDF('L','in','Legal');
+$titre="Tâches anticipées payées pour $exercice";
+$nomFichPayees='Fichiers/'.$_SESSION["xyc"].$maintenant.'payees.pdf';
+$nomFichPayeesExcel='Fichiers/'.$_SESSION["xyc"].$maintenant.'payees.xls';
+/*	Ouverture du fichier */
+if(!$fich= fopen($path_app.$nomFichPayeesExcel,"w")) {
+	$url=$erreur_fichier;
+	include ($ferme_base);
+	header("Location: $url");
+	exit;
+}
+$nomTable="session.t4";
+imprimeRapportAnt($nomTable,$path_app.$nomFichPayees,$fich,$titre,$pdf1,$whereDept);
+fclose($fich);
+/************************************************************************
+
+		Création de deux fichiers PDF et EXCEL contenant les tâches anticipées 
+		récupéré en correction de banque
+***************************************************************************/
+$pdf1=new PDF('L','in','Legal');
+$titre="Tâches anticipées récupérées en correction de banque pour $exercice";
+$nomFichCorrection='Fichiers/'.$_SESSION["xyc"].$maintenant.'correction.pdf';
+$nomFichCorrectionExcel='Fichiers/'.$_SESSION["xyc"].$maintenant.'correction.xls';
+/*	Ouverture du fichier */
+if(!$fich= fopen($path_app.$nomFichCorrectionExcel,"w")) {
+	$url=$erreur_fichier;
+	include ($ferme_base);
+	header("Location: $url");
+	exit;
+}
+$nomTable="session.tCorrection";
+imprimeRapportAnt($nomTable,$path_app.$nomFichCorrection,$fich,$titre,$pdf1,$whereDept);
+fclose($fich);
+
+/************************************************************************
+
+		Création de deux fichiers PDF et EXCEL contenant les nouvelles tâches anticipées de
+		l'année courante.
+***************************************************************************/
+$pdf2=new PDF('L','in','Letter');
+$titre="Nouvelles tâches anticipées pour $exercice";
+$nomFichNouvelles='Fichiers/'.$_SESSION["xyc"].$maintenant.'nouvelles.pdf';
+$nomFichNouvellesExcel='Fichiers/'.$_SESSION["xyc"].$maintenant.'nouvelles.xls';
+/*	Ouverture du fichier */
+if(!$fich= fopen($path_app.$nomFichNouvellesExcel,"w")) {
+	$url=$erreur_fichier;
+	include ($ferme_base);
+	header("Location: $url");
+	exit;
+}
+$nomTable="session.t6";
+imprimeRapportAnt($nomTable,$path_app.$nomFichNouvelles,$fich,$titre,$pdf2,$whereDept);
+fclose($fich);
+
+/************************************************************************
+
+		Création de deux fichiers PDF et EXCEL contenant les tâches anticipées avant 
+		l'année courante.
+***************************************************************************/
+$pdf3=new PDF('L','in','Letter');
+$titre="Tâches anticipées avant $exercice";
+$nomFichAvant='Fichiers/'.$_SESSION["xyc"].$maintenant.'avant.pdf';
+$nomFichAvantExcel='Fichiers/'.$_SESSION["xyc"].$maintenant.'avant.xls';
+/*	Ouverture du fichier */
+if(!$fich= fopen($path_app.$nomFichAvantExcel,"w")) {
+	$url=$erreur_fichier;
+	include ($ferme_base);
+	header("Location: $url");
+	exit;
+}
+$nomTable="session.t3";
+imprimeRapportAnt($nomTable,$path_app.$nomFichAvant,$fich,$titre,$pdf3,$whereDept);
+fclose($fich);
+
+/************************************************************************
+
+		Création de deux fichiers PDF et EXCEL contenant les tâches anticipées après 
+		l'année courante.
+***************************************************************************/
+$pdf3=new PDF('L','in','Letter');
+$titre="Tâches anticipées après $exercice";
+$nomFichApres='Fichiers/'.$_SESSION["xyc"].$maintenant.'apres.pdf';
+$nomFichApresExcel='Fichiers/'.$_SESSION["xyc"].$maintenant.'apres.xls';
+/*	Ouverture du fichier */
+if(!$fich= fopen($path_app.$nomFichApresExcel,"w")) {
+	$url=$erreur_fichier;
+	include ($ferme_base);
+	header("Location: $url");
+	exit;
+}
+$nomTable="session.t33";
+imprimeRapportAnt($nomTable,$path_app.$nomFichApres,$fich,$titre,$pdf3,$whereDept);
+fclose($fich);
+
+
+/************************************************************************
+
+		Création d'un fichier PDF contenant la dette ou 
+		surplus cumulé à la fin de l'année analysée
+***************************************************************************/
+$pdf4=new PDFdette('L','in','Letter');
+$titre="Dette ou surplus cumulé après $exercice";
+$nomFichDette='Fichiers/'.$_SESSION["xyc"].$maintenant.'dette.pdf';
+$nomTable="session.t12";
+$lannee=substr($sessionEte,0,4);
+imprimeRapportDette($nomTable,$path_app.$nomFichDette,$titre,$pdf4,$whereDept,$lannee);
+
+/************************************************************************
+
+		Création d'un fichier PDF contenant la dette ou 
+		surplus cumulé avant l'année analysée
+***************************************************************************/
+$pdf4=new PDFdette('L','in','Letter');
+$titre="Dette ou surplus cumulé avant $exercice";
+$nomFichDetteAvant='Fichiers/'.$_SESSION["xyc"].$maintenant.'dette_avant.pdf';
+$nomTable="session.t12";
+$lannee=substr($sessionEte,0,4)-1;
+imprimeRapportDette($nomTable,$path_app.$nomFichDetteAvant,$titre,$pdf4,$whereDept,$lannee);
+
+
+/*******************************************************************/
+
+/************************************************************************
+
+		Création d'un fichier PDF contenant la dette ou 
+		surplus pour l'année analysée
+***************************************************************************/
+$pdf4=new PDFdette('L','in','Letter');
+$titre="Dette ou surplus pour $exercice";
+$nomFichDetteAnnee='Fichiers/'.$_SESSION["xyc"].$maintenant.'dette_annee.pdf';
+$nomTable="session.t11";
+$lannee=substr($sessionEte,0,4);
+imprimeRapportDette($nomTable,$path_app.$nomFichDetteAnnee,$titre,$pdf4,$whereDept,$lannee);
+
+
+/*******************************************************************/
+
+/****			Affichage du tableau global			****/
+
+
+echo "
+	<TABLE BORDER=2 width=\"100%\">
+ 	  <TR>
+		<TH rowspan=2>Département".(($whereDept == '')?"s":"")."</TH>
+		<TH colspan=".(($flagSrf)?"6":"3").">Avant</TH>
+		<TH colspan=".(($flagSrf)?"10":"5").">Année</TH>
+		<TH colspan=".(($flagSrf)?"6":"3").">Après</TH>
+		</TR>
+ 	  <TR>
+		<TH>°<A href=\"javascript:void(0);\" onmouseover=\"return overlib('Liste des tâches anticipées avant l\'année analysée (format <A href=&quot;".$url_app.$nomFichAvant."&quot; target=&quot;_bank&quot; >PDF</A> ou <A href=&quot;".$url_app.$nomFichAvantExcel."&quot; target=&quot;_bank&quot; >Excel</A>).',STICKY,CAPTION,'Choissez un type de fichier',CLOSETEXT,'Sortir',MOUSEOFF);\" onmouseout=\"return nd();\">¬T. anticipées°</A>¬</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		<TH>°<A href=\"javascript:void(0);\" onmouseover=\"return overlib('Dettes de tâches avant l\'année analysée (format <A href=&quot;".$url_app.$nomFichDetteAvant."&quot; target=&quot;_bank&quot; >PDF</A>).',STICKY,CAPTION,'Cliquez sur PDF pour voir le fichier.',CLOSETEXT,'Sortir',MOUSEOFF);\" onmouseout=\"return nd();\">¬Dette°</A>¬</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		<TH>Total Avant</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		<TH>°<A href=\"javascript:void(0);\" onmouseover=\"return overlib('Liste des tâches payées (format <A href=&quot;".$url_app.$nomFichPayees."&quot; target=&quot;_bank&quot; >PDF</A> ou <A href=&quot;".$url_app.$nomFichPayeesExcel."&quot; target=&quot;_bank&quot; >Excel</A>).',STICKY,CAPTION,'Choissez un type de fichier',CLOSETEXT,'Sortir',MOUSEOFF);\" onmouseout=\"return nd();\">¬Pay&eacute;es°</A>¬</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		<TH>°<A href=\"javascript:void(0);\" onmouseover=\"return overlib('Liste des corrections à la banque d\'anticipations (format <A href=&quot;".$url_app.$nomFichCorrection."&quot; target=&quot;_bank&quot; >PDF</A> ou <A href=&quot;".$url_app.$nomFichCorrectionExcel."&quot; target=&quot;_bank&quot; >Excel</A>).',STICKY,CAPTION,'Choissez un type de fichier',CLOSETEXT,'Sortir',MOUSEOFF);\" onmouseout=\"return nd();\">¬Corrections°</A>¬</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		<TH>°<A href=\"javascript:void(0);\" onmouseover=\"return overlib('Liste des nouvelles tâches (format <A href=&quot;".$url_app.$nomFichNouvelles."&quot; target=&quot;_bank&quot; >PDF</A> ou <A href=&quot;".$url_app.$nomFichNouvellesExcel."&quot; target=&quot;_bank&quot; >Excel</A>).',STICKY,CAPTION,'Choissez un type de fichier',CLOSETEXT,'Sortir',MOUSEOFF);\" onmouseout=\"return nd();\">¬Nouvelles°</A>¬</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		<TH>°<A href=\"javascript:void(0);\" onmouseover=\"return overlib('Dettes ou surplus pour l\'ann&eacute;e analys&eacute;e (format <A href=&quot;".$url_app.$nomFichDetteAnnee."&quot; target=&quot;_bank&quot; >PDF</A>).',STICKY,CAPTION,'Cliquez sur PDF pour voir le fichier',CLOSETEXT,'Sortir',MOUSEOFF);\" onmouseout=\"return nd();\">¬Dette°</A>¬</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		<TH>Total année</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		<TH>°<A href=\"javascript:void(0);\" onmouseover=\"return overlib('Liste des tâches anticipées après l\'année analysée (format <A href=&quot;".$url_app.$nomFichApres."&quot; target=&quot;_bank&quot; >PDF</A> ou <A href=&quot;".$url_app.$nomFichApresExcel."&quot; target=&quot;_bank&quot; >Excel</A>).',STICKY,CAPTION,'Choissez un type de fichier',CLOSETEXT,'Sortir',MOUSEOFF);\" onmouseout=\"return nd();\">¬T. anticipées°</A>¬</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		<TH>°<A href=\"javascript:void(0);\" onmouseover=\"return overlib('Dettes de tâches après l\'année analysée (format <A href=&quot;".$url_app.$nomFichDette."&quot; target=&quot;_bank&quot; >PDF</A>).',STICKY,CAPTION,'Cliquez sur PDF pour voir le fichier.',CLOSETEXT,'Sortir',MOUSEOFF);\" onmouseout=\"return nd();\">¬Dette°</A>¬</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		<TH>Total Après</TH>
+		".(($flagSrf)?"<TH>Coût</TH>":"")."
+		</TR>";
+
+
+$sql = "select t.*,desc_dept from session.tt_tt_sl_206 t,departement d
+			where t.no_dept = d.no_dept
+			$whereDept
+			order by no_dept";
+$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+		$descDept=$sigare->Record["desc_dept"];
+		$avant=number_format($sigare->Record["avant"],2);
+		$coutAvant='$'.number_format($sigare->Record["cout_avant"],2);
+		$detteAvant=number_format($sigare->Record["dette_avant"],2);
+		$coutDetteAvant='$'.number_format($sigare->Record["cout_dette_avant"],2);
+		$totalAvant=number_format($sigare->Record["total_avant"],2);
+		$totalCoutAvant='$'.number_format($sigare->Record["total_cout_avant"],2);
+		$paye=number_format($sigare->Record["paye"],2);
+		$coutPaye='$'.number_format($sigare->Record["cout_paye"],2);
+		$correction=number_format($sigare->Record["correction"],2);
+		$coutCorrection='$'.number_format($sigare->Record["cout_correction"],2);
+		$nouvelles=number_format($sigare->Record["nouvelles"],2);
+		$coutNouvelles='$'.number_format($sigare->Record["cout_nouvelles"],2);
+		$dette=number_format($sigare->Record["dette"],2);
+		$coutDette='$'.number_format($sigare->Record["cout_dette"],2);
+		$totalAnnee=number_format($sigare->Record["total_annee"],2);
+		$totalCoutAnnee='$'.number_format($sigare->Record["total_cout_annee"],2);
+		$totTacheApres=number_format($sigare->Record["tot_tache_apres"],2);
+		$totCoutTacheApres='$'.number_format($sigare->Record["tot_cout_tache_apres"],2);
+		$totDetteApres=number_format($sigare->Record["tot_dette_apres"],2);
+		$totCoutDetteApres='$'.number_format($sigare->Record["tot_cout_dette_apres"],2);
+		$totApres=number_format($sigare->Record["tot_apres"],2);
+		$totCoutApres='$'.number_format($sigare->Record["tot_cout_apres"],2);
+		echo "
+	   <TR>
+		<TD>$descDept</TD>
+		<TD align=right>$avant</TD>
+		".(($flagSrf)?"<TD align=right>$coutAvant</TD>":"")."
+		<TD align=right>$detteAvant</TD>
+		".(($flagSrf)?"<TD align=right>$coutDetteAvant</TD>":"")."
+		<TD align=right>$totalAvant</TD>
+		".(($flagSrf)?"<TD align=right>$totalCoutAvant</TD>":"")."
+		<TD align=right bgcolor=white>$paye</TD>
+		".(($flagSrf)?"<TD align=right bgcolor=white>$coutPaye</TD>":"")."
+		<TD align=right bgcolor=white>$correction</TD>
+		".(($flagSrf)?"<TD align=right bgcolor=white>$coutCorrection</TD>":"")."
+		<TD align=right bgcolor=white>$nouvelles</TD>
+		".(($flagSrf)?"<TD align=right bgcolor=white>$coutNouvelles</TD>":"")."
+		<TD align=right bgcolor=white>$dette</TD>
+		".(($flagSrf)?"<TD align=right bgcolor=white>$coutDette</TD>":"")."
+		<TD align=right bgcolor=white>$totalAnnee</TD>
+		".(($flagSrf)?"<TD align=right bgcolor=white>$totalCoutAnnee</TD>":"")."
+		<TD align=right>$totTacheApres</TD>
+		".(($flagSrf)?"<TD align=right>$totCoutTacheApres</TD>":"")."
+		<TD align=right>$totDetteApres</TD>
+		".(($flagSrf)?"<TD align=right>$totCoutDetteApres</TD>":"")."
+		<TD align=right>$totApres</TD>
+		".(($flagSrf)?"<TD align=right>$totCoutApres</TD>":"")."
+		</TR>";
+};
+
+/*	les totaux	*/
+
+if ($whereDept == ''){
+
+	$sql = "select avant=sum(avant),cout_avant=sum(cout_avant),dette_avant=sum(dette_avant),cout_dette_avant=sum(cout_dette_avant),
+			total_avant=sum(total_avant),total_cout_avant=sum(total_cout_avant),
+			paye=sum(paye),cout_paye=sum(cout_paye),nouvelles=sum(nouvelles),cout_nouvelles=sum(cout_nouvelles),
+			correction=sum(correction),cout_correction=sum(cout_correction),
+			dette=sum(dette),cout_dette=sum(cout_dette),total_annee=sum(total_annee),total_cout_annee=sum(total_cout_annee),
+			tot_tache_apres=sum(tot_tache_apres),tot_cout_tache_apres=sum(tot_cout_tache_apres),
+			tot_dette_apres=sum(tot_dette_apres),tot_cout_dette_apres=sum(tot_cout_dette_apres),
+			tot_apres=sum(tot_apres),tot_cout_apres=sum(tot_cout_apres)
+			from session.tt_tt_sl_206";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) {
+		$avant=number_format($sigare->Record["avant"],2);
+		$coutAvant='$'.number_format($sigare->Record["cout_avant"],2);
+		$detteAvant=number_format($sigare->Record["dette_avant"],2);
+		$coutDetteAvant='$'.number_format($sigare->Record["cout_dette_avant"],2);
+		$totalAvant=number_format($sigare->Record["total_avant"],2);
+		$totalCoutAvant='$'.number_format($sigare->Record["total_cout_avant"],2);
+		$paye=number_format($sigare->Record["paye"],2);
+		$coutPaye='$'.number_format($sigare->Record["cout_paye"],2);
+		$correction=number_format($sigare->Record["correction"],2);
+		$coutCorrection='$'.number_format($sigare->Record["cout_correction"],2);
+		$nouvelles=number_format($sigare->Record["nouvelles"],2);
+		$coutNouvelles='$'.number_format($sigare->Record["cout_nouvelles"],2);
+		$dette=number_format($sigare->Record["dette"],2);
+		$coutDette='$'.number_format($sigare->Record["cout_dette"],2);
+		$totalAnnee=number_format($sigare->Record["total_annee"],2);
+		$totalCoutAnnee='$'.number_format($sigare->Record["total_cout_annee"],2);
+		$totTacheApres=number_format($sigare->Record["tot_tache_apres"],2);
+		$totCoutTacheApres='$'.number_format($sigare->Record["tot_cout_tache_apres"],2);
+		$totDetteApres=number_format($sigare->Record["tot_dette_apres"],2);
+		$totCoutDetteApres='$'.number_format($sigare->Record["tot_cout_dette_apres"],2);
+		$totApres=number_format($sigare->Record["tot_apres"],2);
+		$totCoutApres='$'.number_format($sigare->Record["tot_cout_apres"],2);
+		echo "
+	   <TR>
+		<TD><B>Total</B></TD>
+		<TD align=right>$avant</TD>
+		".(($flagSrf)?"<TD align=right>$coutAvant</TD>":"")."
+		<TD align=right>$detteAvant</TD>
+		".(($flagSrf)?"<TD align=right>$coutDetteAvant</TD>":"")."
+		<TD align=right>$totalAvant</TD>
+		".(($flagSrf)?"<TD align=right>$totalCoutAvant</TD>":"")."
+		<TD align=right bgcolor=white>$paye</TD>
+		".(($flagSrf)?"<TD align=right bgcolor=white>$coutPaye</TD>":"")."
+		<TD align=right bgcolor=white>$correction</TD>
+		".(($flagSrf)?"<TD align=right bgcolor=white>$coutCorrection</TD>":"")."
+		<TD align=right bgcolor=white>$nouvelles</TD>
+		".(($flagSrf)?"<TD align=right bgcolor=white>$coutNouvelles</TD>":"")."
+		<TD align=right bgcolor=white>$dette</TD>
+		".(($flagSrf)?"<TD align=right bgcolor=white>$coutDette</TD>":"")."
+		<TD align=right bgcolor=white>$totalAnnee</TD>
+		".(($flagSrf)?"<TD align=right bgcolor=white>$totalCoutAnnee</TD>":"")."
+		<TD align=right>$totTacheApres</TD>
+		".(($flagSrf)?"<TD align=right>$totCoutTacheApres</TD>":"")."
+		<TD align=right>$totDetteApres</TD>
+		".(($flagSrf)?"<TD align=right>$totCoutDetteApres</TD>":"")."
+		<TD align=right>$totApres</TD>
+		".(($flagSrf)?"<TD align=right>$totCoutApres</TD>":"")."
+		</TR>";
+	};
+};
+echo '
+	</TABLE>
+<p align=left>
+<b>Note:</b> 
+<ul>
+	<li>Seules les assignations officialisées sont comptabilisées</li>
+	<li>Tâches payées:';
+echo ($tpaye=="true")?"Seules les tâches traitées par le service de la paie sont incluses":
+			"Toutes les tâches qu'elles aient été traitées ou non par le service de la paie sont incluses";	
+echo '</li>
+</ul>
+<B>Légende:</B>
+<ul>
+	<li><B>Avant:</B> 
+		<ul>
+			<li>Tâches anticipées avant l\'année analysée
+			<li>Dette cumulée avant l\'année analysée
+			<li>Banque d\'anticipation avant l\'année analysée
+		</ul> 
+	<li><B>Année:</B>
+		<ul>
+			<li>Tâches anticipées payées durant l\'année analysée.
+			<li>Tâches anticipées durant l\'année analysée.';
+//			<li>Dette de tâches pour l\'année analysée (non cumulée). Note: les tâches normales non encore assignées sont calculées dans la dette.
+echo '	<li>Dette de tâches pour l\'année analysée (non cumulée).		
+		<li>Bilan annuel des tâches anticipées
+		</ul>
+	<li><B>Après:</B> 
+		<ul>
+			<li>Tâches anticipées après l\'année analysée
+			<li>Dette cumulée après l\'année analysée
+			<li>Banque d\'anticipation après l\'année analysée
+		</ul> 
+			
+	</ul></p>';
+/***********************  fin de l'affichage   *********/
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Impression de l'output
+imprimeFin();
+
+//ob_end_flush();
+
+?>	                               

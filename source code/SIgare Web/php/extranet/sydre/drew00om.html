@@ -1,0 +1,550 @@
+<?php
+/*Description: enregistrement des données du formulaire d'entrée des résultats de travaux en équipe (drew00o.html)*/
+
+ob_start();
+include("../config/config.php");
+include ($fonctions_dre);
+include($request_var); 	//récupération des variables de session
+$besoinSigare=1;
+
+$titrePage="Résultats d'équipe";
+$page = 'drew00o.html';
+$pageAImprimer=false;
+include($header);
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "drew004.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+	      "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de;
+              
+// Adresse pour actualiser la page
+$url_actualise = "drew00o.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 .
+		 "&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de .
+              	 "&no_colonne=". $no_colonne ."&affiche_abandon=". $affiche_abandon;
+
+// Fichier de verification de l'integrité de l'utilisateur et de la BD
+include ($verif_cours);
+
+//inclure le menu
+include($c_menu);
+
+//Redirection si $acces = 1	                      *
+if ($acces == 1){
+	include ($ferme_base);
+	Header("Location: " . $url_actualise);
+	exit;
+}
+       
+// Variable boolean définissant si il y a eu une modification a la BD ou non
+global $Modification;
+$Modification = false;
+
+// Variable global du programme
+global $Tableau_Etudiant, $Tableau_Equipe;
+
+// ********************************************************************************
+// * 							Fonctions PHP utiles	 			              *
+// ********************************************************************************
+
+// Fonction de pour l'affichage uniforme des nombres
+function enregistre_nombre($nombre)
+{
+	if ($nombre != "")
+    {
+		for ($i = 0; $i < strlen($nombre); $i++)
+		{
+			if ((substr($nombre, $i ,1) < '0' || substr($nombre, $i, 1) > '9') && 
+        	      substr($nombre, $i, 1) != '.' &&  substr($nombre, $i, 1) != ',' && substr($nombre, $i, 1) != '-' && substr($nombre, $i, 1) != ''
+				  &&  substr($nombre, $i, 1) != 'e' &&  substr($nombre, $i, 1) != '+')
+	           return $nombre;
+  		}
+    
+	   	$nombre = str_replace(",", ".", $nombre);
+   		$nombre = round($nombre,2);
+	    $nombre = str_replace(",", ".", $nombre);
+            
+    	return $nombre;
+  	}
+    else
+    	return $nombre;   
+}
+
+// ********************************************************************************
+// * 						Fonctions de créations de tableaux                    *
+// ********************************************************************************
+
+// Création du tableau d'étudiants
+function Creer_Tableau_Etudiant()
+{
+	global $Tableau_Etudiant, $Tableau_Etudiant_Temp, $nbr_etudiant;
+
+	for ($i = 0; $i < $nbr_etudiant; $i++)
+	{
+		$tab_temp = explode("*", $Tableau_Etudiant_Temp[$i]);
+	
+	    $Tableau_Etudiant[$i][0] = $tab_temp[0];
+    	$Tableau_Etudiant[$i][1] = $tab_temp[1];
+        $Tableau_Etudiant[$i][2] = $tab_temp[2];
+	}
+}
+
+// Création du tableau des équipes
+function Creer_Tableau_Equipe()
+{
+	global $Tableau_Equipe, $Tableau_Equipe_Temp, $nbr_equipe;
+
+	for ($i = 0; $i < $nbr_equipe; $i++)
+	{
+		$tab_temp = explode("*", $Tableau_Equipe_Temp[$i]);
+
+        $Tableau_Equipe[$i][0] = $tab_temp[0];
+    	$Tableau_Equipe[$i][1] = $tab_temp[1];
+	}
+}
+
+// ********************************************************************************
+// *						Fonctions denregistrements des données                *
+// ********************************************************************************
+
+// Enregistrement des membres d'une équipe
+function Enreg_equipe()
+{
+	global $Tableau_Etudiant, $nbr_etudiant, $no_equipe, $Modification, $sigare, $session1, $sigle, $groupe, $no_colonne, $table_ses_ferm_membres;
+    
+	$nb_elements=0;		// S.G.
+    $j = 0;
+
+	for ($i = 0; $i < $nbr_etudiant; $i++)
+	{
+    	$Tab_no_equipe = explode("+", $no_equipe[$j]);
+        
+    	if ($Tableau_Etudiant[$i][0] == $Tab_no_equipe[0])
+        {
+   			if ($Tableau_Etudiant[$i][1] != "")
+	        {
+   		    	if ($Tableau_Etudiant[$i][1] != $Tab_no_equipe[2])
+       		    {
+        	    	$sql = "update ". $table_ses_ferm_membres ." ".
+   	        	    	   "set no_equipe = ". $Tab_no_equipe[2] ." ".
+       	        	       "where no_session = '$session1' and sigle_cours = '$sigle' ".
+           	        	   "and grp_cours = '$groupe' and no_colonne = '$no_colonne' ".
+                	       "and cdperm = '". $Tab_no_equipe[0] ."'";
+    	           	$sigare->executeSql($sql);
+	    	        $Modification = true;
+       	    	}
+	        }
+   		    else
+    	    {
+				// C2 : 20374
+				// Bug de duplicate;
+				// On select count avant l'insert, si count > 0 on fait rien sinon on insert;
+				$sql = "select count(*) as nb_elements from ".$table_ses_ferm_membres." where no_session='$session1' and sigle_cours='$sigle' and grp_cours='$groupe' and no_colonne=$no_colonne and no_equipe=".$Tab_no_equipe[2]." and cdperm='".$Tab_no_equipe[0]."'";		
+				$sigare->executeSql($sql);
+				$sigare->recordSuivant();    
+				$nb_elements = $sigare->Record["nb_elements"];  		
+				if ($nb_elements==0)
+				{
+					// Insert
+					$sql = "insert into ". $table_ses_ferm_membres ." ".
+						"(no_session, sigle_cours, grp_cours, no_colonne, no_equipe, cdperm) ".
+						"values ('$session1', '$sigle', '$groupe', $no_colonne, ". $Tab_no_equipe[2] .", '". $Tab_no_equipe[0] ."')";
+					$sigare->executeSql($sql);
+				}
+		        $Modification = true;        	
+       		}
+            $j++;
+	    }
+   		elseif ($Tableau_Etudiant[$i][1] != "")
+    	{
+	    	$sql = "delete from ". $table_ses_ferm_membres ." ".
+       	    	   "where no_session = '$session1' and sigle_cours = '$sigle' ".
+        	       "and grp_cours = '$groupe' and no_colonne = '$no_colonne' ".
+   	        	   "and cdperm = '". $Tableau_Etudiant[$i][0] ."'";
+   	    	$sigare->executeSql($sql); 
+        	$Modification = true;     		
+   		}
+  	}
+}
+
+// Enregistrement des résultats individuels des étudiants
+function Enreg_res_individuel()
+{
+	global $nbr_etudiant, $Tableau_Etudiant, $et_note, $Modification, $sigare, $session1, $sigle, $groupe, $no_colonne, $table_ses_ferm_notes, $calcul_diff;
+    
+	for ($i = 0; $i < $nbr_etudiant; $i++)
+	{  
+	    	$note = enregistre_nombre($et_note[$i]);
+	 	if ($Tableau_Etudiant[$i][2] != "")
+		{
+			if ($et_note[$i] != "")
+			{
+			if ($note != $Tableau_Etudiant[$i][2])
+				{
+					$sql = "update ". $table_ses_ferm_notes ." ".
+					   "set date_maj = date('NOW'),  note_cote = '". $note ."' ".
+					   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+						   "and no_colonne = '$no_colonne' and cdperm = '". $Tableau_Etudiant[$i][0] ."'";
+					$sigare->executeSql($sql);
+					$Modification = true;
+					
+					$modif_note = true;
+				}
+			}
+			else
+			{
+				$sql = "delete from ". $table_ses_ferm_notes ." ".
+					   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+					   "and no_colonne = '$no_colonne' and cdperm = '". $Tableau_Etudiant[$i][0] ."'";
+				$sigare->executeSql($sql);
+				$Modification = true; 			   
+				$modif_note = true;         	
+			}
+		}
+	    else
+		{
+			if ($et_note[$i] != "")
+			{
+				// C2 : 23303
+				$sql = "select count(*) as nb_elements from ".$table_ses_ferm_notes." where no_session='$session1' and sigle_cours='$sigle' and grp_cours='$groupe' and no_colonne=$no_colonne and cdperm='".$Tableau_Etudiant[$i][0]."'";		
+				//echo $sql;
+				$sigare->executeSql($sql);
+				$sigare->recordSuivant();    
+				$nb_elements = $sigare->Record["nb_elements"];  		
+				if ($nb_elements==0)
+				{					
+					$sql = "insert into ". $table_ses_ferm_notes ." ".
+						   "(no_session, sigle_cours, grp_cours, no_colonne, cdperm, note_cote,date_maj) ".
+						   "values ('$session1', '$sigle', '$groupe', $no_colonne, '" . $Tableau_Etudiant[$i][0] ."', '". $note ."',date('NOW'))";
+					$sigare->executeSql($sql);
+				}
+				else
+				{
+					$sql = "update ". $table_ses_ferm_notes ." ".
+					"set date_maj = date('NOW'),note_cote = '". $note ."' ".
+					"where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+					"and no_colonne = '$no_colonne' and cdperm = '". $Tableau_Etudiant[$i][0] ."'";
+					$sigare->executeSql($sql);
+				}
+				$Modification = true;
+				
+				$modif_note = true;
+			}
+		}  	
+	}
+	
+	//si la condition est bonne faire le calcul pour les étudiants en difficultés
+	if ($modif_note && !$superviseR)
+	{
+		include ($calcul_diff);
+	}
+}
+
+// Enregistrement des résultats globals des équipes
+function Enreg_res_equipe()
+{
+	global $nbr_equipe, $Tableau_Equipe, $resultat_equipe, $sigare, $session1, $sigle, $groupe, $no_colonne, $Modification, $table_ses_ferm_equipes; 
+       
+	for ($i = 0; $i < $nbr_equipe; $i++)
+	{
+    	$note_equipe = enregistre_nombre($resultat_equipe[$i]);
+        if (trim($Tableau_Equipe[$i][1]) != $note_equipe)
+        {
+			$sql = "update ". $table_ses_ferm_equipes ." ".
+				   "set resultat_equipe = '". $note_equipe ."' ".
+	           	   "where no_session = '$session1' and sigle_cours = '$sigle' ".
+	    	       "and grp_cours = '$groupe' and no_colonne = '$no_colonne' ".
+    	    	   "and no_equipe = '". ($i+1) ."'";
+	    	$sigare->executeSql($sql);
+    	    $Modification = true;
+     	}
+	}
+}
+
+// Enregistrement de la variable de diffusion aux étudiants
+function Enreg_diffusion()
+{
+	global $sigare,$matricule, $session1, $sigle, $groupe, $no_colonne, $Modification, $diffusion, $anc_diffusion;
+        
+	if ($diffusion != $anc_diffusion)
+	{
+		$sql = "update dre_entete_col_notes set diffusion = '$diffusion' ".
+    		   "where no_session = '$session1' and no_emp = '$matricule' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+	           "and no_colonne = '$no_colonne'";
+   		$sigare->executeSql($sql);
+	    $Modification = true;  
+	}
+}
+
+// Ajout d'un équipe dans la base de donnée
+function Ajout_equipe()
+{
+	global $ajout_nb_equipe, $nbr_equipe, $sigare, $session1, $sigle, $groupe, $no_colonne, $Modification, $table_ses_ferm_equipes;
+    
+    for($i=0;$i<$ajout_nb_equipe;$i++)
+    {
+    	$sql = "insert into ". $table_ses_ferm_equipes ." ".
+    		   "(no_session, sigle_cours, grp_cours, no_colonne, no_equipe, resultat_equipe, commentaire_equipe) ".
+	           "values ('$session1', '$sigle', '$groupe', $no_colonne, ". ($nbr_equipe + 1) .", '', '')";
+    	$sigare->executeSql($sql);
+        $nbr_equipe++;
+  	}
+    $Modification = true;
+}
+
+// Supprime une équipe de la base de donnée
+function Supprimer_equipe()
+{
+	global $matricule, $nbr_equipe, $sigare, $session1, $sigle, $groupe, $no_colonne, $supp, $Modification, $table_ses_ferm_equipes, $table_ses_ferm_membres;
+    
+    // Modifier la table dre_col_resu_equipe
+    $sql = "delete from ". $table_ses_ferm_equipes ." ".
+    	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+           "and no_colonne = '$no_colonne' and no_equipe = '$supp'";
+
+				
+    $sigare->executeSql($sql);
+    
+    for($i = $supp; $i < $nbr_equipe; $i++)
+    {
+    	$sql = "update ". $table_ses_ferm_equipes ." set no_equipe = $i ".
+        	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+               "and no_colonne = '$no_colonne' and no_equipe = '". ($i + 1) ."'";
+
+        $sigare->executeSql($sql);
+    }
+    
+    // Modifier la table dre_membre_equipe
+    $sql = "delete from ". $table_ses_ferm_membres ." ".
+    	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+           "and no_colonne = '$no_colonne' and no_equipe = '$supp'";
+           
+    $sigare->executeSql($sql);      
+
+    for($i = $supp; $i < $nbr_equipe; $i++)
+    {
+    	$sql = "update ". $table_ses_ferm_membres ." set no_equipe = $i ".
+        	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+               "and no_colonne = '$no_colonne' and no_equipe = '". ($i + 1) ."'";
+        $sigare->executeSql($sql);
+    }   
+    $Modification = true;   
+}
+
+// Copie les membres d'équipe d'un autre travail
+function Copie_equipe()
+{
+	global $sigare, $session1, $sigle, $groupe, $no_colonne, $a_partir_de, $Modification, $table_ses_ferm_equipes, $table_ses_ferm_membres, $table_ses_ferm_notes;
+    
+    // Construction du tableau contenant les enregistrements à copier
+	$sql = "select no_equipe, cdperm from ". $table_ses_ferm_membres ." ".
+    	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+           "and no_colonne = '$a_partir_de'";
+    $sigare->executeSql($sql);
+    
+    $i = 0;
+    while($sigare->recordSuivant())
+    {
+        $Tableau_copie[$i][0] = $sigare->Record["no_equipe"]; 
+        $Tableau_copie[$i][1] = $sigare->Record["cdperm"];
+        $i++; 
+    }
+    
+    // Determine combien il y a d'équipe dans le travail a copier
+    $sql = "select count(no_equipe) as nbr_equipe from ". $table_ses_ferm_equipes ." ".
+    	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+           "and no_colonne = '$a_partir_de'";
+    $sigare->executeSql($sql);
+    $sigare->recordSuivant();
+    
+    $nbr_equipe = $sigare->Record["nbr_equipe"];       
+    
+    // Suppression de tous les enregistrements du travail pour recevoir les nouveaux.
+    $sql = "delete from ". $table_ses_ferm_membres ." ".
+    	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+           "and no_colonne = '$no_colonne'";
+    $sigare->executeSql($sql);
+    
+    $sql = "delete from ". $table_ses_ferm_notes ." ".
+    	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+           "and no_colonne = '$no_colonne'";
+    $sigare->executeSql($sql);
+
+    $sql = "delete from ". $table_ses_ferm_equipes ." ".
+    	   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+           "and no_colonne = '$no_colonne'";
+    $sigare->executeSql($sql);
+    
+    // Copie des enregistrements dans dre_membre_equipe     
+    for ($j = 0; $j < $i; $j++)
+    {
+    	$sql = "insert into ". $table_ses_ferm_membres ." ".
+        	   "(no_session, sigle_cours, grp_cours, no_colonne, no_equipe, cdperm) ".
+               "values ('$session1', '$sigle', '$groupe', $no_colonne, ". $Tableau_copie[$j][0] .", '". $Tableau_copie[$j][1] ."')";
+        $sigare->executeSql($sql); 
+    }
+    
+    // Copie des enregistrements dans dre_col_resu_equipe
+    for ($i = 0; $i < $nbr_equipe; $i++)
+    {
+    	$sql = "insert into ". $table_ses_ferm_equipes ." ".
+        	   "(no_session, sigle_cours, grp_cours, no_colonne, no_equipe, resultat_equipe, commentaire_equipe) ".
+               "values ('$session1', '$sigle', '$groupe', $no_colonne, ". ($i + 1) .", '', '')";
+        $sigare->executeSql($sql);    	
+    }
+    $Modification = true;   
+}
+
+function Supprimer_multi_equipe()
+{
+	global $sigare, $session1, $sigle, $groupe, $no_colonne, $Modification, $table_ses_ferm_equipes, $table_ses_ferm_membres;
+    
+    $sql = "delete from ". $table_ses_ferm_equipes ." ".
+           "where no_equipe not in( ".
+           "select no_equipe from ". $table_ses_ferm_membres ." ".
+           "where no_session = '". $session1 ."' and sigle_cours = '". $sigle ."' ".
+           "and grp_cours = '". $groupe ."' and no_colonne = '". $no_colonne ."') ".
+           "and no_session = '". $session1 ."' and sigle_cours = '". $sigle ."' ".
+           "and grp_cours = '". $groupe ."' and no_colonne = '". $no_colonne ."'";
+  	$sigare->executeSql($sql);
+    
+    $sql = "select * from ". $table_ses_ferm_equipes ." ".
+    	   "where no_session = '". $session1 ."' and sigle_cours = '". $sigle ."' ".
+           "and grp_cours = '". $groupe ."' and no_colonne = '". $no_colonne ."' ".
+           "order by no_equipe";
+           
+    $sigare->executeSql($sql);
+
+    $num_equipe = 1;
+    while($sigare->recordSuivant())
+    {
+    	$tab_tmp[$num_equipe] = $sigare->Record["no_equipe"];
+        $num_equipe++;
+    }
+    
+    foreach($tab_tmp as $new=>$old)
+    {
+    	$sql = "update ". $table_ses_ferm_equipes ." set no_equipe = ". $new ." ".
+        	   "where no_session = '". $session1 ."' and sigle_cours = '". $sigle ."' ". 
+               "and grp_cours = '". $groupe ."' and no_colonne = '". $no_colonne ."' ".
+               "and no_equipe = '". $old ."'";
+       
+       $sigare->executeSql($sql);
+
+       $sql = "update ". $table_ses_ferm_membres ." set no_equipe = ". $new ." ".
+        	  "where no_session = '". $session1 ."' and sigle_cours = '". $sigle ."' ". 
+              "and grp_cours = '". $groupe ."' and no_colonne = '". $no_colonne ."' ".
+              "and no_equipe = '". $old ."'";
+           
+     	$sigare->executeSql($sql);
+
+        $Modification = true; 
+    }
+        
+}
+
+// ********************************************************************************
+// * 							Programme principal			                      *
+// ********************************************************************************
+switch ($mode)
+{
+	case 1: Creer_Tableau_Etudiant();
+    		Creer_Tableau_Equipe();
+    		Enreg_equipe();
+    		Enreg_res_individuel();
+            Enreg_res_equipe();
+            Enreg_diffusion();
+    		break;
+            
+    case 2: Creer_Tableau_Etudiant();
+    		Creer_Tableau_Equipe();
+    		Enreg_equipe();
+    		Enreg_res_individuel();
+            Enreg_res_equipe();
+            Enreg_diffusion();
+            Ajout_equipe();
+    		break;
+            
+   	case 3: Creer_Tableau_Etudiant();
+    		Creer_Tableau_Equipe();
+    		Enreg_equipe();
+    		Enreg_res_individuel();
+            Enreg_res_equipe();
+            Enreg_diffusion(); 
+			Supprimer_equipe();
+    		break;
+         
+    case 4: Copie_equipe();
+    		break;
+            
+   	case 5: Creer_Tableau_Etudiant();
+    		Creer_Tableau_Equipe();
+    		Enreg_equipe();
+    		Enreg_res_individuel();
+            Enreg_res_equipe();
+            Enreg_diffusion(); 
+			Supprimer_multi_equipe();
+    		break;
+}
+
+
+?>
+
+<!-- Affichage de la barre de titre -->
+
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+<div align="center"><FONT SIZE=+2><B><? echo $titrePage ?></B></font></div>
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+
+<!-- Menu d'option -->
+<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+<TR>
+<?
+	// Si il y a un niveau supérieur
+    if ($Niveau_Sup != "")
+    {
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+    	<A HREF="<? echo $Niveau_Sup; ?>">
+    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN=ABSCENTER ALT="Niveau supérieur">
+	    </A>
+    	&nbsp;&nbsp;
+	</TH>
+<?
+	}
+?>
+	<TH BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+        <A HREF="<? echo $url_actualise ?>">
+        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        </A>&nbsp;&nbsp;
+  	</TH>
+</TR>
+</TABLE>
+
+<? 
+if ($Modification)
+	$erreur = 4;
+else
+	$erreur = 5;
+	
+include ($msg_erreur);
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+$_SESSION["acces"] = 1;
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

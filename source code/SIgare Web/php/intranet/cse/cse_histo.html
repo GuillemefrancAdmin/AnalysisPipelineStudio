@@ -1,0 +1,698 @@
+<?
+/*******************************************************************************
+	
+	Confirmation des statuts d'études pour le projet contact
+	
+	Pour lister le contenu de la table cse_histo selon les paramètres
+		cdperm_meq, date_fichier, type_trans
+	
+	créé le:  9 sept. 2005	M.B.
+	
+	modifié le:
+	
+  2010-10-28	MB	Modifications pour tenir compte du déplacement de la fonction dans le sous-répertoire cse
+
+*******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+//$echo_sql = true;
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Confirmation de statut d'étude (historique)";
+
+//lien version imprimable
+$page = 'cse_histo.html?version=imp&vide=' . $maintenant;
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//enlever le menu de gauche
+$menu = false;
+$menu_quitter = false;
+$menu_mail_aide = false;
+if(!isset($menu_nom)) $menu_nom = "";
+$menu_page = $url_app . "/cse/cse_contact.html";
+
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+
+//si on entre unnouveau compte permanent dans le input code_etud_new
+if ($new_code)
+{
+	$code_etud = $code_etud_new;
+	$premier = 0;
+	unset($_REQUEST);
+}
+
+$couleur_gris = '"#CCCCCC"';
+ 	
+?>
+<STYLE>
+SELECT {font-family:sans-serif;color:black;font-size: 7pt}
+</STYLE>
+
+<script language="JavaScript">
+fenetreAttente();
+
+function valide (premier,type)
+{	
+		document.cse.premier.value=premier;
+		
+		if (type == 'aff')
+			document.cse.action='cse_histo.html?date_f=<?=$date_f?>&menu_nom=<?=$menu_nom?>&type_t=<?=$type_t?>';
+		if (type == 'prec')
+			document.cse.action='cse_histo.html?date_f=<?=$date_f?>&precedent=true&menu_nom=<?=$menu_nom?>&type_t=<?=$type_t?>';
+		if (type == 'suiv')
+			document.cse.action='cse_histo.html?date_f=<?=$date_f?>&suivant=true&menu_nom=<?=$menu_nom?>&type_t=<?=$type_t?>';
+		
+		document.cse.submit();	
+}
+
+</script>
+
+<?
+//Vérifie si le code permanent est valide
+if (isset($code_etud) && ($code_etud=="%" || trim($code_etud)==""))
+	$erreur = 21;
+
+if (!isset($erreur)){
+	$sql = "SELECT DISTINCT
+		t.date_fichier,
+		t.type_trans,
+        t.code_org,
+		t.annee,
+		t.ind_rejet,
+		t.cdperm_meq,
+		t.code_postal_meq,
+		t.statut_ident,
+		t.trimestre,
+		t.date_deb_crs,
+		t.date_fin_crs,
+		t.code_prog_meq,
+		t.type_formation,
+		t.code_activite,
+		t.ind_frais_scol, 
+		t.nb_unit_crs,
+		t.statut_etud,
+		t.date_effet,
+		t.nb_unit_maint_ab,
+		t.motif_recon,
+		t.reput_tplein,
+		t.ind_avance_fin,
+	 	c.desc_prog_meq as desc_prog_meq,
+	 	s.desc as desc_sta_cse,
+	 	a.desc as desc_act_cse,
+	 	fo.desc as desc_form_cse
+	 	from 
+	 	cse_histo t 
+	 	LEFT JOIN programme_sae_cse c ON t.code_prog_meq = c.code_prog_meq 
+	 	LEFT JOIN statut_cse_contact s ON t.statut_etud = s.code
+	 	LEFT JOIN activite_cse_contact a ON t.code_activite = a.code
+	 	LEFT JOIN formation_cse_contact fo ON t.type_formation = fo.code
+		" ;
+	
+	if (isset($code_etud))
+	{
+		$sql .= " where t.cdperm_meq like '" . strtoupper($code_etud) . "%'";	
+	}
+	elseif (isset($date_f))
+	{
+		$sql .= " where t.date_fichier = '$date_f' and t.type_trans = '$type_t'";	
+	}
+
+	
+	$sql .=" order by t.date_fichier, t.type_trans, t.cdperm_meq";
+	
+     	$nb_li = 0;
+        $nb_occ = 0;
+        $nb_total=0;
+        
+     	$sigare->executeSql($sql);
+     	
+     	//création des tableaux contenant les données
+     	while ($sigare->recordSuivant()) 
+     	{		
+     		$numero[] = $nb_total;
+            $code_org[] = $sigare->Record["code_org"];
+     		$annee[] = $sigare->Record["annee"];
+     		$date_fichier[] = $sigare->Record["date_fichier"];
+     		$type_trans[] = $sigare->Record["type_trans"];
+		$ind_rejet[] = $sigare->Record["ind_rejet"];
+		$cdperm_meq[] = $sigare->Record["cdperm_meq"];
+	        $code_postal_meq[] = $sigare->Record["code_postal_meq"];
+	        $statut_ident[] = $sigare->Record["statut_ident"]; 
+		$trimestre[] = $sigare->Record["trimestre"];
+		$date_deb_crs[] = $sigare->Record["date_deb_crs"];
+		$date_fin_crs[] = $sigare->Record["date_fin_crs"];
+		$code_prog_meq[] = $sigare->Record["code_prog_meq"];
+		$type_formation[] = $sigare->Record["type_formation"];
+		$code_activite[] = $sigare->Record["code_activite"];
+		$ind_frais_scol[] = $sigare->Record["ind_frais_scol"];
+		$nb_unit_crs[] = $sigare->Record["nb_unit_crs"];
+		$statut_etud[] = $sigare->Record["statut_etud"];
+		$date_effet[] = $sigare->Record["date_effet"];
+		$nb_unit_maint_ab[] = $sigare->Record["nb_unit_maint_ab"];
+		$motif_recon[] = $sigare->Record["motif_recon"];
+		$reput_tplein[] = $sigare->Record["reput_tplein"];
+		$ind_avance_fin[] = $sigare->Record["ind_avance_fin"];
+		$desc_prog_meq[] = $sigare->Record["desc_prog_meq"];
+		$desc_sta_cse[] = $sigare->Record["desc_sta_cse"];
+		$desc_act_cse[] = $sigare->Record["desc_act_cse"];
+		$desc_form_cse[] = $sigare->Record["desc_form_cse"];
+	
+		$nb_total++;		
+	}; 
+
+}
+echo "nb d'occurences trouvées: $nb_total <br>";
+
+//si modifier par code permanent l'affichage = le nombre d'étudiant
+if (isset($code_etud))
+	$affiche = $nb_total;
+
+//Vérifie s'il y a des enregistrements
+if (isset($code_etud) && $nb_total == 0 && !isset($erreur))
+	$erreur = 11;
+elseif (!isset($code_etud) && $nb_total == 0)
+	$erreur = 2;
+
+//si valide
+if(!isset($erreur))
+{
+	 		
+	 $afficheAncres = "";
+	
+	//si l'usager click sur le bouton precedent
+	//décrémenter la premiere ligne d'affichage
+	if ($precedent){
+		$premier = $premier - $affiche;
+		if ($premier < 0)
+			$premier = 0;
+	}
+	
+	//si l'usager click sur le bouton suivant
+	//incrémenter la premiere ligne d'affichage	
+	if ($suivant){
+		$premier = $premier + $affiche;
+		
+		if ($premier > $nb_total)
+			$premier = $nb_total;
+		
+	}
+	
+	//si le nombre d'étudiant afficher est tous remettre la premiere ligne a 0
+	if ($affiche == "all")
+		$premier = 0;
+	
+	//Curseur sur le tableau
+	$x = 0; //index d'affichage des éléments
+	$y = 0; //index pour le select liste de la remise man.
+	
+	//on set l'index au premier élément de la page à afficher
+	if (isset($premier))
+		$x = $premier;
+	else
+		$x = 0;
+	
+	while (($nb_occ < $affiche && $affiche != "all" && isset($numero[$x])) || ($nb_occ < $nb_total && $affiche == "all" && isset($numero[$x]))){
+		
+			$nb_li++;
+	         	$nb_occ++;
+	         	if ($nb_li > 50)
+	         	{
+					//flush();
+	        	 		$nb_li = 0;
+	         	}
+	
+			if ($nb_occ == 1)
+			{
+				$premier = $numero[$x];
+                        ?>
+			<h3 align="center"><a name='top'>Confirmation des statuts d'études (historique)</a></h3>
+			
+			 <form name="cse" action="cse_histo.html" method="post"> 
+			     <input type="hidden" name="premier">
+			     <input type="hidden" name="affiche_anc" value="<?=$affiche;?>">
+				
+			    <table CELLPADDING="0" cellspacing="0" WIDTH="100%"><tr>
+			    
+			    <?
+			    if (!isset($code_etud))
+			    {
+			    	$afficheAncres = $_REQUEST["afficheAncres"];
+			    	if (!isset($afficheAncres) and $nb_total > 300)
+			    		$afficheAncres = 'checked';
+			    	elseif ($afficheAncres) 
+					$afficheAncres = 'checked';
+				else
+					$afficheAncres = "";
+			    	
+			    ?>
+			     °<td align="left" valign="top">
+			     <table>
+				<td valign="top">
+				&nbsp;&nbsp;Combien voulez-vous afficher d'étudiants à la fois?
+				</td><td valign="top">
+				
+				<select name="affiche" onchange="valide('<?=$premier;?>','aff');">
+				<option value="10" <?=($affiche == "10"?"selected":"");?> >10</option>
+				<option value="20" <?=($affiche == "20"?"selected":"");?> >20</option>
+				<option value="50" <?=($affiche == "50"?"selected":"");?> >50</option>
+				<option value="100" <?=($affiche == "100"?"selected":"");?> >100</option>
+				<option value="500" <?=($affiche == "500"?"selected":"");?> >500</option>
+				<option value="all" <?=($affiche == "all"?"selected":"");?> >Tous</option>
+				</select>
+				
+				</td>		
+				<td>&nbsp;&nbsp;</td>
+				<td>Afficher les lettres de l'alphabet: </td>
+				    <td><input TYPE="CHECKBOX" name="afficheAncres" <? echo $afficheAncres ?> onclick="valide('<?=$premier;?>','aff');"></td>
+				
+				</table>
+				<?
+				//Créer les Ancres
+				//On va mettre les lettres qui servent seulement
+				//à la fin on remplacera ***ancres*** par $ancres
+				$ancres="";
+				$ancres_init = "&nbsp;&nbsp;&nbsp;<a href='#top'>haut</a>&nbsp;&nbsp;&nbsp;-&nbsp;&nbsp;&nbsp;***ancres***";
+				echo $ancres_init;
+				?>
+				</td>
+				¬
+			   <?
+			   }
+			   else{
+			   ?>
+			     °<td align="left" valign="top">
+			     <table>
+				<td valign="center">
+				&nbsp;&nbsp;<b>Code Permanent:</b>&nbsp;
+				</td><td valign="top">
+				<input type="text" name="code_etud_new" onkeypress="if (event.keyCode==13){document.cse.action='cse_histo.html?new_code=true&menu_nom=<?=$menu_nom?>';}">
+				&nbsp;&nbsp;&nbsp;&nbsp;<a href="#" onclick="document.cse.action='cse_histo.html?new_code=true&menu_nom=<?=$menu_nom?>';document.cse.submit();">continuer</a>
+				</td>		
+				</table>
+				</td>
+				¬
+			   <?}?>    
+			    
+			       <td align="right" rowspan="2">
+			       
+			    	 </td>
+			    
+			    <?
+			    if (!isset($code_etud))
+			    {
+				    if ($affiche == "all")
+				    {
+				    	$nb_page = "1";
+				   	$page = "1";
+				    }
+				    else
+				    {
+				    	$nb_page = ceil($nb_total / $affiche);
+				   	$page = ceil(($premier + $affiche) / $affiche);
+				    }	    
+				    ?>
+				    	</tr>
+				    	<tr>
+				    	<td align="left" valign="bottom">
+				    	&nbsp;&nbsp;&nbsp;<b>page <?=$page;?> / <?=$nb_page;?></b>
+				    	</td>
+			     <?
+			     }
+			     ?>
+			     </tr></table> 
+			    
+			     <CENTER><P>
+				<TABLE BORDER="1" CELLPADDING="0" cellspacing="0" WIDTH="100%">
+				  <TR bgcolor="#7795C9">
+				    <!--°<TH>Modif</TH>¬-->
+				    <TH onmouseover="this.style.cursor='help'" title="Date du Fichier">Date Fichier</TH>	
+				    <TH onmouseover="this.style.cursor='help'" title="Type de transaction">Type Trans.</TH>	
+				    <TH onmouseover="this.style.cursor='help'" title="Indicateur de rejet">Rejet</TH>	
+				    <TH onmouseover="this.style.cursor='help'" title="Codes permanents du MEQ et de l'UQAC">Code meq(uqac)</TH>	
+				    <TH>Nom,Prénom</TH>
+				    <TH onmouseover="this.style.cursor='help'" title="Date de début des cours">Date debut</TH>
+				    <TH onmouseover="this.style.cursor='help'" title="Date de fin des cours">Date fin</TH>
+				    <TH onmouseover="this.style.cursor='help'" title="Année de la demande">Année</TH>
+				    <TH onmouseover="this.style.cursor='help'" title="Trimestre d'inscription">Trim</TH>
+				    <TH>Code postal MEQ</TH>
+				    <TH onmouseover="this.style.cursor='help'" title="Indicateur avance financière">Av</TH>
+				    <TH onmouseover="this.style.cursor='help'" title="Statut d'identification" >Ident</TH>
+				    <TH onmouseover="this.style.cursor='help'" title="Statut d'études">Statut</TH>	
+				    <TH onmouseover="this.style.cursor='help'" title="Réputé temps plein">rép<br>TP</TH>	
+				    <TH onmouseover="this.style.cursor='help'" title="Programme déclaré au MEQ">Prog MEQ</TH>	
+				    <TH onmouseover="this.style.cursor='help'" title="Type de formation">Type<br>form.</TH>
+				    <TH onmouseover="this.style.cursor='help'" title="Code d'activité">Code<br>activ.</TH>	
+				    <TH onmouseover="this.style.cursor='help'" title="Frais variable ou frais fixe">V<br>F</TH>	
+				    <TH onmouseover="this.style.cursor='help'" title="Nombre de crédits">Nb<br>Créd.</TH>	
+				    <TH onmouseover="this.style.cursor='help'" title="Nombre de crédits maintenus après abandon">Nb.Maint.<br>AB</TH>	
+				    <TH onmouseover="this.style.cursor='help'" title="Date d'effet (valeur du MEQ: date de l'abandon)">Date effet</TH>
+                    <TH onmouseover="this.style.cursor='help'" title="Code Org">Code Org</TH>
+                    <TH onmouseover="this.style.cursor='help'" title="Lieu">Lieu</TH>
+				  </TR>	
+			<?
+			}
+			
+			//Ancres
+			$lettre = $cdperm_meq[$x]{0};
+			if($anc_lettre != $lettre)
+			{
+				
+				if ($afficheAncres)
+				{				
+				echo "<tr bgcolor='#EEEEEE'><td colspan='36'>&nbsp;&nbsp;&nbsp;&nbsp;";
+				echo "<font size='3'><i><b><a name='".$lettre."'>".$lettre."</a>&nbsp;&nbsp;-</b></i></font>";
+				echo $ancres_init;
+				echo "</td></tr>";
+				}
+				else
+					$lettreAncre = "<a name='".$lettre."'></a>";
+				
+				$ancres .= "<a href='#" .$lettre. "'>" .$lettre. "</a>&nbsp;&nbsp;&nbsp;&nbsp;";
+				$anc_lettre = $lettre;
+			} 
+			
+			echo "<tr bgcolor='#FDFBDE' onmouseover=\"this.style.backgroundColor='lightgreen'\" onmouseout=\"this.style.backgroundColor='#FDFBDE'\">";
+			
+			/*** Date du fichier ***/
+			echo '<td valign="top">' . $lettreAncre . ($date_fichier[$x] != "N" ? $date_fichier[$x] : "&nbsp;") . '</td>';				
+			$lettreAncre = "";
+
+			/*** Type de transaction ***/
+			echo '<td valign="top">' . ($type_trans[$x] != "N" ? $type_trans[$x] : "&nbsp;") . '</td>';				
+
+
+			/*** Indicateur de rejet ***/
+			echo '<td valign="top">' . ($ind_rejet[$x] != "N" ? $ind_rejet[$x] : "&nbsp;") . '</td>';				
+
+
+			$cdperm = '';
+			$nom_etud = '';	
+			$prenom_etud = '';
+
+			$sql = "select cdperm, nom_etud, prenom_etud from etudiant where cdperm_meq = '$cdperm_meq[$x]'";
+		     	$sigare->executeSql($sql);
+		     	while ($sigare->recordSuivant()) 
+		     	{
+				$cdperm = $sigare->Record["cdperm"];
+				$nom_etud = $sigare->Record["nom_etud"];	
+				$prenom_etud = $sigare->Record["prenom_etud"];
+			}	
+			
+			/*** Codes permanents du MEQ et de l'UQAC ***/
+			/* hyperlien sur cp : historique des fichiers exportés */
+			echo '<td valign="top">' . '<a href="javascript:fenetre(\'cse_histo.html?code_etud=' . $cdperm_meq[$x] . '\')"' . ' title="Voir les exportations précédentes de l\'étudiant"  >' . $cdperm_meq[$x] . '(' .  substr($cdperm,10,2) . ")</td>";
+			
+			/*** Nom,Prénom ***/
+			echo '<td valign="top">' . trim($nom_etud) . ', ' . trim($prenom_etud) . '</td>';				
+			
+			/*** Date de début des cours ***/
+			echo '<td valign="center">';
+			echo (trim($date_deb_crs[$x]) == '' ? '&nbsp;' : substr($date_deb_crs[$x],6,2).'/'.substr($date_deb_crs[$x],4,2).'/'.substr($date_deb_crs[$x],2,2));
+			echo '</td>';
+			
+			/*** Date de fin des cours ***/
+			echo '<td valign="center">';
+			echo (trim($date_fin_crs[$x]) == '' ? '&nbsp;' : substr($date_fin_crs[$x],6,2).'/'.substr($date_fin_crs[$x],4,2).'/'.substr($date_fin_crs[$x],2,2));
+			echo '</td>';
+
+			/*** Année de la demande ***/
+			echo '<td>' .$annee[$x].'</td>';
+			
+			/*** Trimestre d'inscription ***/
+			if ($trimestre[$x] == 'AU') $no_session = substr($date_deb_crs[$x],0,4) . '3';
+			if ($trimestre[$x] == 'HI') $no_session = substr($date_deb_crs[$x],0,4) . '1';
+			if ($trimestre[$x] == 'ET') $no_session = substr($date_deb_crs[$x],0,4) . '2';
+			echo '<td valign="center">' . '<a href="javascript:fenetre(\'../liste_cours_etud.html?session=' . $no_session . '&cdperm=' . $cdperm . '&annul=1\')"' . ' title="Voir les cours de l\'étudiant au trimestre: ' . $no_session. ')">' .$trimestre[$x]. '</td>';
+			
+			/*** Code postal MEQ ***/
+			echo '<td valign="center">' . $code_postal_meq[$x] . '</td>';				
+					
+			/*** Indicateur avance financière ***/
+			echo '<td valign="center">';
+			echo (trim($ind_avance_fin[$x]) == '' || trim($ind_avance_fin[$x]) == 'N' ? '&nbsp;' : $ind_avance_fin[$x]);
+			echo '</td>';
+			
+			if ($statut_etud[$x] != '  ')
+			{	
+				//pour la validation et l'enregistrement
+				echo "<input type='hidden' name='cdperm[]' value='" . $cdperm_meq[$x] . "'>\n";
+				
+				
+				/*** statut d'identification ***/
+				
+				$desc_ident_cse = array("E"=>"En appréciation","N"=>"Non trouvé","b"=>"Pour forcer la valeur à blanc"); //tableau contenant les statut d'identification
+				
+				echo '<td ';
+				if (trim($desc_ident_cse[$statut_ident[$x]]) != "")
+					echo 'onmouseover="this.style.cursor=\'help\'" title="' .$desc_ident_cse[$statut_ident[$x]]. '"';
+				elseif(trim($statut_ident[$x]) != "")
+					echo 'onmouseover="this.style.cursor=\'help\'" title=" ???? "';
+				echo '>';
+				echo (trim($statut_ident[$x])== '' ? '&nbsp;' : $statut_ident[$x]);
+				echo '</td>';
+				
+								
+				echo '<td ';
+				if (trim($desc_sta_cse[$x]) != "")
+					echo 'onmouseover="this.style.cursor=\'help\'" title="' .trim($desc_sta_cse[$x]). '"';
+				elseif(trim($statut_etud[$x]) != "")
+					echo 'onmouseover="this.style.cursor=\'help\'" title=" ???? "';
+				echo '>';
+				
+				echo (trim($statut_etud[$x])=='')?'&nbsp;':$statut_etud[$x];
+				echo '</td>';
+				
+				/*** Réputé temps plein ***/
+				echo '<td>';				
+				echo (trim($reput_tplein[$x]) == '' || trim($reput_tplein[$x]) == 'N' ? '&nbsp;' : $reput_tplein[$x]);
+				echo '</td>';
+
+				
+				/*** Programme déclaré au MEQ ***/
+				echo '<td ';
+				if (trim($desc_prog_meq[$x]) != "")
+					echo 'onmouseover="this.style.cursor=\'help\'" title="' .trim($desc_prog_meq[$x]). '"';
+				elseif(trim($code_prog_meq[$x]) != "")
+					echo 'onmouseover="this.style.cursor=\'help\'" title=" ????? "';
+				echo '>';
+			
+				echo (trim($code_prog_meq[$x])=='')?'&nbsp;':$code_prog_meq[$x];
+				echo '</td>';
+				
+				
+				/*** Type de formation ***/
+				echo '<td ';
+				if (trim($desc_form_cse[$x]) != "")
+					echo 'onmouseover="this.style.cursor=\'help\'" title="' .trim($desc_form_cse[$x]). '"';
+				elseif(trim($type_formation[$x]) != "")
+					echo 'onmouseover="this.style.cursor=\'help\'" title=" ?? "';
+				echo '>';
+								
+				echo (trim($type_formation[$x])=='')?'&nbsp;':$type_formation[$x];
+				echo '</td>';
+				
+				
+				/*** Code d'activité ***/
+				echo '<td ';
+				if (trim($desc_act_cse[$x]) != "")
+					echo 'onmouseover="this.style.cursor=\'help\'" title="' .trim($desc_act_cse[$x]). '"';
+				elseif(trim($code_activite[$x]) != "")
+					echo 'onmouseover="this.style.cursor=\'help\'" title=" ?? "';
+				echo '>';
+				
+				echo (trim($code_activite[$x])=='')?'&nbsp;':$code_activite[$x];
+				echo '</td>';
+					
+				/*** Frais variable ou frais fixe ***/
+				echo '<td>';				
+				echo (trim($ind_frais_scol[$x])=='')?'&nbsp;':$ind_frais_scol[$x];
+				echo '</td>';
+
+				
+				/*** Nombre de crédits ***/
+				
+				echo '<td>';	
+				echo (trim($nb_unit_crs[$x])=='')?'&nbsp;':$nb_unit_crs[$x];
+				echo '</td>';
+				
+				
+				/*** Nombre de crédits maintenus après abandon ***/
+				
+				echo '<td>';
+				echo (trim($nb_unit_maint_ab[$x])=='')?'&nbsp;':$nb_unit_maint_ab[$x];
+				echo '</td>';
+				
+				$y++;
+			}
+			
+			/*** Date d'effet ***/
+			echo '<td valign="center">';
+			echo (trim($date_effet[$x]) == "" ? '&nbsp;' : substr($date_effet[$x],6,2).'/'.substr($date_effet[$x],4,2).'/'.substr($date_effet[$x],2,2));
+			echo '</td>';
+            
+            switch($code_org[$x]) {
+                case '978003':
+                    $sql = "SELECT * FROM bilan_sess_prog LEFT JOIN lieu ON lieu.code_lieu = bilan_sess_prog.code_lieu WHERE cdperm = '". $cdperm ."' AND no_session = '". $no_session[$x] ."' AND bilan_sess_prog.code_lieu != '00' AND bilan_sess_prog.code_lieu != '10';";
+                    $nom_lieu = "Chicoutimi";
+                    break;
+                case '97803B':
+                    $sql = "SELECT * FROM bilan_sess_prog LEFT JOIN lieu ON lieu.code_lieu = bilan_sess_prog.code_lieu WHERE cdperm = '". $cdperm ."' AND no_session = '". $no_session[$x] ."' AND bilan_sess_prog.code_lieu != '20';";
+                    $nom_lieu = "Alma";
+                    break;
+                case '97803C':
+                    $sql = "SELECT * FROM bilan_sess_prog LEFT JOIN lieu ON lieu.code_lieu = bilan_sess_prog.code_lieu WHERE cdperm = '". $cdperm ."' AND no_session = '". $no_session[$x] ."' AND bilan_sess_prog.code_lieu != '30';";
+                    $nom_lieu = "St-Félicien";
+                    break;
+                case '97803D':
+                    $sql = "SELECT * FROM bilan_sess_prog LEFT JOIN lieu ON lieu.code_lieu = bilan_sess_prog.code_lieu WHERE cdperm = '". $cdperm ."' AND no_session = '". $no_session[$x] ."' AND bilan_sess_prog.code_lieu != '50';";
+                    $nom_lieu = "Sept-Iles";
+                    break;
+                case '97803E':
+                    $sql = "SELECT * FROM bilan_sess_prog LEFT JOIN lieu ON lieu.code_lieu = bilan_sess_prog.code_lieu WHERE cdperm = '". $cdperm[$x] ."' AND no_session = '". $no_session[$x] ."' AND bilan_sess_prog.code_lieu != 'N0' AND bilan_sess_prog.code_lieu != 'N1';";
+                    $nom_lieu = "NAD";
+                    break;
+				case '97803G':
+                    $sql = "SELECT * FROM bilan_sess_prog LEFT JOIN lieu ON lieu.code_lieu = bilan_sess_prog.code_lieu WHERE cdperm = '". $cdperm ."' AND no_session = '". $no_session[$x] ."' AND bilan_sess_prog.code_lieu != 'S';";
+                    $nom_lieu = "Sherbrooke NAD";
+                    break;
+                case '97803F':
+	               $sql = "SELECT * FROM bilan_sess_prog LEFT JOIN lieu ON lieu.code_lieu = bilan_sess_prog.code_lieu WHERE cdperm = '". $cdperm[$x] ."' AND no_session = '". $no_session[$x] ."' AND bilan_sess_prog.code_lieu NOT IN ('70','7A','7B','7C','7D','7E','7F','7G','7H','7I','7J','7K','7L','7M','7N','7O');";
+	               $nom_lieu = "INSA";
+	                break;
+	            default:
+	                $sql = "SELECT * FROM bilan_sess_prog LEFT JOIN lieu ON lieu.code_lieu = bilan_sess_prog.code_lieu WHERE cdperm = '". $cdperm[$x] ."' AND no_session = '". $no_session[$x] ."';";
+	                break;
+            }
+            $sigare->executeSql($sql);
+            $ct=0;
+            
+            while ($sigare->recordSuivant()) 
+            {
+                $ct++;
+                $nom_lieu = $sigare->Record["desc_lieu"];
+            }	
+            
+            
+            echo '<td valign="center" '. ($ct != 0 ? 'bgcolor="red"' : '') .' nowrap>';
+            echo $code_org[$x];
+            echo '</td>';
+            
+            echo '<td valign="center" '. ($ct != 0 ? 'bgcolor="red"' : '') .' nowrap>';
+            echo $nom_lieu;
+            echo '</td>';
+			echo '</tr>';
+			
+			$x++;
+	     	};
+	     	
+	     	$dernier = $x;
+	     	?>
+	     	
+    	     	</TABLE></CENTER>
+	     	
+	     	<?
+	     	if (isset($code_etud))
+	     		echo '<input type="hidden" name="code_etud" value="' . $code_etud . '">';
+	     	?>
+	     	
+	     	 °
+	     	 <br>
+		 <br>
+		 <center>
+		 <?if ($premier > 0 && !isset($code_etud)){?>
+		 	<input type="button" name="precedent" value="<- Precedent" onclick="valide('<?=$premier?>','prec');">
+		 	&nbsp;&nbsp;
+		 <?
+		 }
+		 
+		 $_SESSION["acces"] = 0;
+			
+	     	 if ($dernier < $nb_total && $dernier != "" && !isset($code_etud)){
+	     	 ?>
+	     		&nbsp;&nbsp;
+	     		<input type="button" name="suivant" value="  Suivant ->  " onclick="valide('<?=$premier?>','suiv');">
+	     	 <?}?>
+	     	
+	     	 </center>
+	     	 ¬
+	     
+	     	</form>
+<?
+}
+// Si il y a une erreur
+else
+	include ($msg_erreur);
+?>
+<script language='javascript'>
+fermeFenetre();
+</script>
+
+<a name='bas'>&nbsp;&nbsp;nb. occurences:</a><?=$nb_occ;?>
+
+<?  
+ 	
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+echo '<br>' . $ancres_init;
+
+//fermer les bases de données
+include ($ferme_base);
+
+
+
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+
+//NE PAS inclure les fichiers importants apres le footer
+//include($fin_page);
+
+$chaine = ob_get_contents();
+$ancres .= "-&nbsp;&nbsp;&nbsp;<a href='#bas'>bas</a>";
+$chaine = str_replace("***ancres***",$ancres,$chaine);
+$chaine = eregi_replace("°","",$chaine);
+$chaine = eregi_replace("¬","",$chaine);
+ob_end_clean();
+echo $chaine;
+
+// Impression de l'output
+ob_end_flush();
+?>

@@ -1,0 +1,262 @@
+<?php
+/********************************************************************************
+crée le : 15/05/2012
+par : Patrice Belley et Samuel Tremblay
+
+Passerelle de remboursement Siga3 (Admissions) > lotscoladm.dat
+
+MODIFICATIONS : 
+
+2014-11-13 (PB) Le montant total n'était plus bon avec les montants variables pour chaque étudiant maintenant possible
+2014-09-16 (PB) Permettre une flexibilité pour le montant à rembourser (Inscrit dans le fichier d'importation)
+2014-09-03 (PB) Standardiser et améliorer les passerelles de remboursement Siga3
+
+*********************************************************************************/
+
+/************************************************************************************
+	Paramètres initiaux
+*************************************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchc=false;
+$besoinSigare=1;
+
+/* on rend locales les variables globales*/
+$type=$_REQUEST["type"];
+
+//titre et lien de la page
+$titrePage="Passerelle de remboursement Siga3 (Admissions)";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+$_SESSION['case_submit'] = $_POST["sender"];
+?>
+
+<SCRIPT LANGUAGE="JavaScript">
+	function form_submit(parametre){
+		document.form1.sender.value = parametre;
+		document.form1.submit();
+	}
+	
+	function btn_creer_fichier(){
+		form_submit("Executer");
+	}
+</SCRIPT>
+
+<?php
+if ($_SESSION['case_submit'] == "Executer")
+{
+	if(isset($_FILES["userfile"])) 
+	{ 
+		if($_FILES["userfile"]["size"]>0) 
+		{ 
+			$savefile= "../Fichiers/remboursement.txt"; 
+			$temp = $_FILES["userfile"]["tmp_name"];
+			if(move_uploaded_file($temp, $savefile))
+			{
+				Creer_Fichier_lotscoladm();
+				if (file_exists("/ln/".$env_name."/data/transfer/siga3/lotscoladm.dat"))
+				{
+					send_mail("srf-cap@uqac.ca",$_SESSION['nb_cheques'] . " chèque(s) de remboursement Siga3 (Admissions) totalisant " . $_SESSION['montant_total']. "$ sont prêt(s) à être importé(s) et imprimé(s) avec le système Siga3.","Passerelle remboursement admission - SIGA3",'Bureau_Registraire@uqac.ca','SIGA3');
+					$_SESSION['export'] = true;
+				}
+			}
+		}
+	}
+}
+
+function Creer_Fichier_lotscoladm()
+{
+	global $sigare;
+	global $env_name;
+	$_SESSION['export'] = false;
+	
+	$_SESSION['affichage'] = "<TABLE border=1>";
+	$_SESSION['affichage'] .= "<TR>";
+	$_SESSION['affichage'] .= "<TH>Code permanent</TH>";
+	$_SESSION['affichage'] .= "<TH>Nom</TH>";
+	$_SESSION['affichage'] .= "<TH>Prénom</TH>";
+	$_SESSION['affichage'] .= "<TH>Adresse</TH>";
+	$_SESSION['affichage'] .= "<TH>Ville</TH>";
+	$_SESSION['affichage'] .= "<TH>Code postal</TH>";
+	$_SESSION['affichage'] .= "<TH>Montant</TH>";
+	$_SESSION['affichage'] .= "<TH>Hors-Canada</TH>";
+	$_SESSION['affichage'] .= "</TR>";
+	
+	$fichier_Siga3 = fopen("/ln/".$env_name."/data/transfer/siga3/lotscoladm.dat", 'w+');
+	
+	//Ouvre le fichier et retourne un tableau contenant une ligne par élément
+	$lignes = file("../Fichiers/remboursement.txt");
+	//On parcourt le tableau et on affiche le contenu de chaque ligne
+	$_SESSION['nb_cheques'] = 0;
+	$_SESSION['horscanada'] = 0;
+	$_SESSION['montant_total'] = 0;
+	
+	foreach ($lignes as $ligneNumber => $ligneContenu)
+	{
+		//$cdperm = trim($ligneContenu);
+		//Lecture du code permanent et du montant contenus dans le fichier d'importation et séparés par un ;
+		$cdperm = substr($ligneContenu,0,12);
+		$montant = substr($ligneContenu,13,2);
+			
+		$sql = "select code_pos_etud, nom_etud, prenom_etud, adr_etud_1, adr_etud_2,code_munic
+		        from etudiant
+		        where cdperm = '$cdperm'";
+		$sigare->executeSql($sql);
+		
+		while($sigare->recordSuivant())
+		{
+			$_SESSION['affichage'] .= "<TR>";
+			$_SESSION['affichage'] .= "<TD>".$cdperm."</TD>";
+			$_SESSION['affichage'] .= "<TD>".$sigare->Record['nom_etud']."</TD>";
+			$_SESSION['affichage'] .= "<TD>".$sigare->Record['prenom_etud']."</TD>";
+			$_SESSION['affichage'] .= "<TD>".$sigare->Record['adr_etud_1']."</TD>";
+			$_SESSION['affichage'] .= "<TD>".$sigare->Record['adr_etud_2']."</TD>";
+			$_SESSION['affichage'] .= "<TD>".$sigare->Record['code_pos_etud']."</TD>";
+			$_SESSION['affichage'] .= "<TD>".$montant."</TD>";
+			
+			if($sigare->Record['code_munic'] == "00003"){
+				$_SESSION['horscanada'] = $_SESSION['horscanada'] + 1;
+				$_SESSION['affichage'] .= "<td><center><b><font color='red'>*</font></b></center></td></tr>";
+			}
+			else{
+				$_SESSION['nb_cheques'] = $_SESSION['nb_cheques'] + 1;
+				//Calculer le montant total selon les montants de chaque remboursement maintenant variable
+				$_SESSION['montant_total'] = $_SESSION['montant_total'] + $montant;
+				$_SESSION['affichage'] .= "<td></td></tr>";
+			
+				//fwrite($fichier_Siga3, '0000003000CAD');
+				fwrite($fichier_Siga3, '000000' . $montant . '00CAD');
+				fwrite($fichier_Siga3, date("Ymd"));
+				fwrite($fichier_Siga3, 'REMB ADM REGIST               ');
+				fwrite($fichier_Siga3, $sigare->Record['nom_etud']);
+				fwrite($fichier_Siga3, ' ');
+				fwrite($fichier_Siga3, $sigare->Record['prenom_etud']);
+				$nom_prenom_espaces = 80 - strlen($sigare->Record['nom_etud'] . " " . $sigare->Record['prenom_etud']);
+				for($i=0;$i < $nom_prenom_espaces;$i++) 
+					fwrite($fichier_Siga3, ' '); 
+				fwrite($fichier_Siga3, $cdperm);
+				fwrite($fichier_Siga3, '        ');
+				fwrite($fichier_Siga3, $sigare->Record['adr_etud_1']);
+				$adr_etud_1_espaces = 80 - strlen($sigare->Record['adr_etud_1']);
+				for($i=0;$i < $adr_etud_1_espaces;$i++) 
+					fwrite($fichier_Siga3, ' '); 
+				fwrite($fichier_Siga3, $sigare->Record['adr_etud_2']);
+				$adr_etud_2_espaces = 40 - strlen($sigare->Record['adr_etud_2']);
+				for($i=0;$i < $adr_etud_2_espaces;$i++) 
+					fwrite($fichier_Siga3, ' '); 
+				fwrite($fichier_Siga3, $sigare->Record['code_pos_etud']);
+				fwrite($fichier_Siga3, '    QC                                      CANADA                                  144001      001     1       4104        47100       00000000');
+				fwrite ($fichier_Siga3, "\r\n");
+			}
+		}
+	}
+	$_SESSION['affichage'] .= "</table>";
+	if($_SESSION['horscanada'] > 0)
+		$_SESSION['affichage'] .= "<br/><font color='red'>* Étudiant hors-Canada : Le remboursement par chèque n'est pas possible. Veuillez compléter un formulaire de rapport de dépenses pour qu'il soit effectué via une traite.</font>";
+
+	fclose($fichier_Siga3);
+}
+
+function send_mail($to, $body, $subject, $fromaddress, $fromname)
+{
+	$message_html=$body;
+
+	//GENERE LA FRONTIERE DU MAIL ENTRE TEXTE ET HTML
+	//-----------------------------------------------
+	
+	$frontiere = '-----=' . md5(uniqid(mt_rand()));
+	
+	//-----------------------------------------------
+	//HEADERS DU MAIL
+	//-----------------------------------------------
+	    
+	//Headers communs                                                                      
+	$headers .= "From: ".$fromname."<".$fromaddress.">"."\r\n";                              
+	$headers .= "Reply-To: ".$fromname."<".$fromaddress.">"."\r\n";                          
+	//Deuxième précision pour les reply                                                    
+	$headers .= "Return-Path: ".$fromname."<".$fromaddress.">"."\r\n";                                               
+                                                                                       
+	//Boundry pour séparer et les headers Multitype                                        
+	$headers .= 'MIME-Version: 1.0'."\r\n";                                                  
+	$headers .= 'Content-Type: multipart/mixed; boundary="' . $frontiere . '"';
+
+	//-----------------------------------------------
+	//MESSAGE HTML
+	//-----------------------------------------------
+	                
+	$message .= '--' . $frontiere . "\n";
+	$message .= 'Content-Type: text/html; charset="iso-8859-1"' . "\n";
+	$message .= 'Content-Transfer-Encoding: binary' . "\n\n";
+	$message .= $message_html . "\n\n";
+	
+  	//Envoi du mail
+  	$mail_sent = mail($to, $subject, $message, $headers);
+ 
+}
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+?>
+<h2 align="center"><?=$titrePage;?></h2>
+
+<form name="form1" action="remboursement.html" method="POST" ENCTYPE="multipart/form-data">
+	<input type="hidden" name="sender" id= "sender" value= "">
+	<h3>1. Sélectionner votre fichier de code permanent : <input type="file" name="userfile" size="40"></h3>
+	<I>
+	- Extension (.txt)<BR>
+	- 1 code permanent par ligne<BR>
+	- Suivi du montant à rembourser (30)<BR>
+	- Séparé par un point-virgule (;)<BR>
+	- Exemple : TEST99999999;30
+  </I>
+	<h3>2. Effectuer le traitement et le transfert de fichier à Siga3 : <input type="button" value="Cliquez ici" onClick="form_submit('Executer');"></h3>
+	<?
+	if($_SESSION['nb_cheques'] > 0 || $_SESSION['horscanada'] > 0){
+		echo $_SESSION['affichage'];
+	}
+	if($_SESSION['nb_cheques'] > 0 && $_SESSION['export'] == true){
+		echo $nb_cheques . " chèque(s) de remboursement Siga3 (Admissions) totalisant " . $_SESSION['montant_total']. "$ sont prêts à être importé(s) et imprimé(s) avec le système Siga3.";
+	}
+	?>
+	
+</TABLE>
+</form>
+
+<?php
+/************************************************************************************
+	Fin de la page
+*************************************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

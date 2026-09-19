@@ -1,0 +1,66 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. ouv_fer_port.
+*>********************************************************************
+*>*PERMET D'OUVRIR OU DE FERMER LE PORT DE L'IMPRIMANTE 
+*>* pour l'impression des recus de remboursement de fonds de depannage
+*>* aussi pour les relevés d'inscription
+*>********************************************************************
+ENVIRONMENT DIVISION.
+DATA DIVISION.
+
+WORKING-STORAGE SECTION.
+exec sql include sqlca end-exec.
+exec sql begin declare section end-exec.
+exec sql end declare section end-exec.
+
+LINKAGE SECTION.
+	01 OPERATION	PIC X(1).
+
+PROCEDURE DIVISION USING OPERATION.
+
+DEBUT SECTION.
+000-DEBUT.
+
+*>*	OPERATION:
+*>*	ouvrir:  O  ou  P
+*>*	fermer:  F  ou  G
+*>*	21 lignes/pages sur HP: <ESC>@<ESC>C^U  :  L
+
+
+*>*	ouvrir
+	IF OPERATION = 'O'
+	THEN
+		CALL "SYSTEM" using "vtprint -o"
+	END-IF.
+
+	IF OPERATION = 'P'
+	THEN
+		CALL "SYSTEM" using "vtprint -p"
+	END-IF.
+
+*>*	fermer
+	IF OPERATION = 'F'
+	THEN
+		CALL "SYSTEM" using "vtprint -f"
+	END-IF.
+
+	IF OPERATION = 'G'
+	THEN
+		CALL "SYSTEM" using "vtprint -g"
+	END-IF.
+
+	IF OPERATION = 'X'
+	THEN
+		CALL "SYSTEM" using "vtprint -x"
+	END-IF.
+
+*>*	21 lignes/pages
+	IF OPERATION = 'L'
+	THEN
+		CALL "SYSTEM" using "vtprint -l"
+	END-IF.
+
+	EXIT PROGRAM.
+
+END PROGRAM ouv_fer_port.
+

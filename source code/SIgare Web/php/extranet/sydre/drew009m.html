@@ -1,0 +1,360 @@
+<?php
+/*Description: enregistrement des données du formulaire d'entrée des commentaires (drew009.html)*/
+
+ob_start();
+include("../config/config.php");
+include ($fonctions_dre);
+include($request_var); 	//récupération des variables de session
+$besoinSigare=1;
+
+$pageAImprimer=false;
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+// Adresse pour obtenir le niveau supérieur
+$Niveau_Sup = "";
+
+// Adresse pour actualiser la page
+$url_actualise = "drew009m.html?" . $QUERY_STRING;
+
+if ($type != "module")
+{
+	// Fichier de verification de l'integrité de l'utilisateur et de la BD
+	include ($verif_cours);
+	
+
+	
+
+	$table_ses_ferm_notes = "dre_notes_intermediaires";
+	$table_ses_ferm_equipes = "dre_col_resu_equipe";
+	$table_ses_ferm_membres = "dre_membre_equipe";
+	
+	           
+	// Vérifie s'il s'agit d'un commentaire personnel ou d'un commentaire d'équipe
+	if (isset($cdperm))
+		$type = "perso";
+	else if (isset($no_colonne))
+		$type = "equipe";
+	else
+		$type = "groupe";
+
+}   
+
+//********************************************************************************
+//* 				Paramètres initiaux pour commentaire personnel 			     *
+//********************************************************************************
+
+// Si il s'agit d'un commentaire personnel
+if ($type == "perso")
+{
+	// Titre de la page
+	$titrePage="Enregistrement du commentaire personnel";
+
+	// Vérification du vieu commentaire
+	$Modification = false;
+	$sql = "select cdperm, commentaire_personnel ".
+    	   "from dre_info_etud ".
+	       "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+    	   "and cdperm = '$cdperm'";
+       
+	$sigare->executeSql($sql);
+	$sigare->recordSuivant();
+
+	$vieu_commentaire = $sigare->Record["commentaire_personnel"];
+	$new_commentaire = trim($commentaire_personnel);
+	
+	// Enregistrements des données
+	if ($sigare->Record["cdperm"] != "")
+	{
+   		if ($vieu_commentaire != $new_commentaire)
+        {
+   	    	$sql = "update dre_info_etud ".
+            	   "set commentaire_personnel = '". ereg_replace("'","''", $new_commentaire) ."' ".
+   	   			   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+      				   "and cdperm = '$cdperm'";
+       		$sigare->executeSql($sql);
+   	       	$Modification = true;
+       	}
+	}	
+	else
+	{
+		if ($new_commentaire != "")
+	    {
+		 	$sql = "insert into dre_info_etud ".
+    			   "(no_session, sigle_cours, grp_cours, cdperm, commentaire_personnel, cd_exclure_moy) ".
+				   "values ('$session1', '$sigle', '$groupe', '$cdperm', '". ereg_replace("'","''", $new_commentaire) ."', '')";
+	       	$sigare->executeSql($sql);
+    	    $Modification = true;    	
+	    }
+	}
+}
+
+
+//********************************************************************************
+//* 				Paramètres initiaux pour commentaire d'équipe 			     *
+//********************************************************************************
+
+// Si il s'agit d'un commentaire d'équipe
+else if ($type == "equipe")
+{
+	// Titre de la page
+	$titrePage="Entrée d'un commentaire d'équipe";
+
+	// Vérification du vieu commentaire
+	$Modification = false;
+	$sql = "select no_equipe, commentaire_equipe ".
+    	   "from ". $table_ses_ferm_equipes ." ".
+	       "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+    	   "and no_colonne = '$no_colonne' and no_equipe = '$no_equipe'";
+       
+	$sigare->executeSql($sql);
+	$sigare->recordSuivant();
+
+	$vieu_commentaire = $sigare->Record["commentaire_equipe"];
+	$new_commentaire = trim($commentaire_personnel);
+    
+	// Enregistrements des données
+    if ($vieu_commentaire != $new_commentaire)
+	{
+       	$sql = "update ". $table_ses_ferm_equipes ." ".
+	       	   "set commentaire_equipe = '". ereg_replace("'","''", $new_commentaire) ."' ".
+    		   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ".
+       		   "and no_colonne = '$no_colonne' and no_equipe = '$no_equipe'";
+	    $sigare->executeSql($sql);
+    	$Modification = true;
+  	}
+}
+
+//********************************************************************************
+//* 				Paramètres initiaux pour commentaire de groupe 			     *
+//********************************************************************************
+
+// Si il s'agit d'un commentaire de groupe
+else if ($type == "groupe")
+{
+	// Titre de la page
+	$titrePage="Entrée d'un commentaire de groupe";
+
+	// Vérification du vieu commentaire
+	$Modification = false;
+	$sql = "select commentaire_actv ".
+    	   "from dre_param_actv ".
+	       "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ";
+       
+	$sigare->executeSql($sql);
+	$sigare->recordSuivant();
+
+	$vieu_commentaire = $sigare->Record["commentaire_actv"];
+	$new_commentaire = trim($commentaire_personnel);
+    
+	// Enregistrements des données
+    if ($vieu_commentaire != $new_commentaire)
+	{
+       	$sql = "update dre_param_actv ".
+	       	   "set commentaire_actv = '". ereg_replace("'","''", $new_commentaire) ."' ".
+    		   "where no_session = '$session1' and sigle_cours = '$sigle' and grp_cours = '$groupe' ";
+	    $sigare->executeSql($sql);
+    	$Modification = true;
+  	}
+}
+
+//********************************************************************************
+//* 				Paramètres initiaux pour commentaire module		     *
+//********************************************************************************
+
+if ($type == "module")
+{
+	// Titre de la page
+	$titrePage="Enregistrement du commentaire du module";
+
+	// Vérification du vieu commentaire
+	$Modification = false;
+	$sql = "select cdperm, comment_module ".
+    	       "from comment_modules ".
+	       "where cdperm = '$cdperm'";
+       
+	$sigare->executeSql($sql);
+	$sigare->recordSuivant();
+
+	$vieu_commentaire = trim($sigare->Record["comment_module"]);
+	$new_commentaire = trim($commentaire_personnel);
+	
+	// Enregistrements des données
+	if ($sigare->Record["cdperm"] != "")
+	{
+   		if ($vieu_commentaire != $new_commentaire)
+	        {
+	        	if ($new_commentaire == "")
+	        		$date_avis = ", date_dern_avis = '' ";
+	        	else
+	        		$date_avis = ", date_dern_avis = 'now' "; 
+	        	
+	   	    	$sql = "update comment_modules ".
+	            	   "set comment_module = '". ereg_replace("'","''", $new_commentaire) ."' ". $date_avis .
+	   	   	   "where cdperm = '$cdperm'";
+	       		$sigare->executeSql($sql);
+	   	       	$Modification = true;
+	       	}
+	}	
+	else
+	{
+		if ($new_commentaire != "")
+	    {
+		 	$sql = "insert into comment_modules ".
+    			   "(cdperm, comment_module, date_dern_avis) ".
+				   "values ('$cdperm', '". ereg_replace("'","''", $new_commentaire) ."', 'now')";
+	       	$sigare->executeSql($sql);
+    	    $Modification = true;    	
+	    }
+	}
+}
+?>
+
+<HTML>
+<HEAD>
+<TITLE><? echo $titrePage ?></TITLE>
+<LINK REL='StyleSheet' TYPE='text/css' HREF='<? echo $fic_css ?>'>
+<script language="Javascript">
+
+<?
+if ($type != "groupe")
+{
+?>
+function changeImages() 
+{
+	if (opener.preloadFlag == true) 
+    {
+		for (var i=0; i<changeImages.arguments.length; i+=2)
+        {
+			opener.document.ENTETE[changeImages.arguments[i]].src = changeImages.arguments[i+1];
+        }
+	}
+}
+<?
+}
+?>
+
+</script>
+
+
+<?
+//********************************************************************************
+//* 							Body de la page  							     *
+//********************************************************************************
+?>
+
+<BODY BGCOLOR="#FDFBDE" BACKGROUND="" TEXT="#000000" LINK="#762C37" VLINK="#0117A1" ALINK="#0117A1">
+
+<!-- Affichage de la barre de titre -->
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+<? 
+	if ($type == "perso" || $type == "module") 
+    { 
+?>
+		<div align="center"><B><? echo $titrePage ?><br>pour <? echo $prenom ." ". $nom ." (". $cdperm .")" ?></B></div>
+<?
+	}
+    else if ($type == "equipe")
+    {
+?>
+		<div align="center"><B>Commentaire à l'équipe #<? echo $no_equipe ?></B></div>
+<?
+	}
+    else if ($type == "groupe")
+    {
+?>
+		<div align="center"><B>Commentaire adressé au groupe</B></div>
+<?
+	}
+?>
+
+<div align="center"><IMG SRC="<?=$url_img;?>2ebot.gif" HEIGHT=11 WIDTH=100% BORDER=0></div>
+
+<!-- Menu d'option -->
+<TABLE BORDER=1 CELLSPACING=1 cellpadding=3>
+<TR>
+<?
+	// Si il y a un niveau supérieur
+    if ($Niveau_Sup != "")
+    {
+?>
+	<Td BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+		&nbsp;&nbsp;
+    	<A HREF="<? echo $Niveau_Sup; ?>">
+    		<IMG SRC="<?=$url_img;?>retour.gif" HEIGHT=16 WIDTH=22 BORDER=0 ALIGN="CENTER" ALT="Niveau supérieur">
+	    </A>
+    	&nbsp;&nbsp;
+	</Td>
+<?
+	}
+?>
+	<Td BGCOLOR="<? echo $Couleur_Menu ?>" NOWRAP>
+        <A HREF="<? 
+        	    if ($type == "perso") 
+                    	echo "drew009.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 ."&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&cdperm=". $cdperm ."&ligne=". $ligne;
+                    else if ($type == "equipe") 
+                    	echo "drew009.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 ."&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&no_colonne=". $no_colonne ."&no_equipe=". $no_equipe ."&ligne=". $ligne;
+                    else if ($type == "groupe") 
+                    	echo "drew009.html?session=". $session ."&genre=". $genre ."&noDept=". $noDept ."&session1=". $session1 ."&sigle=". $sigle ."&groupe=". $groupe ."&order=". $order ."&typeListe=". $typeListe ."&de=". $de ."&ligne=". $ligne;
+                    else if ($type == "module") 
+                    	echo "drew009.html?session=". $session ."&cdperm=". $cdperm ."&type=". $type. "&codeProg=". $codeProg. "&module=". $module. "&order=". $order;
+		 ?>  
+                 ">          
+        	<img src="<?=$url_img;?>actualiser.gif" border="0" width="17" height="19" alt="Actualisation de la page">
+        	</A>&nbsp;&nbsp;
+  	</Td> 
+</TR>
+</TABLE>
+
+<? 
+if ($Modification)
+{
+	$erreur = 4;
+	
+	if ($type != "groupe" && $type != "module")
+	{
+?>
+		<script language="javascript">
+<?
+		if ($new_commentaire == "")
+    		echo "changeImages('commentaire".$ligne."', '" .$url_img. "pas_commentaires.gif')"; 
+	    else
+    		echo "changeImages('commentaire".$ligne."', '" .$url_img. "commentaires.gif')";
+?>
+		</script>
+<?
+	}
+	if ($type == "module")
+	{
+		?>
+		<script language="javascript">
+		window.opener.location.href='<?=$url_app;?>doss_etud/liste_etud_difficulte.html?session=<?=$session?>&codeProg=<?=$codeProg?>&ordre=<?=$order?>&module=<?=$module?>';
+		</script>
+		<?
+	}
+}
+else
+	$erreur = 5;
+	
+include ($msg_erreur);
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//enlever le menu
+$chaine = ob_get_contents();
+$chaine = eregi_replace("°([^¬]*)¬","",$chaine);
+ob_end_clean();
+echo $chaine;
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

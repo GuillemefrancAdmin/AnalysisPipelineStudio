@@ -1,0 +1,385 @@
+<?
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+ob_start();
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinSigareBiq=1;
+
+//titre et lien de la page
+$titrePage="Appréciation de la qualité de l'enseignement";
+
+// Inclure le header
+$fic_css_section = $fic_css_biq;
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+include($c_gestion_erreurs);
+require_once($fonctions_eva);
+require_once($fonctions_sigare);
+
+//Appel la fonction pour décoder l'url 
+base64_param($_GET["param"]);
+
+$en_session = "";
+
+$params = $_GET;
+
+$code_usager = $_SESSION["matricule"];
+if(!empty($params))
+{	
+   $trimestre 		= $params["trm"];
+   $questionnaire 	= $params["tea"];
+   $cycle			= $params["cyc"];
+   $code_module	= $params["cm"];
+   $code_prog 		= $params["cp"];
+   $no_version_prog= $params["nvp"];
+
+   if (session_id())
+   {
+     $en_session = session_id();
+   }
+
+// On rasmmasse les paramêtres de l'URL pour les encoder préservant ainsi la
+// la sécurité et la confidentialité des données
+
+   $encode_param = "cm=" .$code_module . 
+                  "&cp=". $code_prog . 
+                  "&nvp=". $no_version_prog . 
+                  "&trm=". $trimestre . 
+                  "&tea=". $questionnaire . 
+                  "&cycle=". $cycle .
+                  "&en_session=" . $en_session;
+
+// Génération d'un nombre aléatoire compris entre 3 et 15. Ce nombre servira à
+// encoder x fois les paramêtres de l'URL
+   $key = mt_rand(2,7); 
+
+   for ($i=0; $i <= $key; $i++)
+   {
+     $encode_param = base64_encode($encode_param); // encodage 
+   }
+
+   $key = base64_encode($key); // encodage de la clé (nombre) 
+
+   $encode_param .= "!~=_".$key; // Concaténation de la clé encodée aux paramêtres de l'URL
+
+   $encode_param = urlencode($encode_param); // encodage des caratères spéciaux
+   $pageRapportpdf = "rappdf_evaw031c.html?" . $encode_param; // formation de l'URL cible
+
+
+}
+
+//Fonctions nécessaires pour la page
+
+function getLignesSections($code_module, $code_programme, $trimestre, $no_questionnaire, $no_version_questionnaire)
+{
+	global $sigare;
+	global $sigare_biq;
+
+	$ret = array();
+
+	if(!empty($no_questionnaire))
+		$sections = getSectionsQuestionnaire($no_questionnaire, $no_version_questionnaire);
+	foreach($sections AS $section)
+	{
+		$questions	= getQuestionsSection($section["no_section"], 
+														          $section["no_version_section"]);	
+		$test = array();									
+		foreach($questions AS $question)
+		{
+			if($question["type_question"] == 'C')
+			{
+				$question_tmp = getStatQuestionEVA($sigare_biq,
+                                    $question["no_question"], 
+																		$question["no_version_question"],
+																		$trimestre, $code_programme, 
+																		$no_questionnaire,
+																		$no_version_questionnaire,
+                                    $section["no_section"],
+                                    $section["no_version_section"],
+                                    $code_module,'1');
+               	if($question_tmp == null){
+					$question["moyenne"] 	= "--";
+					$question["ecart_type"]		= "--";
+					$question["moyenne_module"]		= "--";
+					$question["ecart_type_module"]		= "--";
+					$question["moyenne_uqac"]		= "--";
+					$question["ecart_type_uqac"]		= "--";				
+					$test[] = $question;
+               	}    
+               	else  
+               		$test[] = $question_tmp;               
+			}
+			else
+			{
+				$question["moyenne"] 	= "--";
+				$question["ecart_type"]		= "--";
+				$question["moyenne_module"]		= "--";
+				$question["ecart_type_module"]		= "--";
+				$question["moyenne_uqac"]		= "--";
+				$question["ecart_type_uqac"]		= "--";
+				$test[] = $question;
+			}
+		}
+		$section["questions"] = $test;
+		$ret[] = $section;
+	}
+	return $ret;
+}
+
+$no_questionnaire 			= getNoQuestionnaireTypeEval($trimestre, $questionnaire);
+$no_version_questionnaire 	= getDerniereVersionQuestionnaire($no_questionnaire);
+
+//récupérer l'informnation sur le programme
+$programme = getProgrammeEVA($sigare_biq, $code_prog);
+$moyenne_total_programme = getMoyenneProgrammeEval($sigare_biq,$trimestre, $code_prog, $no_version_prog,$code_module, $no_questionnaire);
+$moyenne_total_module = getMoyenneModuleEval($sigare_biq,$trimestre, $code_module, $no_questionnaire);
+$moyenne_total_institution = getMoyenneInstitutionSessionEVA($sigare_biq,$trimestre,$no_questionnaire);
+
+$ActCommandeProgModInst = ActCommandeProgModInst($sigare_biq,$trimestre,$code_module,$code_prog,$cycle,$no_questionnaire,'1')
+?>
+
+<style>	
+
+	.gauche {text-align:left;}
+	
+	.droite  {text-align:right;}
+	
+	.gras {font-weight:bold;}
+
+
+</style>
+
+<!---
+<div id="msgload">Demande en traitement...</div>
+--->
+<?
+ob_end_flush();
+?>
+<div id="partie_droite">
+
+	<h1>Appréciation de la qualité de l'enseignement
+	<br />Rapport par question pour un programme  
+     <? 
+        if (trim($programme["code_prog"]) != "")
+        {
+            echo $programme["code_prog"]. " - " .$programme["nom_long_pro"]; 
+            $titre_entete_tableau = "Programme - " . $programme["nom_long_pro"];
+        }
+        else
+        {
+           echo " - activité(s) sans programme ou paragée(s)";
+           $titre_entete_tableau = "Activité(s)";
+        }
+     ?>
+  </h1>
+
+	<div id="boite_outils">
+<!--	
+	<a href="evaw030.html"><img src="<?=$url_img;?>retour.gif" alt="Niveau supérieur" title="Niveau supérieur" align="center" /></a>
+
+	<img src="<?=$url_img;?>separateur.gif" align="center" />
+
+	<a href="evaw031C.html"><img src="<?=$url_img;?>actualiser.gif" alt="Actualiser" title="Actualiser" align="center" /></a>
+-->	
+	<a target="_new" href="<?echo $pageRapportpdf;?>">
+  <img src="<?=$url_img;?>adobereader.jpg" alt="Adobe reader" title="Adobe Reader" align="center" /></a>
+
+	</div>
+
+	Trimestre 		: <? echo nomTrimestre($trimestre); ?>
+	<br />
+	Questionnaire 	: <? if(!empty($no_questionnaire)) echo getNomQuestionnaireDerniereVersion($no_questionnaire); ?>
+	<br />
+	Cycle programme	: 
+	<? 
+	//echo $cycle == 1?"1er":$cycle . "ème"; echo " cycle"; 
+	switch ($cycle) {
+		case "1":
+			echo "1<sup>er</sup> cycle";
+			break;
+		case "2":
+			echo "2<sup>ième</sup> cycle";
+			break;
+		case "3":
+			echo "3<sup>ième</sup> cycle";
+			break;
+	}
+	?>
+	
+	<table cellpadding="0" cellspacing="0">
+		<tr>
+			<th colspan=2 width="75%">&nbsp;
+			</th>
+
+			<th colspan="2"><?echo "$titre_entete_tableau"; ?>
+			</th>
+			<th colspan="2">Regroupement de programmes - <? $nom_module = getModule($sigare, $code_module); echo $nom_module["nom_module"]; ?>
+			</th>
+			<th colspan="2">Institution
+			</th>
+		</tr>
+		
+		<tr>
+			<td colspan=2>Nombre d'activités évaluées
+			</td>
+			<td style="text-align: center" colspan=2> <? echo $ActCommandeProgModInst["actv_commande_prog"]; ?>
+			</td>
+			<td style="text-align: center" colspan=2> <? echo $ActCommandeProgModInst["actv_commande_mod"]; ?>
+			</td>
+			<td style="text-align: center" colspan=2> <? echo $ActCommandeProgModInst["actv_commande_inst"]; ?>
+			</td>
+		</tr>
+		
+		<tr>
+			<td colspan=2>&nbsp;</td>
+			<td colspan=2>&nbsp;</td>
+			<td colspan=2>&nbsp;</td>
+			<td colspan=2>&nbsp;</td>
+
+		</tr>
+		
+		<?
+
+			if(empty($no_questionnaire))
+			{
+				$sections  = array();
+			}
+			else
+			{
+				$sections = getLignesSections($code_module, $code_prog, $trimestre, 
+									$no_questionnaire, $no_version_questionnaire);
+			}	
+			foreach($sections AS $section)
+			{
+              $denominateur_moyenne_programme++	;
+				?>
+				<tr class="gras">
+					<td class="gauche"  colspan=2><? echo $section["nom_section"]; ?></td>
+					<td style="text-align: center">Moy.</td>
+					<td style="text-align: center">Écart type</td>
+					<td style="text-align: center">Moy.</td>
+					<td style="text-align: center">Écart type</td>
+					<td style="text-align: center">Moy.</td>
+					<td style="text-align: center">Écart type</td>
+				</tr>
+				<?
+				
+				foreach($section["questions"] AS $question)
+				{
+					
+					?>
+					<tr>
+						<td width =7%><? echo $question["no_ordre_question"]; ?></td>
+						<td class="gauche"><? echo $question["question"]; ?></td>
+						<td style="text-align: center"><? echo $question["moyenne"];?></td>
+						<td style="text-align: center"><? echo $question["ecart_type"];?></td>
+						<td style="text-align: center"><? echo $question["moyenne_module"]; ?></td>
+						<td style="text-align: center"><? echo $question["ecart_type_module"];?></td>
+						<td style="text-align: center"><? echo $question["moyenne_uqac"]; ?></td>
+						<td style="text-align: center"><? echo $question["ecart_type_uqac"]; ?></td>
+					</tr>
+					<?
+				}
+
+        $stat_par_section_programme = getMoyenneEcartSectionProgrammeEval ($sigare_biq,$trimestre, $code_module,
+                                               $no_questionnaire,$no_version_questionnaire,
+                                               $section["no_section"],
+                                               $section["no_version_section"],$code_prog,'1');
+        $stat_par_section_module = getMoyenneEcartSectionModuleEval($sigare_biq,$trimestre, 
+                                           $code_module,
+                                           $no_questionnaire,
+                                           $no_version_questionnaire,
+                                           '',
+                                           $section["no_section"],
+                                           $section["no_version_section"]);
+        $stat_par_section_instit = getMoyenneEcartSectionInstitEval($sigare_biq,$trimestre, 
+                                           $no_questionnaire,
+                                           $no_version_questionnaire,
+                                           '',
+                                           $section["no_section"],
+                                           $section["no_version_section"]);
+
+				?>
+		    <tr class="gras">
+<?
+        if ($stat_par_section_programme["moyenne"] !=  "" && $stat_par_section_module["moyenne"] !=  "" &&
+            $stat_par_section_instit["moyenne"] != "")
+        {
+
+					echo "<td colspan=2 class=\"droite\"> SOMMAIRE " . $section["nom_section"] . "</td>";
+?>
+			    <td style="text-align: center"><? echo $stat_par_section_programme["moyenne"]; ?></td>
+			    <td style="text-align: center"><? echo $stat_par_section_programme["ecart_type"]; ?></td>
+			    <td style="text-align: center"><? echo $stat_par_section_module["moyenne"]; ?></td>
+			    <td style="text-align: center"><? echo $stat_par_section_module["ecart_type"]; ?></td>
+			    <td style="text-align: center"><? echo $stat_par_section_instit["moyenne"]; ?></td>
+			    <td style="text-align: center"><? echo $stat_par_section_instit["ecart_type"]; ?></td>
+<?
+        }
+        else
+        {
+					echo "<td colspan=2 class=\"droite\"> SOMMAIRE " . $section["nom_section"] . "</td>";
+					echo "<td colspan=2>--</td>";
+					echo"<td colspan=2>--</td>";
+					echo"<td colspan=2>--</td>";
+        }
+?>
+		     </tr>
+				<tr>
+					<td colspan=2>&nbsp;</td>
+					<td colspan=2>&nbsp;</td>
+					<td colspan=2>&nbsp;</td>
+					<td colspan=2>&nbsp;</td>
+				</tr>
+				<? 
+			}
+			
+		?>
+		
+		<tr class="gras">
+			<td class="gauche" colspan=2>Sommaire:</td>
+			<td style="text-align: center"><? echo $moyenne_total_programme["moyenne"]; ?></td>
+			<td style="text-align: center"><? echo $moyenne_total_programme["ecart_type"]; ?></td>
+			<td style="text-align: center"><? echo $moyenne_total_module["moyenne"]; ?></td>
+			<td style="text-align: center"><? echo $moyenne_total_module["ecart_type"]; ?></td>
+			<td style="text-align: center"><? echo $moyenne_total_institution["moyenne"]; ?></td>
+			<td style="text-align: center"><? echo $moyenne_total_institution["ecart_type"]; ?></td>
+		</tr>
+				
+		
+	</table>
+
+</div>
+<script type="text/javascript">
+
+//document.getElementById('msgload').style.visibility='hidden';
+
+</script>
+<?
+   
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+?>

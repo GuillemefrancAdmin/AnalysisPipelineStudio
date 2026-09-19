@@ -1,0 +1,90 @@
+<?
+
+//Exemple de Validation **********************
+
+//démarrer la bufferization des erreurs
+$gestion_erreur->StartBuffer();
+
+//recuper les valeurs
+$vars = $_POST;
+
+//verifier nom
+if(!VerifNom($vars["txt_nom"]))
+	$gestion_erreur->AlertError(MSG_ERROR_CHAMP_INVALIDE,"nom");
+
+//verifier prenom
+if(!VerifPrenom($vars["txt_prenom"]))
+	$gestion_erreur->AlertError(MSG_ERROR_PRENOM_INVALIDE);
+
+//Vérifier ville
+if(!VerifVille($vars["slct_ville"]))
+	$gestion_erreur->AlertError(MSG_ERROR_VILLE_INVALIDE);
+	
+//Vérifier sexe
+if(!VerifSexe($vars["radio_sexe"]))
+	$gestion_erreur->AlertError(MSG_ERROR_SEXE_INVALIDE);
+
+//success
+if(!$gestion_erreur->Erreur())
+{
+	$vars = array(); //reinitialiser les variables
+	$gestion_erreur->AlertSuccess(MSG_ALERT_ENRG_SUCCESS);
+}
+
+//arreter la bufferization des erreurs
+$gestion_erreur->StopBuffer();
+
+
+
+//Fonctions de validation ********************
+
+
+function VerifNom($nom)
+{	
+	global $gestion_erreur;
+	
+	if($nom == "")
+	{
+		$gestion_erreur->AddError("txt_nom",MSG_ERROR_CHAMP_INVALIDE,"nom");
+	}
+	
+	return !$gestion_erreur->Erreur("txt_nom");
+}
+
+function VerifPrenom($prenom)
+{
+	global $gestion_erreur;
+	
+	if($prenom == "")
+	{
+		$gestion_erreur->AddError("txt_prenom",MSG_ERROR_PRENOM_INVALIDE);
+	}
+	
+	return !$gestion_erreur->Erreur("txt_prenom");
+}
+
+function VerifVille($ville)
+{
+	global $gestion_erreur;
+	
+	if($ville == "")
+	{
+		$gestion_erreur->AddError("p_slct_ville",MSG_ERROR_VILLE_INVALIDE);
+	}
+	
+	return !$gestion_erreur->Erreur("p_slct_ville");
+}
+
+function VerifSexe($sexe)
+{
+	global $gestion_erreur;
+	
+	if($sexe == "")
+	{
+		$gestion_erreur->AddError("p_radio_sexe",MSG_ERROR_SEXE_INVALIDE);
+	}
+	
+	return !$gestion_erreur->Erreur("p_radio_sexe");
+}
+
+?>

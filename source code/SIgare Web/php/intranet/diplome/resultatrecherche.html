@@ -1,0 +1,406 @@
+<?php
+/***********************************************************************************************************************
+	
+  Sigare
+  Service de l'informatique UQAC 2005
+ 
+  Fichier:     diplome/resultatrecherche.html                                                                                                                                
+  Description: liste des étudiants trouvés
+
+  Modification:
+	16-04-2012  D.S.	Ajouter les colonnes code programme ainsi que nom programme.
+	29-01-2007  S.L.	Standardisation
+	19-07-2007  S.L.	Enlever la connection au axpchc2	
+	18-03-2010  S.T.	Ajout de code_prog et date_obt_dip dans la requête de résultat de recherche et dans le tableau
+                        de résultats de recherche.
+    02-03-2015  M.L     Ajout sta_etud et ind_acces_info dans la requête de résultat de recherche et fichier Excel
+
+************************************************************************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fonctions
+include ('./fonctions_dip.inc');
+
+//titre
+$titrePage = "Consultation du dossier d'un diplômé";
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//lien version imprimable
+$page = 'diplome/resultatrecherche.html?'. $QUERY_STRING .'&version=imp&vide=' . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?php include($header); ?>¬<?php
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+
+
+require_once "../php_writeexcel/class.writeexcel_workbook.inc.php";
+require_once "../php_writeexcel/class.writeexcel_worksheet.inc.php";
+$maintenant=substr(uniqid(rand()),-16); 
+/*	On identifie le fichier excel avec le code d'usager */
+$nomFich="../Fichiers/".$matricule."_".$maintenant.".xls";
+$workbook =& new writeexcel_workbook($nomFich);
+$myxls1 =& $workbook->addworksheet('Format 1 ');
+
+
+
+
+
+
+$_SESSION["retour_resultat"] = href_retour();
+
+/******************************************************************
+		Initialisation des variables
+******************************************************************/
+
+//paramètres pour l'affichage de la liste
+$position = isset($_REQUEST["position"])?$_REQUEST["position"]:0;
+
+$nb_etud = count($_SESSION["cdperm_etud"]);
+
+//nb de résultats par page dans resultatrecherche.html
+$bond = isset($_REQUEST["bond"])?$_REQUEST["bond"]:50;
+$tri = isset($_REQUEST["tri"])?$_REQUEST["tri"]:"";
+
+//string pour les params du tri de la liste
+$href_tri = 
+"resultatrecherche.html?
+&position=".$position.
+"&bond=".$bond.
+"&nb_etud=".$nb_etud.
+"&tri=";
+
+$ind_code_prog = strstr($_SESSION["sql_select"] , "a.code_prog, a.date_obt_dipl");
+
+
+//remet les étudiant en ordre dans le tableau si le tri a changé
+if(!empty($tri))
+{
+	unset($_SESSION["etud_diplome"]);
+	$sql = $_SESSION["sql_select"].$_SESSION["sql_from"].$_SESSION["sql_where"]." order by ".$tri;
+		
+	if($tri != "e.cdperm")
+		$sql .= ", e.cdperm";
+	$sigare->executeSql($sql);
+	
+	//récupération des données dans un tableau
+	$compteurLigne=0;
+	$myxls1->write($compteurLigne, 0, "Code permanent");
+	$myxls1->write($compteurLigne, 1, "Sexe");
+	$myxls1->write($compteurLigne, 2, "Nom");
+	$myxls1->write($compteurLigne, 3, "Prénom");
+	$myxls1->write($compteurLigne, 4, "Date naissance");
+	$myxls1->write($compteurLigne, 5, "Sta_Etud");
+	$myxls1->write($compteurLigne, 6, "Ind_Acces_Info");
+	$myxls1->write($compteurLigne, 7, "Code programme");
+	$myxls1->write($compteurLigne, 8, "Programme");
+    $myxls1->write($compteurLigne, 9, "Date opt. dip.");
+    $myxls1->write($compteurLigne, 10, "Trim. Début");
+    $myxls1->write($compteurLigne, 11, "Trim. Fin");
+	$myxls1->write($compteurLigne, 12, "Adresse");
+	$myxls1->write($compteurLigne, 13, "Ville");
+	$myxls1->write($compteurLigne, 14, "Province");
+	$myxls1->write($compteurLigne, 15, "CodePostal");
+    $myxls1->write($compteurLigne, 16, "Téléphone (Rés.)");
+	$myxls1->write($compteurLigne, 17, "Cellulaire");
+	$myxls1->write($compteurLigne, 18, "Adresse courriel");
+	$myxls1->write($compteurLigne, 19, "Adresse courriel uqac");
+
+	$compteurLigne=1;
+	while ($sigare->recordSuivant()) 
+	{
+		$_SESSION["etud_diplome"]["cdperm"][] = $sigare->Record["cdperm"];
+		$_SESSION["etud_diplome"]["sexe_etud"][] = $sigare->Record["sexe_etud"];
+		$_SESSION["etud_diplome"]["nom_etud"][] = $sigare->Record["nom_etud"];
+		$_SESSION["etud_diplome"]["prenom_etud"][] = $sigare->Record["prenom_etud"];
+		$_SESSION["etud_diplome"]["date"][] = substr($sigare->Record["date_nais_etud"],0,4)."/".substr($sigare->Record["date_nais_etud"],5,2)."/".substr($sigare->Record["date_nais_etud"],8,2);
+        $_SESSION["etud_diplome"]["desc_sta_etud"][] = $sigare->Record["desc_sta_etud"];
+		$_SESSION["etud_diplome"]["desc_acces_info"][] = $sigare->Record["desc_acces_info"];
+		$_SESSION["etud_diplome"]["code_prog"][] = $sigare->Record["code_prog"];
+		$_SESSION["etud_diplome"]["nom_prog"][] = $sigare->Record["nom_prog"];
+        $_SESSION["etud_diplome"]["date_obt_dipl"][] = substr($sigare->Record["date_obt_dipl"],0,4)."/".substr($sigare->Record["date_obt_dipl"],5,2)."/".substr($sigare->Record["date_obt_dipl"],8,2);
+        $_SESSION["etud_diplome"]["trimdebut"][] = $sigare->Record["trimdebut"];
+        $_SESSION["etud_diplome"]["trimfin"][] = $sigare->Record["trimfin"];
+        $_SESSION["etud_diplome"]["adresse"][] = $sigare->Record["adresse"];
+		$_SESSION["etud_diplome"]["ville"][] = $sigare->Record["ville"];
+		$_SESSION["etud_diplome"]["province"][] = $sigare->Record["province"];
+        $_SESSION["etud_diplome"]["codepostal"][] = $sigare->Record["codepostal"];
+		$_SESSION["etud_diplome"]["tel_res_etud"][] = $sigare->Record["tel_res_etud"];
+		$_SESSION["etud_diplome"]["tel_cell_etud"][] = $sigare->Record["tel_cell_etud"];
+		$_SESSION["etud_diplome"]["adr_elect_etud"][] = $sigare->Record["adr_elect_etud"];
+		$_SESSION["etud_diplome"]["courrieluqac"][] = $sigare->Record["courrieluqac"];
+		
+		if($ind_code_prog)
+		{
+			$_SESSION["etud_diplome"]["code_prog"][] = $sigare->Record["code_prog"];
+			$_SESSION["etud_diplome"]["date_obt_dipl"][] = substr($sigare->Record["date_obt_dipl"],0,4)."/".substr($sigare->Record["date_obt_dipl"],5,2)."/".substr($sigare->Record["date_obt_dipl"],8,2);
+		}
+		
+		//construction du fichier excel	
+		$myxls1->write($compteurLigne, 0, $sigare->Record["cdperm"]);
+		$myxls1->write($compteurLigne, 1, $sigare->Record["sexe_etud"]);
+		$myxls1->write($compteurLigne, 2, $sigare->Record["nom_etud"]);
+		$myxls1->write($compteurLigne, 3, $sigare->Record["prenom_etud"]);
+		$myxls1->write($compteurLigne, 4, substr($sigare->Record["date_nais_etud"],0,4)."/".substr($sigare->Record["date_nais_etud"],5,2)."/".substr($sigare->Record["date_nais_etud"],8,2));
+ 		$myxls1->write($compteurLigne, 5, $sigare->Record["desc_sta_etud"]);
+		$myxls1->write($compteurLigne, 6, $sigare->Record["desc_acces_info"]);
+		$myxls1->write($compteurLigne, 7, $sigare->Record["code_prog"]);
+		$myxls1->write($compteurLigne, 8, $sigare->Record["nom_prog"]);
+        $myxls1->write($compteurLigne, 9, $sigare->Record["date_obt_dipl"]);
+        $myxls1->write($compteurLigne, 10, $sigare->Record["trimdebut"]);
+        $myxls1->write($compteurLigne, 11, $sigare->Record["trimfin"]);
+        $myxls1->write($compteurLigne, 12, $sigare->Record["adresse"]);
+		$myxls1->write($compteurLigne, 13, $sigare->Record["ville"]);
+		$myxls1->write($compteurLigne, 14, $sigare->Record["province"]);
+		$myxls1->write($compteurLigne, 15, $sigare->Record["codepostal"]);
+        $myxls1->write($compteurLigne, 16, $sigare->Record["tel_res_etud"]);
+		$myxls1->write($compteurLigne, 17, $sigare->Record["tel_cell_etud"]);
+		$myxls1->write($compteurLigne, 18, $sigare->Record["adr_elect_etud"]);
+		$myxls1->write($compteurLigne, 19, $sigare->Record["courrieluqac"]);
+		
+
+$compteurLigne++;
+		
+	}
+}
+
+$workbook->close();
+
+
+
+//Sert à avoir le nombre de diplômes au total
+$nb_etud_code_prog = count($_SESSION["etud_diplome"]["cdperm"]);
+
+/******************************************************************
+			fonctions utiles
+******************************************************************/
+
+//fonction qui produit l'affichage de la liste de page
+//nb_etud = nombre de ligne en tout, bond = nombre de ligne par page et position = # de la première ligne
+function tableau_page($nb_etud,$bond,$position)
+{
+	$nb_page = ceil($nb_etud / $bond);
+	
+	if($nb_page > 1)
+	{?>
+		<form>
+		<table width="100%">
+
+		<tr>
+			<td align="center" width="20%">
+				<INPUT TYPE="button" VALUE="<- Précédent"   style="width:100px" onClick= window.location.href='resultatrecherche.html?position=<?= $position-$bond?>&bond=<?= $bond?>&nb_etud=<?= $nb_etud?>' <?=( $position != 0 ? "" : "disabled")?>>
+			</td>
+			
+			<td align="center">
+				<table cellpadding="3">
+				<tr>
+				<?php
+                //affichage des # de pages de résultats
+				for($cpt=0; $cpt < $nb_page ; $cpt++)
+				{
+					if($position-(10 * $bond) < $cpt*$bond && $position+(10 * $bond) > $cpt*$bond)
+						$affiche_page = 1;
+					else
+						$affiche_page = 0;
+					
+					if($affiche_page == 1)
+					{
+						?>
+						<td align="center">
+							<a href='resultatrecherche.html?position=<?= $cpt * $bond ?>&bond=<?= $bond?>&nb_etud=<?= $nb_etud?>'>
+							<b>
+							<?php
+							$no_page = $cpt+1;
+							if($position == $cpt*$bond)
+								echo "<font color='red'><u>".$no_page."</u></font>";
+							else
+								echo $no_page;	
+							?>
+							</b>
+							</a>
+						</td>
+						<?php
+					}
+				}
+				?>
+				</tr>
+				</table>
+			</td>
+			
+			<td align="center" width="20%">
+				<INPUT TYPE="button" VALUE="  Suivant ->  "  style="width:100px" onClick= window.location.href='resultatrecherche.html?position=<?= $position+$bond?>&bond=<?= $bond?>&nb_etud=<?= $nb_etud?>' <?=( $position+$bond < $nb_etud ? "" : "disabled")?>>
+			</td>
+		</tr>
+		</table>
+		</form>
+	<?php }
+}
+/******************************************************************
+			Affichage de la liste
+******************************************************************/
+?>
+
+<center>
+°
+<?php
+	creer_post($_SESSION["retour_recherche"], "param_recherche", "recherche.html", "Retour à la recherche");
+?>
+¬
+
+<h2>Consultation du dossier d'un diplômé</h2>
+<font size="3">Résultats de la recherche</font><br><br>
+
+<table width="100%">
+°
+<tr align="center">
+	<td>
+		<form action="resultatrecherche.html?position=<?=$position?>&nb_etud=<?=$nb_etud?>">
+			<b><?=$nb_etud?> diplômées pour <?=$nb_etud_code_prog ?> diplômes, nombre de résultats par page : </b>
+			<select  name="bond" onchange="this.form.submit();">
+				<option value="50"   <?=($bond == 50 ? "SELECTED" : "" )?>>50</option>
+				<option value="100"  <?=($bond == 100 ? "SELECTED" : "" )?>>100</option>
+				<option value="200"  <?=($bond == 200 ? "SELECTED" : "" )?>>200</option>
+				<option value="300"  <?=($bond == 300 ? "SELECTED" : "" )?>>300</option>
+				<option value="400"  <?=($bond == 400 ? "SELECTED" : "" )?>>400</option>
+				<option value="500"  <?=($bond == 500 ? "SELECTED" : "" )?>>500</option>
+				<option value="1000" <?=($bond == 1000 ? "SELECTED" : "" )?>>1000</option>
+			</select>
+		</form>
+	
+		<?php tableau_page($nb_etud,$bond,$position);?>
+		
+	</td>
+</tr>
+¬
+<tr>
+	<td>
+		<!--petit tableau pour afficher le lien excel-->
+		<table>
+			<tr>
+				<td colspan=14 >°<a href='<? echo $nomFich ?> ' target="_blank">Fichier EXCEL</a>¬</td>
+			</tr>
+		</table>
+		<!--fin petit tableau pour afficher le lien excel-->
+		
+		<table cellpadding="3" cellspacing="0"  border="1" width="100%">
+
+		<tr bgcolor="#7b99cb" align="left">
+			
+			<th>°<a href="<?=$href_tri."e.cdperm"?>">¬Code permanent°</a>¬</th>
+			<th>°<a href="<?=$href_tri."e.sexe_etud"?>">¬Sexe°</a>¬</th>
+			<th>°<a href="<?=$href_tri."e.nom_etud"?>">¬Nom°</a>¬</th>
+			<th>°<a href="<?=$href_tri."e.prenom_etud"?>">¬Prénom°</a>¬</th>
+			<th>°<a href="<?=$href_tri."e.date_nais_etud"?>">¬Date de naissance°</a>¬</th>
+			<th>°<a href="<?=$href_tri."a.code_prog"?>">¬Code prog.°</a>¬</th>
+			<th>°<a href="<?=$href_tri."prg.nom_prog"?>">¬Nom programme°</a>¬</th>
+            <th>°<a href="<?=$href_tri."a.date_obt_dipl"?>">¬Date obt. dip.°</a>¬</th>
+			<?php //mis en commentaire avec C2 30967 =($ind_code_prog ? "<th>°<a href=\"".$href_tri."a.date_obt_dipl\">¬Date obt. dip.°</a>¬</th>" : "")?>
+			<th>°<a href="<?=$href_tri."trimdebut"?>">¬Trim.Début°</a>¬</th>
+			<th>°<a href="<?=$href_tri."trimfin"?>">¬Trim.Fin°</a>¬</th>
+            <th>°<a href="<?=$href_tri."adresse"?>">¬Adresse°</a>¬</th>
+			<th>°<a href="<?=$href_tri."ville"?>">¬Ville°</a>¬</th>
+			<th>°<a href="<?=$href_tri."province"?>">¬Province°</a>¬</th>
+			<th>°<a href="<?=$href_tri."codepostal"?>">¬Codepostal°</a>¬</th>
+            <th>°<a href="<?=$href_tri."e.tel_res_etud"?>">¬Téléphone°</a>¬</th>
+			<th>°<a href="<?=$href_tri."e.tel_cell_etud"?>">¬Cellulaire°</a>¬</th>
+			<th>°<a href="<?=$href_tri."e.adr_elect_etud"?>">¬Courriel°</a>¬</th>
+			<th>°<a href="<?=$href_tri."e.courrieluqac"?>">¬Courriel UQAC°</a>¬</th>
+
+		</tr>
+		
+		<?php 
+        //affiche tous les étudiants pour cette page selon le nombre à afficher par page
+		$cpt_record = 0;
+		while ($cpt_record < $nb_etud_code_prog && $cpt_record < $position+$bond) 
+		{
+			if($cpt_record >= $position)
+			{
+				//change la couleur du bg de la ligne une fois sur deux pour une lecture plus facile
+				if($cpt_record%2)
+				{?><tr  align='left'><?php }
+				else
+				{?><tr bgcolor="#e4e4e4" align='left'><?php } ?>
+				
+				<td>°<a href = 'diplome.html?cdperm=<?= $_SESSION["etud_diplome"]["cdperm"][$cpt_record]?>'>¬<?= $_SESSION["etud_diplome"]["cdperm"][$cpt_record]?>°</a>¬</td>
+				<td><?= $_SESSION["etud_diplome"]["sexe_etud"][$cpt_record]?></td>
+				<td><?= $_SESSION["etud_diplome"]["nom_etud"][$cpt_record]?></td>
+				<td><?= $_SESSION["etud_diplome"]["prenom_etud"][$cpt_record]?></td>
+				<td><?= $_SESSION["etud_diplome"]["date"][$cpt_record]?></td>
+				<td><?= $_SESSION["etud_diplome"]["code_prog"][$cpt_record]?></td>
+				<td><?= $_SESSION["etud_diplome"]["nom_prog"][$cpt_record]?></td>
+                <td><?= $_SESSION["etud_diplome"]["date_obt_dipl"][$cpt_record]?></td>
+                <td><?= $_SESSION["etud_diplome"]["trimdebut"][$cpt_record]?></td>
+                <td><?= $_SESSION["etud_diplome"]["trimfin"][$cpt_record]?></td>
+				<?php //mis en commentaire avec C2 30967 =($ind_code_prog ? "<td>".$_SESSION["etud_diplome"]["date_obt_dipl"][$cpt_record]." - ".$_SESSION["etud_diplome"]["code_prog"][$cpt_record]."</td>" : "")?>
+				<td><?= $_SESSION["etud_diplome"]["adresse"][$cpt_record]?></td>
+                <td><?= $_SESSION["etud_diplome"]["ville"][$cpt_record]?></td>
+                <td><?= $_SESSION["etud_diplome"]["province"][$cpt_record]?></td>
+                <td><?= $_SESSION["etud_diplome"]["codepostal"][$cpt_record]?></td>
+				<td><?= $_SESSION["etud_diplome"]["tel_res_etud"][$cpt_record]?></td>
+				<td><?= $_SESSION["etud_diplome"]["tel_cell_etud"][$cpt_record]?></td>
+				<td><?= $_SESSION["etud_diplome"]["adr_elect_etud"][$cpt_record]?></td>
+				<td><?= $_SESSION["etud_diplome"]["courrieluqac"][$cpt_record]?></td>
+
+				</tr>
+				<?php	
+			}
+			$cpt_record++;
+		}?>
+		
+		</table>
+	</td>
+</tr>
+
+°
+<tr align="center">
+	<td align="center" colspan="3">
+	<?php tableau_page($nb_etud,$bond,$position);?>
+	</td>
+</tr>
+¬
+
+</table>
+
+</center>
+<?php
+/********************************************************************************
+		Fin de l'affichage de la page 
+********************************************************************************/
+
+$_SESSION["page_reference"] = "resultat";
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+?>°<?php include ($footer);?>¬<?php
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+?>

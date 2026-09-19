@@ -1,0 +1,154 @@
+<?php
+ob_start();
+include("../config/config.php");
+$besoinSigare=1;
+$titrePage="Production des reçus d'impôts Amendés";
+$fic_css_section = $fic_css_new;
+include($header);
+include ($debut_page);
+include($c_menu);
+include "fonctions.php";
+if (isset($_POST["gen_pdf"]) || isset($_POST["gen_xml"] ))
+	{
+		lock();
+		?>
+		<script language="Javascript">
+		fenetreAttente();
+		</script>
+		<?
+
+		$args["type_envoi"] = 4;
+		$args["annee"] = '';
+		$args["cdperm"] = $_POST["req_cdperm"];
+		if (isset($_POST["gen_pdf"]))
+			$args["pdf"] = true;
+		else
+			$args["pdf"] = false;
+		if (isset($_POST["gen_xml"]))
+			$args["xml"] = true;
+		else
+			$args["xml"] = false;
+
+		//Si case pdf est cochée
+		$produirerecu=0;
+		if($args["pdf"])
+			$produirerecu = generer_recu($args["type_envoi"], $args["annee"], $args["cdperm"]);
+
+		$releves = recup_data_releves($args);
+		
+		if ($produirerecu > 0 )
+			{
+				// Generation des fichier de data des relevés et on retourne les fichiers créer
+				//_A pour relevé amendé
+				$dataFiles = data_file_releves($releves, "_A");
+				// Génération du PDF
+				if(isset($dataFiles)) 
+				{
+					foreach($dataFiles as $annee => $dataFile) 
+						{
+							foreach($dataFile as $no_seq=>$valeur) 
+								{
+									update_date_pdf();
+								}
+						} 
+				}
+				$msg="Les reçus d\'impot ont été transférés avec succès au serveur d'\impression avec succès.";
+			}
+		else
+			{
+				if (!$args["xml"])
+					{
+						$msg="Il n'y aucun reçu d'\impôt amendé à produire. Voir la section Vérifier les reçus d'impôts amendés";
+					}
+			}
+			
+		//Si case xml est cochée
+		//création du fichier xml
+		if($args["xml"])
+			{		
+				$nb_releves = xml_rl8($releves,$args["type_envoi"]);
+				$msg="Les fichiers xml ont été produits avec succès.";
+			}
+		unlock ();
+		echo '<script type="text/javascript">alert("' . $msg . '")</script>';
+	}
+?>
+<script language="Javascript">
+fermeFenetre();
+</script>
+<?
+if (is_locked()) 
+	{
+		$msg="Il y a un lock sur l'\exécution. Un autre usager est entrain de faire un traitement, vous devez attendre qu'\il ait terminé.";
+		echo '<script type="text/javascript">alert("' . $msg . '")</script>';
+		?>
+		<input type="button" onclick="location.href='impot.html'" value="Retour">
+		<?
+	}
+else
+	{?> 
+		<style>
+			#appPage {
+				overflow: auto;
+				margin-left: 50px;
+				width: 700px;
+				height: 100%;	
+			}
+			table, td{
+				text-align: left;
+				border: 0px solid red;
+			}
+		</style>
+		<div id="appPage">
+			<h1><?=$titrePage;?></h1>
+			<p>
+				Cette procédure lance la production des reçus d'impôts amendés. Elle produit les reçus des étudiants admissibles pour toutes 
+				les sessions pour définir le montant des reçus d'impôts amendés. Cette procédure génére les recus qui sont dans la table t2202a_amen.
+			</p>
+			<p>
+				Notez que cette procédure peut être longue à executer.
+			</p>
+			<p>
+				Vous pouvez calculer le reçus pour un code permanent spécifique. Notez que le caratère % est accepté.
+			</p>
+			<br><br>
+			<p>
+				<b>Nombre de recus d'impot à produire:</b> <?php echo $numAmende; ?> <a href="liste_amende.html">(Voir la liste)</a>
+			</p>
+			
+			<FORM NAME="calcul" METHOD="POST" ACTION="produc_amende.html">
+			<table border="0">
+			</tr>
+			<tr>
+				<td><b>Code permanent</b></td>
+				<td><input type="text" name="req_cdperm" value="<?php echo $getCdperm; ?>"></td>
+			</tr>
+			<tr>
+				<td></td>
+				<td><input type="checkbox" name="gen_pdf" <?php echo (isset($_GET["gen_pdf"]) ? "CHECKED" : ""); ?>> <b>PDF</b> (En attente de production et de dépot dans le dossier étudiant)</td>
+			</tr>
+			<tr>
+				<td></td>
+				<td><input type="checkbox" name="gen_xml" <?php echo (isset($_GET["gen_xml"]) ? "CHECKED" : ""); ?>> <b>XML</b> (En attente de production du XML pour envoit au ministère)</td>
+			</tr>
+			<tr>
+				<td colspan="2" style="text-align: center;">
+					<input type="hidden" name="typeRecu" value="prod">
+					<input type="button" value="Produire les reçus" onclick="
+							if(confirm('Attention cette procedure peut prendre plusieurs minutes. Veuillez être patient durant l\'execution.')) {
+								this.disabled = true;
+								document.calcul.action='produc_amende.html';
+								document.calcul.submit();
+							}
+					">
+					<input type="button" onclick="location.href='impot.html'" value="Retour">
+				</td>
+			</tr>
+			</table>
+			</form>
+		</div>
+	<?}
+include ($ferme_base);
+include ($footer);
+ob_end_flush();
+?>

@@ -1,0 +1,2343 @@
+<?
+/*********************************************************************************
+
+	Cette page permet d'afficher le relevé de notes de l'étudiant . 
+	
+	La page est appelée par liste_etud_chem.html .
+
+	Auteur: S.L.
+	
+	modifié le: 
+	
+	23-07-03 N.P. standardisation
+	17-05-04 S.L. Adaptation à Mysql
+	19-05-05 S.L. Rendre dynamique le relevé de notes
+	19-01-06 S.L. Modification pour tenir compte de code_prog_val de a_transfert pour
+					l'update à partir de a_validation
+	15-06-06 S.L. Ne plus limiter les programmes au trimestre financier courant.
+	07-02-07 S.L. Mettre à blanc le nb de crédits des cours re-suivis et astérix sur les
+					validations de bordereaux.
+	11-07-07 S.L. Correction d'un problème relié à l'affichage du nombre de crédits d'un cours
+					repris mais dont la reprise est hors-programme.
+	29-08-07 S.L. Ajout de ind_etat_prog = 'B' pour les programmes actifs
+	20-03-08 S.L. Bug avec les cours repris et abandonnés.
+	17-04-08 S.L. Tenir compte du no_version_prog.
+	24-04-08 S.L. Manquait un croisement pour le code de programme lors des insertions dans
+					session.Banque_releve_notes
+	11-09-09 S.L. Tenir compte de la note 'Y'. Corriger un problème d'affichage du nb de crédits du cours
+					quand le cours est repris plus d'une fois
+	30-09-09 S.L. Le résultat 'Y' doit être affiché comme si c'était un 'X'
+	15-10-09 S.L. Afficher les validations comme les transferts
+	21-10-09 S.L. Problème dans l'affichage des validations et transfert lorsque ceux-ci proviennent du 
+					même programme pour lequel on affiche le relevé de notes mais qui ont été faits à des 
+					trimestres antérieurs.
+	02-12-09 S.L. Afficher aussi les cours qui sont ultérieurs au trimestre financier courant.
+	02-03-09 S.L. Ajout de la valeur de la note, de la moyenne du groupe et du nombre d'étudiants dans le groupe
+	12-08-10 S.L. Problème dans la recherche du dernier programme actif de l'étudiant
+	 
+*********************************************************************************/
+/*
+
+
+
+
+Informations relatives aux rangées créees dans la table temporaire principale
+
+no_spec no_rec no_ss_rec Contenu
+
+   1                     Renseignements Sociologiques
+
+   2                     Exemptions (Équivalences)
+
+   3                     Intégrations de Crédits
+
+   4      0        0     Transferts <= 19922 (Reconnaissances)
+
+   4      0        1     Validations <= 19922
+
+   4      1        2     Cours Inscrits <= 19922
+
+   4      1        3     Bordereaux de Transfert <= 19922
+
+   4      1        4     Cours CRS_A_AJOUTER <= 19922
+
+   5                     Moyenne (Reconnaissances + Cours <= 19922)
+
+   6      0        0     Transferts >= 19923 (Reconnaissances)
+
+   6      0        1     Validations >= 19923
+
+   6      1        2     Cours Inscrits >= 19923
+
+   6      1        3     Bordereaux de Transfert >= 19923
+
+   6      1        4     Cours CRS_A_AJOUTER >= 19923
+
+   7                     Moyenne (Reconnaissances + Cours >= 19923)
+
+   8                     Moyenne Générale
+
+*/
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Relevé de notes";
+
+//Page imprimable
+$pageAImprimer=false;
+
+include($header3);
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+
+//bypass pour le releve de note physiotherapie McGill
+if ($_REQUEST["codeProg"]=="1520" || $_REQUEST["codeProg"]=="1521" || $_REQUEST["codeProg"]=="1821")
+	{
+		header("Location:" . $url_app . "doss_etud/relev_notes_mcgill.html?cdperm=" . $_REQUEST["cdperm"] . "&prog=" . $_REQUEST["codeProg"] . "&sess=" . $sess);
+	}
+
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+	if (!ereg($codeProg,$liste_prog_permis)) 
+	{
+		$url=$erreur_doss_etud;
+		include ($ferme_base);
+		header("Location: $url");
+		exit;
+	};
+
+/* On s'assure que l'étudiant est bien admis et actif à ce programme. S'il y a
+	problème on rappellera la page voir_cheminement avec type= 1 ou 2 ou 3 */
+$sql= "select code_prog from est_admis where cdperm = uppercase('$cdperm') 
+     	and code_prog = '$codeProg' and no_session = '$sess' and
+     	ind_etat_prog in ('I','B')";
+$sigare->executeSql($sql);
+$compteur=0;
+while ($sigare->recordSuivant()) {
+     	$code_prog = $sigare->Record["code_prog"];
+     	$compteur++;
+};
+if ($compteur == 0) { /* aucun programme admis */
+     	include ($ferme_base);
+     	if ($type == "prog") { /* un programme a été donné en paramètre */
+     		$url = "voir_cheminement.html?cdperm=$cdperm&type=1&genre=relev";
+     	} else {
+     		$url = "voir_cheminement.html?cdperm=$cdperm&type=2&genre=relev";
+     	}
+     	header("Location: $url");
+	exit;
+} else {
+     	if ($compteur > 1) { /* plus d'un programme admis */
+     		include ($ferme_base);
+     		$url = "voir_cheminement.html?cdperm=$cdperm&type=3&genre=relev";
+     		header("Location: $url");
+		exit;
+     	}
+}; 
+if (isset($code_prog)) {$codeProg = $code_prog;}
+$ii=0;
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+$ii=0;
+$nb = 0;
+/****************************************************************************************************/
+
+
+$sql = "set lockmode session where readlock = nolock";
+$sigare->executeSql($sql); 
+
+/*	On crée une table contenant les admissions actives de l'étudiant	*/
+$sql = "declare global temporary table session.tt_t_sl_4 as 
+        select cdperm,code_prog,no_version_prog,no_session,no_cdperm=cdperm,seq=1 from est_admis
+         where cdperm = '$cdperm' 
+         and ind_etat_prog in ('I','B')
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+/*	On crée la table des relevés de notes pour chaque admission active */
+$sql = "declare global temporary table session.banque_relev_notes as 
+        select e.cdperm, ind_sess = ' ',f.seq, f.no_cdperm,
+                code_prog_adm=f.code_prog,no_version_prog=f.no_version_prog,
+                no_spec = '1',no_rec = ' ',no_ss_rec = ' ',
+                f.code_prog,cycle_prog = ' ',
+                NOM_PROG='                                                                      ',
+                code_instit_extens='      ',
+                nom_instit_extens='                                               ',
+                money(0) as nb_cred_reussis, money(0) as moyenne_cum,
+                money(0) as som_ci_922,money(0) as som_ci_923,
+                money(0) as som_cipi_922,money(0) as som_cipi_923,
+                money(0) as moyenne_cum_922,money(0) as moyenne_cum_923,
+                code_instit = '      ',
+                nom_instit = '                                          ',
+                sigle_cours = '         ', no_session = '     ',
+                no_sess='    ',
+                titre_cours = '                                                  ',
+                money(0) as nb_credits , money(0) as nb_cr,
+                sigle_cours1 = '         ', no_session_crs = '     ',
+                no_sess_crs='    ',
+                no_session_adm='     ', no_session_suivi='     ',
+                retenu = '   ', money(0) as nb_cred_integ ,
+        desc_cred_integ = '                                                  ',
+                sta_ins = ' ', resultat_crs = '  ', money(0) as resultat_num,
+                elim_doubl = ' ', ind_hp = ' ', test_francais = ' ',code_prog_val='    ',
+                ind_transf=' ',decimal(0,3,1) as valeur_note, decimal(0,4,2) as moyenne_grp, 
+                int4(0) as nb_etud_grp, comp_info = ' '
+         from ETUDIANT e, session.tt_t_sl_4 f
+         where e.cdperm = f.cdperm
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+
+/* On identifie l'indicateur permettant de gérer la réussite du test de français */
+$sql = "update session.banque_relev_notes e 
+        from etudiant t 
+        set test_francais = '1' 
+        where e.cdperm = t.cdperm and 
+         (t.reussite_tf = 0 or t.reussite_tf = 5 or t.francais_app = '0')";
+$sigare->executeSql($sql); 
+
+/*!!!! 2013-05-02 ST Début modif : ajout indicateur de réussite des compétences informationnelles !!!!*/	
+$sql = "update session.banque_relev_notes e 
+		from est_inscrit ei
+		set comp_info = '1'
+		where e.cdperm = ei.cdperm and
+		ei.sigle_cours = 'CICS900' and
+		ei.resultat_crs = 'S'";
+$sigare->executeSql($sql); 		
+/*!!!! 2013-05-02 ST Fin modif : ajout indicateur de réussite des compétences informationnelles !!!!*/		
+
+
+/*	On identifie l'institution dans le cas des programmes extensionnés */
+$sql = "update session.banque_relev_notes e 
+                from programme p 
+                set code_instit_extens = p.code_instit 
+                where e.code_prog_adm = p.code_prog and e.no_version_prog = p.no_version_prog"; 
+$sigare->executeSql($sql); 
+
+/*On identifie le nom de l'institution du programme extensionné si ce n'est pas l'uqac */
+$sql = "update session.banque_relev_notes b
+                from institution i
+                set nom_instit_extens = i.nom_instit
+                where b.code_instit_extens = i.code_instit
+                        and b.code_instit_extens != '978003'";
+$sigare->executeSql($sql); 
+
+/*On crée un table contenant toutes les admissions de l'étudiant */
+$sql = "declare global temporary table session.tt_t_sl_8  as 
+        select distinct cdperm, code_prog, no_version_prog,no_session, 
+                code_majeure, code_mineure, ind_etat_prog, 
+                code_dip_pre, code_instit, date_dip_pres 
+        from est_admis 
+        where cdperm in (select cdperm from session.banque_relev_notes)
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+/* On enlève les doubles admissions  */
+$sql = "delete from session.tt_t_sl_8 
+        where tid in (select t1.tid  from session.tt_t_sl_8 T1, session.tt_t_sl_8 T2 
+                        WHERE t1.cdperm = t2.cdperm and 
+                              t1.code_prog = t2.code_prog and
+                              t1.no_version_prog = t2.no_version_prog and 
+                              t1.no_session = t2.no_session and 
+                              t1.ind_etat_prog = 'A' and 
+                              t2.ind_etat_prog in ('I','B'))"; 
+$sigare->executeSql($sql); 
+
+/* On élimine les doubles s'il en reste encore */
+$sql = "delete from session.tt_t_sl_8 
+        where tid in (select t1.tid  from session.tt_t_sl_8 T1, session.tt_t_sl_8 t2 
+                        WHERE t1.cdperm = t2.cdperm and 
+                              t1.code_prog = t2.code_prog and
+                              t1.no_version_prog=t2.no_version_prog and 
+                              t1.no_session = t2.no_session and 
+                              t1.tid < t2.tid )"; 
+$sigare->executeSql($sql); 
+
+
+
+/* On crée un table contenant les dernières admissions actives */
+$sql = "declare global temporary table session.tt_t_sl_2 as 
+        select a.cdperm, f.code_prog,f.no_version_prog, f.seq, no_session=max(a.no_session) 
+        from session.tt_t_sl_8 a, session.tt_t_sl_4 f 
+        where a.cdperm = f.cdperm and 
+           a.code_prog = f.code_prog and
+           a.no_version_prog = f.no_version_prog and 
+           a.no_session = f.no_session 
+        group by a.cdperm, f.code_prog, f.no_version_prog, f.seq 
+		 on commit preserve rows
+		 with norecovery";
+
+$sigare->executeSql($sql); 
+
+
+/* On insère le nom de l'institution dans la table des relevés de notes */
+$sql = "update session.banque_relev_notes e 
+        from institution i 
+        set nom_instit = i.nom_instit 
+        where e.code_instit = i.code_instit and 
+         e.code_instit != '999999'"; 
+$sigare->executeSql($sql); 
+
+/*On insère les exemptions */
+$sql = "insert into session.banque_relev_notes ( 
+                        cdperm,             ind_sess,           seq, no_cdperm, 
+                        code_prog_adm,no_version_prog,
+                        no_spec,            no_rec,             no_ss_rec, 
+                        code_prog,          cycle_prog, nom_prog,
+                        code_instit_extens, nom_instit_extens,
+                        nb_cred_reussis,    moyenne_cum, 
+                        som_ci_922,         som_ci_923,
+                        som_cipi_922,       som_cipi_923,
+                        moyenne_cum_922,    moyenne_cum_923,
+                        code_instit,        nom_instit, 
+                        sigle_cours,        no_session,         no_sess, 
+                        titre_cours,        nb_credits,         nb_cr, 
+                        sigle_cours1,       no_session_crs,     no_sess_crs, 
+                        no_session_adm,     no_session_suivi, 
+                        retenu,     nb_cred_integ, 
+                        desc_cred_integ, 
+                        sta_ins,            resultat_crs,       resultat_num, 
+                        elim_doubl,         ind_hp,             test_francais,code_prog_val,
+                        ind_transf,valeur_note,moyenne_grp,nb_etud_grp, comp_info) 
+            select      ex.cdperm,          ind_sess = ' ',     f.seq, f.no_cdperm, 
+                        code_prog_adm=ex.code_prog,no_version_prog=f.no_version_prog,
+                        no_spec = '2',      no_rec = ' ',       no_ss_rec=' ', 
+                        ex.code_prog, cycle_prog=' ', nom_prog=' ',
+                        code_instit_extens=' ', nom_instit_extens=' ',
+                        nb_cred_reussis=0.0, moyenne_cum=0.0, 
+                        som_ci_922=0.0,     som_ci_923=0.0,
+                        som_cipi_922=0.0,   som_cipi_923=0.0,
+                        moyenne_cum_922=0.0,moyenne_cum_923=0.0,
+                        ex.code_instit, nom_instit=' ', 
+                        ex.sigle_cours, ex.no_session, no_sess=' ', 
+                        titre_cours= ' ', nb_credits = 0.0, nb_cr = 0.0, 
+                        sigle_cours1=' ', no_session_crs=' ', no_sess_crs=' ', 
+                        no_session_adm='     ', no_session_suivi='     ', 
+                        retenu='   ', nb_cred_integ=0.0, 
+                        desc_cred_integ=' ', 
+                        sta_ins=' ', resultat_crs='K', resultat_num = 0.0, 
+                        elim_doubl = ' ', ind_hp = ' ', test_francais = ' ',code_prog_val='    ',
+                        ind_transf=' ',0.0 as valeur_note,0.0 as moyenne_grp,0 as nb_etud_grp , comp_info = ' '
+            from A_EXEMPTION ex, session.tt_t_sl_4 f, session.tt_t_sl_2 p2 ,parametres_divers s
+            where ex.cdperm = f.cdperm and 
+                  ex.cdperm = p2.cdperm and 
+                  ex.code_prog = p2.code_prog and
+                  ex.code_prog = f.code_prog and 
+                  f.seq = p2.seq and 
+                  ex.no_session >= p2.no_session "; 
+$sigare->executeSql($sql); 
+
+
+/*	On insère les intégrations de crédits */
+$sql = "insert into session.banque_relev_notes ( 
+                        cdperm,             ind_sess,           seq, no_cdperm, 
+                        code_prog_adm,no_version_prog,
+                        no_spec,            no_rec,             no_ss_rec, 
+                        code_prog,          cycle_prog, nom_prog,
+                        code_instit_extens, nom_instit_extens,
+                        nb_cred_reussis,    moyenne_cum, 
+                        som_ci_922,         som_ci_923,
+                        som_cipi_922,       som_cipi_923,
+                        moyenne_cum_922,    moyenne_cum_923,
+                        code_instit,        nom_instit, 
+                        sigle_cours,        no_session,         no_sess, 
+                        titre_cours,        nb_credits,         nb_cr, 
+                        sigle_cours1,       no_session_crs,     no_sess_crs, 
+                        no_session_adm,     no_session_suivi, 
+                        retenu,     nb_cred_integ, 
+                        desc_cred_integ, 
+                        sta_ins,            resultat_crs,       resultat_num, 
+                        elim_doubl,         ind_hp,             test_francais,code_prog_val,
+                        ind_transf,valeur_note, moyenne_grp,nb_etud_grp, comp_info) 
+            select      i.cdperm,           ind_sess = ' ',     f.seq, f.no_cdperm, 
+                        code_prog_adm=i.code_prog,no_version_prog=f.no_version_prog,
+                        no_spec = '3',      no_rec = ' ',       no_ss_rec=' ', 
+                        i.code_prog, cycle_prog=' ', nom_prog=' ',
+                        code_instit_extens=' ', nom_instit_extens=' ',
+                        nb_cred_reussis=0.0, moyenne_cum=0.0, 
+                        som_ci_922=0.0,     som_ci_923=0.0,
+                        som_cipi_922=0.0,   som_cipi_923=0.0,
+                        moyenne_cum_922=0.0,moyenne_cum_923=0.0,
+                        code_instit=' ', nom_instit=' ', 
+                        sigle_cours=' ', i.no_session, no_sess=' ', 
+                        titre_cours= ' ', nb_credits = 0.0, nb_cr = 0.0, 
+                        sigle_cours1=' ', no_session_crs=' ', no_sess_crs=' ', 
+                        no_session_adm='     ', no_session_suivi='     ', 
+                        retenu='   ', i.nb_cred_integ, 
+                        i.desc_cred_integ, 
+                        sta_ins=' ', resultat_crs=' ', resultat_num = 0.0, 
+                        elim_doubl = ' ', ind_hp = ' ', test_francais = ' ',code_prog_val='    ',
+                        ind_transf=' ',0.0 as valeur_note,0.0 as moyenne_grp,0 as nb_etud_grp , comp_info = ' '
+            from A_INTEG_CRED i, session.tt_t_sl_4 f, session.tt_t_sl_2 p2 ,parametres_divers s
+            where i.cdperm = f.cdperm and 
+                  i.cdperm = p2.cdperm and 
+                  i.code_prog = p2.code_prog and
+                  i.code_prog = f.code_prog and
+                  f.seq = p2.seq and 
+                  i.no_session >= p2.no_session "; 
+$sigare->executeSql($sql); 
+
+/*	On insère les transferts */
+$sql = "insert into session.banque_relev_notes ( 
+                        cdperm,             ind_sess,           seq, no_cdperm, 
+                        code_prog_adm,no_version_prog,
+                        no_spec,            no_rec,             no_ss_rec, 
+                        code_prog,          cycle_prog,nom_prog,
+                        code_instit_extens, nom_instit_extens,
+                        nb_cred_reussis,    moyenne_cum, 
+                        som_ci_922,         som_ci_923,
+                        som_cipi_922,       som_cipi_923,
+                        moyenne_cum_922,    moyenne_cum_923,
+                        code_instit,        nom_instit, 
+                        sigle_cours,        no_session,         no_sess, 
+                        titre_cours,        nb_credits,         nb_cr, 
+                        sigle_cours1,       no_session_crs,     no_sess_crs, 
+                        no_session_adm,     no_session_suivi, 
+                        retenu,     nb_cred_integ, 
+                        desc_cred_integ, 
+                        sta_ins,            resultat_crs,       resultat_num, 
+                        elim_doubl,         ind_hp,             test_francais,code_prog_val,
+                        ind_transf, valeur_note, moyenne_grp, nb_etud_grp, comp_info) 
+            select      t.cdperm,           ind_sess = ' ',     f.seq, f.no_cdperm, 
+                        code_prog_adm=t.code_prog,no_version_prog=f.no_version_prog,
+                        no_spec = '6',      no_rec = '0',       no_ss_rec='0', 
+                        code_prog=' ', cycle_prog=' ',nom_prog=' ',
+                        code_instit_extens=' ', nom_instit_extens=' ',
+                        nb_cred_reussis=0.0, moyenne_cum=0.0, 
+                        som_ci_922=0.0,     som_ci_923=0.0,
+                        som_cipi_922=0.0,   som_cipi_923=0.0,
+                        moyenne_cum_922=0.0,moyenne_cum_923=0.0,
+                        t.code_instit, nom_instit=' ', 
+                        t.sigle_cours, t.no_session, no_sess=' ', 
+                        titre_cours= ' ', nb_credits = 0.0, nb_cr = 0.0, 
+                        sigle_cours1=' ', t.no_session_crs, no_sess_crs=' ', 
+                        no_session_adm=' ', no_session_suivi=t.no_session_crs, 
+                        retenu='   ', nb_cred_integ=0.0, 
+                        desc_cred_integ=' ', 
+                        sta_ins=' ', resultat_crs=' ', resultat_num = 0.0, 
+                        elim_doubl = ' ', ind_hp = t.ind_val_crs, test_francais = ' ',code_prog_val,
+                        ind_transf=' ',0.0 as valeur_note,0.0 as moyenne_grp,0 as nb_etud_grp , comp_info = ' '
+            from A_TRANSFERT t, session.tt_t_sl_4 f, session.tt_t_sl_2 p2 ,parametres_divers s
+            where t.cdperm = f.cdperm and 
+                  t.cdperm = p2.cdperm and 
+                  t.code_prog = p2.code_prog and 
+                  t.code_prog = f.code_prog and
+                  f.seq = p2.seq and 
+                  t.no_session >= p2.no_session "; 
+$sigare->executeSql($sql); 
+
+/*	On identifie les transferts de validations */
+$sql = "update session.banque_relev_notes t 
+           from a_validation a 
+           set code_prog = a.code_prog, 
+               no_session = a.no_session_crs, 
+               no_session_suivi = a.no_session_crs 
+           where t.cdperm = a.cdperm and 
+                 t.sigle_cours = a.sigle_cours and 
+                 a.code_prog = t.code_prog_val and
+                 t.no_session_crs = a.no_session and 
+                 t.no_spec in ('4','6') and 
+                 t.no_rec = '0' and 
+                 t.no_ss_rec = '0' and 
+                 t.ind_hp = 'V'"; 
+$sigare->executeSql($sql);
+
+/* On identifie les transferts des cours suivis avant 19923 */
+$sql = "update session.banque_relev_notes 
+                set no_spec = '4' 
+                where no_session <= '19922' and no_ss_rec = '0'"; 
+$sigare->executeSql($sql); 
+
+/* 		On crée une table contenant les cours de l'étudiant pour les programmes qui nous intéressent */
+$sql = "declare global temporary table session.tt_t_sl_6 as 
+           select e.* 
+           from est_inscrit e 
+           where e.cdperm = '$cdperm'  
+           on commit preserve rows
+	  with norecovery";
+$sigare->executeSql($sql); 
+
+/* On met dans la table des relevés, le programme dans lequel a été suivi le cours transfert qui n'est pas
+	une validation */
+$sql = "update session.banque_relev_notes t 
+           from session.tt_t_sl_6 i 
+           set code_prog = i.code_prog 
+           where t.cdperm = i.cdperm and 
+                 t.sigle_cours = i.sigle_cours and 
+                 t.no_session_crs = i.no_session and 
+                 i.sta_ins in ('N','A') and 
+                 t.no_spec in ('4','6') and 
+                 t.no_rec = '0' and 
+                 t.no_ss_rec = '0' and 
+                 t.ind_hp != 'V'"; 
+$sigare->executeSql($sql); 
+
+/* On met dans la table des relevés, le programme dans lequel a été suivi le cours transfert qui n'est pas
+	une validation mais qui est un bordereaux de transfert */
+$sql = "update session.banque_relev_notes t 
+           from bordereaux_transf i 
+           set code_prog = i.code_prog ,ind_transf='*'
+           where t.cdperm = i.cdperm and 
+                 t.sigle_cours = i.sigle_cours and 
+                 t.no_session_crs = i.no_session and 
+                 i.sta_ins in ('N','A') and 
+                 t.no_spec in ('4','6') and 
+                 t.no_rec = '0' and 
+                 t.no_ss_rec = '0' and 
+                 t.ind_hp != 'V'"; 
+$sigare->executeSql($sql); 
+
+
+/*	On met le nom du programme des cours TRANSFERT 
+	On utilise la version 1 du programme du transfert
+	parce qu'on n'a pas le no. de version réel et que 
+	de toutes façons, le nom ne change pas si le code 
+	du programme ne change pas */
+
+$sql = " declare global temporary 
+ 		table session.t5 as
+        select code_prog, 
+        nom_prog = max(nom_prog)
+        from programme
+        group by code_prog
+   on commit preserve rows
+   with norecovery";
+$sigare->executeSql($sql); 
+
+$sql = "  update session.banque_relev_notes e
+   from session.t5 p
+   set nom_prog = p.nom_prog
+   where e.code_prog = p.code_prog and
+         e.no_spec in ('4','6') and
+         e.no_rec = '0' and
+         e.no_ss_rec = '0'";
+
+$sigare->executeSql($sql); 
+
+
+/* 	On insère les VALIDATIONS	*/
+$sql = "insert into session.banque_relev_notes ( 
+                        cdperm,             ind_sess,           seq, no_cdperm, 
+                        code_prog_adm,no_version_prog,
+                        no_spec,            no_rec,             no_ss_rec, 
+                        code_prog,          cycle_prog,         nom_prog,
+                        code_instit_extens, nom_instit_extens,
+                        nb_cred_reussis,    moyenne_cum, 
+                        som_ci_922,         som_ci_923,
+                        som_cipi_922,       som_cipi_923,
+                        moyenne_cum_922,    moyenne_cum_923,
+                        code_instit,        nom_instit, 
+                        sigle_cours,        no_session,         no_sess, 
+                        titre_cours,        nb_credits,         nb_cr, 
+                        sigle_cours1,       no_session_crs,     no_sess_crs, 
+                        no_session_adm,     no_session_suivi, 
+                        retenu,     nb_cred_integ, 
+                        desc_cred_integ, 
+                        sta_ins,            resultat_crs,       resultat_num, 
+                        elim_doubl,         ind_hp,             test_francais,code_prog_val,
+                        ind_transf, valeur_note, moyenne_grp, nb_etud_grp, comp_info) 
+            select      v.cdperm,           ind_sess = ' ',     f.seq, f.no_cdperm, 
+                        code_prog_adm=v.code_prog,no_version_prog=f.no_version_prog,
+                        no_spec = '6',      no_rec = '0',       no_ss_rec='1', 
+                        v.code_prog, cycle_prog=' ', nom_prog=' ',
+                        code_instit_extens=' ',nom_instit_extens=' ',
+                        nb_cred_reussis=0.0, moyenne_cum=0.0, 
+                        som_ci_922=0.0,     som_ci_923=0.0,
+                        som_cipi_922=0.0,   som_cipi_923=0.0,
+                        moyenne_cum_922=0.0,moyenne_cum_923=0.0,
+                        v.code_instit, nom_instit=' ', 
+                        v.sigle_cours, no_session=v.no_session_crs, no_sess=' ',
+ 
+                        titre_cours= ' ', nb_credits = 0.0, nb_cr = 0.0, 
+                        sigle_cours1=' ', v.no_session_crs, no_sess_crs=' ', 
+                        no_session_adm=' ', no_session_suivi=v.no_session_crs, 
+                        retenu='   ', nb_cred_integ=0.0, 
+                        desc_cred_integ=' ', 
+                        sta_ins=' ', resultat_crs=' ', resultat_num = 0.0, 
+                        elim_doubl = ' ', ind_hp = ' ', test_francais = ' ',code_prog_val='    ',
+                        ind_transf=' ',0.0 as valeur_note,0.0 as moyenne_grp,0 as nb_etud_grp , comp_info = ' '
+            from A_VALIDATION v, session.tt_t_sl_4 f, session.tt_t_sl_2 p2 ,parametres_divers s
+            where v.cdperm = f.cdperm and 
+                  v.cdperm = p2.cdperm and 
+                  v.code_prog = p2.code_prog and 
+                  v.code_prog = f.code_prog and
+                  f.seq = p2.seq and 
+                  v.no_session >= p2.no_session "; 
+$sigare->executeSql($sql); 
+
+/*	On identifie les validations d'avant 19923 */
+$sql = "update session.banque_relev_notes 
+                set no_spec = '4' 
+                where no_session <= '19922' and no_ss_rec = '1'"; 
+$sigare->executeSql($sql); 
+
+
+/* On met dans la table des relevés, le programme dans lequel a été suivi le cours validation  si c'était un
+ * borderaux de transfert */
+$sql = "update session.banque_relev_notes t 
+           from bordereaux_transf i 
+           set code_prog = i.code_prog 
+           where t.cdperm = i.cdperm and 
+                 t.sigle_cours = i.sigle_cours and 
+                 t.no_session_crs = i.no_session and 
+                 i.sta_ins in ('N','A') and 
+                 t.no_spec in ('4','6') and 
+                 t.no_rec = '0' and 
+                 t.no_ss_rec = '1' "; 
+$sigare->executeSql($sql); 
+
+/* On met dans la table des relevés, le programme dans lequel a été suivi le cours validation  */
+$sql = "update session.banque_relev_notes t 
+           from session.tt_t_sl_6 i 
+           set code_prog = i.code_prog 
+           where t.cdperm = i.cdperm and 
+                 t.sigle_cours = i.sigle_cours and 
+                 t.no_session_crs = i.no_session and 
+                 i.sta_ins in ('N','A') and 
+                 t.no_spec in ('4','6') and 
+                 t.no_rec = '0' and 
+                 t.no_ss_rec = '1'"; 
+$sigare->executeSql($sql); 
+
+/* On insère le nom du programme des validations */
+$sql = "  update session.banque_relev_notes e
+   from session.t5 p
+   set nom_prog = p.nom_prog
+   where e.code_prog = p.code_prog and
+         e.no_spec in ('4','6') and
+         e.no_rec = '0' and
+         e.no_ss_rec = '1'";
+
+$sigare->executeSql($sql); 
+
+
+/*	On insère les cours suivis */
+$sql = "insert into session.banque_relev_notes ( 
+                        cdperm,             ind_sess,           seq, no_cdperm, 
+                        code_prog_adm,no_version_prog,
+                        no_spec,            no_rec,             no_ss_rec, 
+                        code_prog,          cycle_prog, nom_prog,
+                        code_instit_extens,nom_instit_extens,
+                        nb_cred_reussis,    moyenne_cum, 
+                        som_ci_922,         som_ci_923,
+                        som_cipi_922,       som_cipi_923,
+                        moyenne_cum_922,    moyenne_cum_923,
+                        code_instit,        nom_instit, 
+                        sigle_cours,        no_session,         no_sess, 
+                        titre_cours,        nb_credits,         nb_cr, 
+                        sigle_cours1,       no_session_crs,     no_sess_crs, 
+                        no_session_adm,     no_session_suivi, 
+                        retenu,     nb_cred_integ, 
+                        desc_cred_integ, 
+                        sta_ins,            resultat_crs,       resultat_num, 
+                        elim_doubl,         ind_hp,             test_francais,code_prog_val,
+                        ind_transf, valeur_note, moyenne_grp, nb_etud_grp, comp_info) 
+            select      i.cdperm,           ind_sess = ' ',     f.seq, f.no_cdperm, 
+                        code_prog_adm=i.code_prog,no_version_prog=f.no_version_prog,
+                        no_spec = '6',      no_rec = '1',       no_ss_rec = '2',
+ 
+                        i.code_prog, cycle_prog=' ', nom_prog=' ',
+                        code_instit_extens=' ',nom_instit_extens=' ',
+                        nb_cred_reussis=0.0, moyenne_cum=0.0, 
+                        som_ci_922=0.0,     som_ci_923=0.0,
+                        som_cipi_922=0.0,   som_cipi_923=0.0,
+                        moyenne_cum_922=0.0,moyenne_cum_923=0.0,
+                        code_instit='978003', nom_instit=' ', 
+                        i.sigle_cours, i.no_session, no_sess=' ', 
+                        titre_cours= ' ', nb_credits = 0.0, nb_cr = 0.0, 
+                        sigle_cours1=' ', no_session_crs=' ', no_sess_crs=' ', 
+                        no_session_adm=' ', no_session_suivi=' ', 
+                        retenu='   ', nb_cred_integ=0.0, 
+                        desc_cred_integ=' ', 
+                        i.sta_ins, i.resultat_crs, resultat_num = 0.0, 
+                        elim_doubl = ' ', i.ind_hp, test_francais = ' ',code_prog_val='    ',
+                        ind_transf=' ',0.0 as valeur_note,0.0 as moyenne_grp,0 as nb_etud_grp , comp_info = ' '
+            from session.tt_t_sl_6 i, session.tt_t_sl_4 f, session.tt_t_sl_2 p2 ,parametres_divers s
+            where i.cdperm = f.cdperm and 
+                  i.cdperm = p2.cdperm and 
+                  i.code_prog = p2.code_prog and
+                  i.code_prog = f.code_prog and
+                  f.seq = p2.seq and 
+                  i.sta_ins in ('N','A') and 
+                  i.no_session >= p2.no_session "; 
+$sigare->executeSql($sql);
+
+/* 	On identifie les cours suivis avant 19923 	*/
+$sql = "update session.banque_relev_notes 
+                set no_spec = '4' 
+                where no_session <= '19922' and no_ss_rec = '2'"; 
+$sigare->executeSql($sql); 
+
+/*	On insère les BORDEREAUX DE TRANSFERT */
+$sql = "insert into session.banque_relev_notes ( 
+                        cdperm,             ind_sess,           seq, no_cdperm, 
+                        code_prog_adm,no_version_prog,
+                        no_spec,            no_rec,             no_ss_rec, 
+                        code_prog,          cycle_prog,         nom_prog,
+                        code_instit_extens,nom_instit_extens,
+                        nb_cred_reussis,    moyenne_cum, 
+                        som_ci_922,         som_ci_923,
+                        som_cipi_922,       som_cipi_923,
+                        moyenne_cum_922,    moyenne_cum_923,
+                        code_instit,        nom_instit, 
+                        sigle_cours,        no_session,         no_sess, 
+                        titre_cours,        nb_credits,         nb_cr, 
+                        sigle_cours1,       no_session_crs,     no_sess_crs, 
+                        no_session_adm,     no_session_suivi, 
+                        retenu,     nb_cred_integ, 
+                        desc_cred_integ, 
+                        sta_ins,            resultat_crs,       resultat_num, 
+                        elim_doubl,         ind_hp,             test_francais,code_prog_val,
+                        ind_transf, valeur_note, moyenne_grp, nb_etud_grp, comp_info) 
+            select      b.cdperm,           ind_sess = ' ',     f.seq, f.no_cdperm, 
+                        code_prog_adm=b.code_prog,no_version_prog=f.no_version_prog,
+                        no_spec = '6',      no_rec = '1',       no_ss_rec = '3',
+ 
+                        b.code_prog, cycle_prog=' ', nom_prog=' ',
+                        code_instit_extens=' ',nom_instit_extens=' ',
+                        nb_cred_reussis=0.0, moyenne_cum=0.0, 
+                        som_ci_922=0.0,     som_ci_923=0.0,
+                        som_cipi_922=0.0,   som_cipi_923=0.0,
+                        moyenne_cum_922=0.0,moyenne_cum_923=0.0,
+                        b.code_instit, nom_instit=' ', 
+                        b.sigle_cours, b.no_session, no_sess=' ', 
+                        titre_cours= ' ', nb_credits = 0.0, nb_cr = 0.0, 
+                        sigle_cours1=' ', no_session_crs=' ', no_sess_crs=' ', 
+                        no_session_adm=' ', no_session_suivi=' ', 
+                        retenu='   ', nb_cred_integ=0.0, 
+                        desc_cred_integ=' ', 
+                        sta_ins=' ', resultat_crs = b.resultat, resultat_num = 0.0, 
+                        elim_doubl = ' ', b.ind_hp, test_francais = ' ',code_prog_val='    ',
+                        ind_transf='*',0.0 as valeur_note,0.0 as moyenne_grp,0 as nb_etud_grp , comp_info = ' '
+            from BORDEREAUX_TRANSF b, session.tt_t_sl_4 f, session.tt_t_sl_2 p2 , parametres_divers s
+            where b.cdperm = f.cdperm and 
+                  b.cdperm = p2.cdperm and 
+                  b.code_prog = p2.code_prog and
+                  b.code_prog = f.code_prog  and 
+                  b.sta_ins in ('N','A') and 
+                  f.seq = p2.seq and 
+                  b.no_session >= p2.no_session "; 
+$sigare->executeSql($sql); 
+
+/*	On identifie les bordereaux de transferts suivis avant 19923 */
+$sql = "update session.banque_relev_notes 
+                set no_spec = '4' 
+                where no_session <= '19922' and no_ss_rec = '3'"; 
+$sigare->executeSql($sql); 
+
+
+/*	On insère les COURS À AJOUTER */	
+$sql = "insert into session.banque_relev_notes ( 
+                        cdperm,             ind_sess,           seq, no_cdperm, 
+                        code_prog_adm,no_version_prog,
+                        no_spec,            no_rec,             no_ss_rec, 
+                        code_prog,          cycle_prog,         nom_prog,
+                        code_instit_extens,nom_instit_extens,
+                        nb_cred_reussis,    moyenne_cum, 
+                        som_ci_922,         som_ci_923,
+                        som_cipi_922,       som_cipi_923,
+                        moyenne_cum_922,    moyenne_cum_923,
+                        code_instit,        nom_instit, 
+                        sigle_cours,        no_session,         no_sess, 
+                        titre_cours,        nb_credits,         nb_cr, 
+                        sigle_cours1,       no_session_crs,     no_sess_crs, 
+                        no_session_adm,     no_session_suivi, 
+                        retenu,     nb_cred_integ, 
+                        desc_cred_integ, 
+                        sta_ins,            resultat_crs,       resultat_num, 
+                        elim_doubl,         ind_hp,             test_francais,code_prog_val,
+                        ind_transf, valeur_note, moyenne_grp, nb_etud_grp, comp_info) 
+            select      c.cdperm,           ind_sess = ' ',     f.seq, f.no_cdperm, 
+                        code_prog_adm=c.code_prog,no_version_prog=f.no_version_prog,
+                        no_spec = '6',      no_rec = '1',       no_ss_rec='4', 
+                        c.code_prog, cycle_prog=' ', nom_prog=' ',
+                        code_instit_extens=' ',nom_instit_extens=' ',
+                        nb_cred_reussis=0.0, moyenne_cum=0.0, 
+                        som_ci_922=0.0,     som_ci_923=0.0,
+                        som_cipi_922=0.0,   som_cipi_923=0.0,
+                        moyenne_cum_922=0.0,moyenne_cum_923=0.0,
+                        c.code_instit, nom_instit=' ', 
+                        c.sigle_cours, no_session=c.no_session_crs, no_sess=' ',
+ 
+                        titre_cours= ' ', nb_credits = 0.0, nb_cr = 0.0, 
+                        sigle_cours1=' ', c.no_session_crs, no_sess_crs=' ', 
+                        no_session_adm=' ', no_session_suivi=c.no_session_crs, 
+                        retenu='   ', nb_cred_integ=0.0, 
+                        desc_cred_integ=' ', 
+                        sta_ins=' ', resultat_crs=' ', resultat_num = 0.0, 
+                        elim_doubl = ' ', ind_hp = 'H', test_francais = ' ',code_prog_val='    ',
+                        ind_transf=' ',0.0 as valeur_note,0.0 as moyenne_grp,0 as nb_etud_grp , comp_info = ' '
+            from CRS_A_AJOUTER c, session.tt_t_sl_4 f, session.tt_t_sl_2 p2 ,parametres_divers s
+            where c.cdperm = f.cdperm and 
+                  c.cdperm = p2.cdperm and 
+                  c.code_prog = p2.code_prog and 
+                  c.code_prog = f.code_prog and
+                  f.seq = p2.seq "; 
+$sigare->executeSql($sql); 
+
+/*On identifie les cours à ajouter suivis avant 19923 */
+$sql = "update session.banque_relev_notes 
+                set no_spec = '4' 
+                where no_session <= '19922' and no_ss_rec = '4'"; 
+$sigare->executeSql($sql); 
+
+/*	Pour les transferts, validations et les cours à ajouter on met la session du cours suivi*/
+$sql = "update session.banque_relev_notes 
+           set no_session=no_session_suivi 
+           where no_ss_rec in ('0','1','4')"; 
+$sigare->executeSql($sql); 
+
+//$sql = "MODIFY session.banque_relev_notes TO BTREE ON CDPERM, NO_SESSION, SIGLE_COURS" 
+//$sigare->executeSql($sql); 
+
+/******************************************************************************************************
+ Vérifier l'intégrité des activités (*** double ***) qui auraient été créées
+ lors du désarchivage
+ M.L. 1990-03-19
+************** */
+$sql = "declare global temporary table session.tt_t_sl_7 as 
+           select cdperm,code_prog,no_session,sigle_cours 
+           from session.tt_t_sl_6 
+           where sta_ins in ('N','A') 
+           group by cdperm,code_prog,no_session,sigle_cours 
+          having count(sigle_cours) > 1 
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+$sql = "delete from session.banque_relev_notes 
+           where cdperm in (select cdperm from session.tt_t_sl_7)"; 
+$sigare->executeSql($sql); 
+
+/********************************************************************************************************/
+
+/*	On met le résultat des cours suivis et des bordereaux de transferts */
+$sql = "update session.banque_relev_notes e 
+           from session.tt_t_sl_6 i 
+           set resultat_crs = i.resultat_crs 
+           where e.cdperm = i.cdperm and 
+                 e.no_session = i.no_session and 
+                 e.code_prog = i.code_prog and 
+                 e.sigle_cours = i.sigle_cours and 
+                 i.sta_ins in ('N','A') and 
+                 e.no_ss_rec in ('2','3')"; 
+$sigare->executeSql($sql); 
+
+/* 	On met le résultat des transferts, validations et cours à ajouter */
+$sql = "update session.banque_relev_notes e 
+           from session.tt_t_sl_6 i 
+           set resultat_crs = i.resultat_crs 
+          where e.cdperm = i.cdperm and 
+                 e.no_session = i.no_session and 
+                 e.sigle_cours = i.sigle_cours and 
+                 i.sta_ins in ('N','A') and 
+                 e.no_ss_rec in ('0','1','4')"; 
+$sigare->executeSql($sql); 
+
+/*	On met le résultat des cours suivis qui sont des des bordereaux de transferts */
+$sql = "update session.banque_relev_notes e 
+           from bordereaux_transf i 
+           set resultat_crs = i.resultat ,ind_transf='*'
+          where e.cdperm = i.cdperm and 
+                 e.no_session = i.no_session and 
+                 e.code_prog = i.code_prog and 
+                 e.sigle_cours = i.sigle_cours and 
+                 i.sta_ins in ('N','A') and 
+                 e.no_ss_rec in ('2','3')"; 
+$sigare->executeSql($sql); 
+
+/* 	On met le résultat des transferts, validations et cours à ajouter qui sont des bordereaux de transfert */
+$sql = "update session.banque_relev_notes e 
+           from bordereaux_transf i 
+           set resultat_crs = i.resultat ,ind_transf='*'
+           where e.cdperm = i.cdperm and 
+                 e.no_session = i.no_session and 
+                 e.sigle_cours = i.sigle_cours and 
+                 i.sta_ins in ('N','A') and 
+                e.no_ss_rec in ('0','1','4')"; 
+$sigare->executeSql($sql); 
+
+
+/** Calcul des moyennes de groupe **/
+
+/* On crée une table contenant tous les cours touchés par le relevé de notes
+   On ne peut utiliser un UNION ici à cause de l'utilisation des tables temporaires 
+   donc create plus insert */
+
+$sql = "declare global temporary table session.t100 as
+   select distinct i.no_session,i.sigle_cours,i.grp_cours
+   from session.banque_relev_notes e, session.tt_t_sl_6 i
+   where e.cdperm = i.cdperm and
+	 e.no_session = i.no_session and
+	 e.code_prog = i.code_prog and
+	 e.sigle_cours = i.sigle_cours and
+         i.sta_ins in ('N','A') and
+         e.no_ss_rec in ('2','3')
+   union
+   select distinct i.no_session,i.sigle_cours,i.grp_cours
+   from session.banque_relev_notes e, session.tt_t_sl_6 i
+      where e.cdperm = i.cdperm and
+	 e.no_session = i.no_session and
+	 e.sigle_cours = i.sigle_cours and
+         i.sta_ins in ('N','A') and
+         e.no_ss_rec in ('0','1','4')
+   on commit preserve rows 
+   with norecovery";
+$sigare->executeSql($sql);
+
+
+
+/* On enlève les cours pour lesquels il reste des résultats à entrer */
+
+$sql = "delete from session.t100 t100
+   where exists (select * from est_inscrit i
+   where t100.no_session = i.no_session and
+   	t100.sigle_cours = i.sigle_cours and
+   	t100.grp_cours = i.grp_cours and
+   	i.sta_ins in ('A','N') and i.resultat_crs in (' ','I'))";
+$sigare->executeSql($sql);
+
+
+//cette requete sert pour restreindre la table est_inscrit aux sessions qu'on a besoin
+//probleme de performance billet no 22866 chvi et m landry sont au courant
+
+$sql = "SELECT MIN(no_session) as minnosession FROM session.t100";
+$sigare->executeSql($sql);
+$sigare->recordSuivant();
+$min_no_session = $sigare->Record["minnosession"];
+
+
+
+/* On crée une table contenant les résultats de tous les cours de la table créée précédemment */
+$sql = "declare global temporary table session.t101  as 
+  select t100.no_session,t100.sigle_cours,t100.grp_cours,cdperm,resultat_crs,
+  decimal(0,3,1) as valeur_note
+    from session.t100 t100, est_inscrit i
+   where i.no_session >= '". $min_no_session ."' AND t100.no_session = i.no_session and
+   	t100.sigle_cours = i.sigle_cours and
+   	t100.grp_cours = i.grp_cours and
+   	i.sta_ins in ('A','N')  
+   on commit preserve rows with norecovery";
+$sigare->executeSql($sql);
+
+//la clause where where resultat_crs not in (' ','I','L','N','R','S','V','W','X','Y','Z')" 
+//a ete enleve dans la requete precedente et remplacer par le delete suivant pour des questions de performances
+//billet no 22866
+$sql="delete from session.t101 where resultat_crs in (' ','I','L','N','R','S','V','W','X','Y','Z')";
+$sigare->executeSql($sql);
+
+
+//$sql = "set trace point op133";
+//$sigare->executeSql($sql);
+
+/* On calcule la valeur de la note */
+   
+$sql = "update session.t101
+   set valeur_note = charextract('43210',locate('ABCDE',left(varchar(resultat_crs),1)))";
+$sigare->executeSql($sql);
+
+
+$sql = "update session.t101
+   set valeur_note = valeur_note + 0.3
+   where resultat_crs != ' ' and
+   	 right(resultat_crs,1)='+' ";
+$sigare->executeSql($sql);
+
+$sql = "update session.t101
+   set valeur_note = valeur_note - 0.3
+   where resultat_crs != ' ' and
+   	 right(resultat_crs,1)='-' ";
+$sigare->executeSql($sql);
+
+
+
+///* On met la valeur de la note dans la table générale */
+//
+//$sql = "update session.banque_relev_notes t1
+//   from session.t101 t101
+//   set valeur_note = t101.valeur_note 
+//   where t1.cdperm = t101.cdperm and t1.no_session = t101.no_session and
+//   	t1.sigle_cours = t101.sigle_cours";
+//$sigare->executeSql($sql);
+
+
+   	 
+/* Calcul de la moyenne des groupes et du nombre d'étudiants */
+
+$sql = "declare global temporary table session.t102  as 
+   select no_session,sigle_cours,grp_cours,avg(valeur_note) as moyenne_grp,count(cdperm) as nb_etud_grp
+   from session.t101
+   group by no_session,sigle_cours,grp_cours
+   on commit preserve rows
+   with norecovery";
+$sigare->executeSql($sql);
+
+/* On insère la moyenne et le nombre d'étudiants dans la table générale */    
+$sql = "update session.banque_relev_notes t1
+   from session.t101 t101, session.t102 t102
+   set moyenne_grp = t102.moyenne_grp, 
+   	nb_etud_grp=t102.nb_etud_grp
+   where t1.cdperm = t101.cdperm and t1.no_session = t101.no_session and
+   	t1.sigle_cours = t101.sigle_cours and 
+   	t101.no_session = t102.no_session and t101.sigle_cours = t102.sigle_cours and
+   	t101.grp_cours = t102.grp_cours";
+$sigare->executeSql($sql);
+
+
+/* on identifie le résultat numérique   */
+
+$sql = "update session.banque_relev_notes
+   set valeur_note = charextract('43210',locate('ABCDE',left(varchar(resultat_crs),1))) 
+   where resultat_crs != ' ' and
+   	 no_spec in ('4','6')";
+$sigare->executeSql($sql);
+
+$sql = "update session.banque_relev_notes 
+   set valeur_note = valeur_note + 0.3
+   where resultat_crs != ' ' and
+   	 right(resultat_crs,1)='+' and
+         no_spec in ('4','6')";
+$sigare->executeSql($sql);
+
+$sql = "update session.banque_relev_notes
+   set valeur_note = valeur_note - 0.3
+   where resultat_crs != ' ' and
+   	 right(resultat_crs,1)='-' and
+         no_spec in ('4','6')";
+$sigare->executeSql($sql);
+
+
+
+
+/*	On identifie en clair le trimestre auquel le cours a été suivi sauf les exemptions et intégrations de cred. */
+$sql = "update session.banque_relev_notes 
+           set no_sess=right(left('HIV.ÉTÉ AUT.    ',4*locate('1234', 
+                right(no_session,1))),4) 
+           where no_spec in ('4','6')"; 
+$sigare->executeSql($sql); 
+
+/* On enlève les COURS À ENLEVER du relevé */
+$sql = "delete from session.banque_relev_notes 
+           where no_spec in ('4','6') and 
+                 no_rec= '1' and 
+                 no_ss_rec in ('2','3') and 
+                 concat(cdperm, concat(no_session, concat(code_prog, 
+                        concat(sigle_cours, code_instit)))) 
+           in (select concat(cdperm, concat(no_session_crs, concat(code_prog, 
+                             concat(sigle_cours, code_instit)))) 
+               from crs_a_enlever)"; 
+$sigare->executeSql($sql); 
+
+/*************  Pour éliminer les cours en doubles  	************/
+/*	On identifie les cours qui ne sont pas des cours à ajouter: elim_doubl = "1" dans la table des relevés */
+$sql = "update session.banque_relev_notes e 
+           set elim_doubl = '1' 
+           where e.no_spec in ('2','4','6') and 
+                 e.no_ss_rec != '4'"; 
+$sigare->executeSql($sql); 
+
+$sql = "drop table session.tt_t_sl_2"; 
+$sigare->executeSql($sql); 
+
+/*	On crée une table contenant les cours identifiés à l'étape précédente qui ne sont pas hors-programmes,
+	et dont le résultat est différent de 'X'	et 'Y'*/
+
+/*		19-09-2001  F.T.	*/
+//$sql = "declare global temporary table session.tt_t_sl_2 as 
+//           select e.cdperm, e.sigle_cours, no_session=max(e.no_session) 
+//           from session.banque_relev_notes e 
+//           where e.elim_doubl = '1' and 
+//                 e.ind_hp != 'H' and 
+//                 e.resultat_crs != 'X' 
+//           group by e.cdperm, e.sigle_cours 
+//		 on commit preserve rows
+//		 with norecovery";
+
+$sql = "declare global temporary table session.tt_t_sl_2 as 
+           select e.cdperm, e.sigle_cours, no_session=max(e.no_session) 
+           from session.banque_relev_notes e 
+           where e.elim_doubl = '1' and 
+                 e.ind_hp != 'H' and 
+                 e.resultat_crs not in (' ','R','X','Y') 
+           group by e.cdperm, e.sigle_cours 
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+/*	On identifie ces derniers  dans la table des relevés  elim_doubl = "0" -> pas hors-programme et résultat != X */
+$sql = "update session.banque_relev_notes e 
+           from session.tt_t_sl_2 t 
+           set elim_doubl = '0' 
+           where e.cdperm=t.cdperm and 
+                 e.sigle_cours=t.sigle_cours and 
+                 e.no_session= t.no_session and 
+                 e.elim_doubl = '1'"; 
+$sigare->executeSql($sql); 
+
+/* On identifie les cours RECHER  elim_doubl = '0' pour les RECHER aussi */
+$sql = "update session.banque_relev_notes e 
+           set elim_doubl = '0' 
+           where e.sigle_cours like '%RECHER%' and 
+                 e.elim_doubl = '1'"; 
+$sigare->executeSql($sql); 
+
+/*	elim_doubl = '0' pour les cours à ajouter aussi */
+$sql = "update session.banque_relev_notes e 
+           set elim_doubl = '0' 
+           where e.no_ss_rec = '4'"; 
+$sigare->executeSql($sql); 
+
+/*	On met le titre du cours */
+$sql = "update session.banque_relev_notes e 
+           from cours_universel c 
+           set titre_cours = c.tit_long_crs 
+           where e.sigle_cours = c.sigle_cours and 
+                 e.code_instit = c.code_instit and 
+                 e.no_spec in ('2','4','6')"; 
+$sigare->executeSql($sql); 
+
+$sql = "drop table session.tt_t_sl_2"; 
+$sigare->executeSql($sql); 
+
+$sql = "declare global temporary table session.tt_t_sl_2 as 
+           select cdperm, seq, sigle_cours, no_session, no_seq = count(*) 
+           from session.banque_relev_notes 
+          where elim_doubl = '0' and 
+                 ind_hp != 'H' and 
+                 no_ss_rec != '4' 
+           group by cdperm, seq, sigle_cours, no_session 
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+$sql = "delete from session.tt_t_sl_2 
+           where no_seq = '1'";
+$sigare->executeSql($sql); 
+
+$sql = "declare global temporary table session.tt_t_sl_3 as 
+           select t1.* 
+           from session.banque_relev_notes t1, session.tt_t_sl_2 t2 
+           where t1.cdperm = t2.cdperm and 
+                 t1.seq = t2.seq and 
+                 t1.sigle_cours = t2.sigle_cours and 
+                 t1.no_session = t2.no_session and 
+                t1.elim_doubl = '0' and 
+                t1.ind_hp != 'H' and 
+                 t1.no_ss_rec != '4' 
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+/*	Les cours qui viennent de est_inscrit	*/
+$sql = "update session.banque_relev_notes t1 
+           from session.tt_t_sl_3 t3 
+           set elim_doubl = '2' 
+           where t1.cdperm = t3.cdperm and 
+                 t1.seq = t3.seq and 
+                 t1.no_spec = t3.no_spec and 
+                 t1.no_rec = t3.no_rec and 
+                 t1.no_ss_rec = t3.no_ss_rec and 
+                 t1.code_prog = t3.code_prog and 
+                 t1.no_session = t3.no_session and 
+                 t1.sigle_cours = t3.sigle_cours and 
+                 t1.code_instit = t3.code_instit and 
+                 t3.no_ss_rec = '0'"; 
+$sigare->executeSql($sql); 
+
+$sql = "drop table session.tt_t_sl_3"; 
+$sigare->executeSql($sql); 
+
+/*	On met le nombre de crédits	*/
+$sql = "update session.banque_relev_notes e 
+           from cours_universel c 
+           set nb_cr = c.nb_credits 
+          where e.sigle_cours = c.sigle_cours and 
+                 e.code_instit = c.code_instit and 
+                e.no_spec in ('2','4','6') and 
+                 e.resultat_crs not in (' ','E','I','L','N','R','W','X','Y','Z')"; 
+$sigare->executeSql($sql); 
+
+$sql = "update session.banque_relev_notes e 
+           set resultat_crs = '+' 
+           where e.no_spec in ('4','6') and 
+                 e.no_rec = '1' and 
+                 e.no_ss_rec in ('2','3') and 
+                 e.resultat_crs = ' '"; 
+$sigare->executeSql($sql); 
+
+/*
+   on met a jour 6 0 0 dans 4 0 0 si no_session_crs !=' ' et <= 19922
+                 6 1 1 dans 4 1 1       "       "       "       "
+                 6 1 3 dans 4 1 3       "       "       "       "   
+                 6 1 4 dans 4 1 4       "       "       "       "   
+et on met no_session_crs dans no_session pour 4 0 0    4 1 1     4 1 3     4 14
+               6 0 0     6 1 1      6 1 3     6 1 4     si no_session_crs !=' ' 
+
+                                                                              */
+ 
+$sql = "update session.banque_relev_notes 
+          set no_spec = '4' 
+           where no_spec = '6' and 
+                 no_rec in ('0','1') and 
+                 no_ss_rec in ('0','1','3','4') and 
+                 no_session_crs != ' ' and 
+                 no_session_crs <= '19922'"; 
+$sigare->executeSql($sql); 
+
+$sql = "update session.banque_relev_notes 
+           set no_session = no_session_crs 
+           where no_spec in ('4','6') and 
+                 no_ss_rec in ('0','1','3','4') and 
+                 no_session_crs != ' '"; 
+$sigare->executeSql($sql); 
+
+
+/* on insère les informations moyenne cumulative <= 19922 (RECON + COURS)  */
+$sql = "insert into session.banque_relev_notes ( 
+                        cdperm,             ind_sess,           seq, no_cdperm, 
+                        code_prog_adm,no_version_prog,
+                        no_spec,            no_rec,             no_ss_rec, 
+                        code_prog,          cycle_prog,         nom_prog,
+                        code_instit_extens,nom_instit_extens,
+                        nb_cred_reussis,    moyenne_cum, 
+                        som_ci_922,         som_ci_923,
+                        som_cipi_922,       som_cipi_923,
+                        moyenne_cum_922,    moyenne_cum_923,
+                        code_instit,        nom_instit, 
+                        sigle_cours,        no_session,         no_sess, 
+                        titre_cours,        nb_credits,         nb_cr, 
+                        sigle_cours1,       no_session_crs,     no_sess_crs, 
+                        no_session_adm,     no_session_suivi, 
+                        retenu,     nb_cred_integ, 
+                        desc_cred_integ, 
+                        sta_ins,            resultat_crs,       resultat_num, 
+                        elim_doubl,         ind_hp,             test_francais,code_prog_val,
+                        ind_transf, valeur_note, moyenne_grp, nb_etud_grp, comp_info) 
+           select       e.cdperm,           ind_sess = ' ',     f.seq, f.no_cdperm, 
+                        code_prog_adm=a.code_prog,no_version_prog=f.no_version_prog,
+                        no_spec = '5',      no_rec = ' ',       no_ss_rec = ' ',
+ 
+                        code_prog=' ', cycle_prog=' ', nom_prog = ' ',
+                        code_instit_extens=' ',nom_instit_extens=' ',
+                        nb_cred_reussis=0.0, moyenne_cum=a.som_cipi_922/a.som_ci_922, 
+                        som_ci_922=a.som_ci_922,som_ci_923=0.0,
+                        som_cipi_922=a.som_cipi_922,   som_cipi_923=0.0,
+                        moyenne_cum_922=a.som_cipi_922/a.som_ci_922,moyenne_cum_923=0.0,
+                        code_instit=' ', nom_instit=' ', 
+                        sigle_cours=' ', no_session='19922', no_sess=' ', 
+                        titre_cours= ' ', nb_credits = 0.0, nb_cr = 0.0, 
+                        sigle_cours1=' ', no_session_crs=' ', no_sess_crs=' ', 
+                        no_session_adm=' ', no_session_suivi=' ', 
+                        retenu='   ', nb_cred_integ=0.0, 
+                        desc_cred_integ=' ', 
+                        sta_ins=' ', resultat_crs=' ', resultat_num = 0.0, 
+                        elim_doubl = ' ', ind_hp = ' ', test_francais = ' ',code_prog_val='    ',
+                        ind_transf=' ',0.0 as valeur_note,0.0 as moyenne_grp,0 as nb_etud_grp , comp_info = ' '
+           from session.banque_relev_notes e, session.tt_t_sl_4 f, est_admis a 
+           where e.no_spec = '1' and 
+                 e.cdperm = f.cdperm and f.cdperm = a.cdperm and 
+                 e.seq = f.seq and f.code_prog = a.code_prog and f.no_session = a.no_session
+                and a.som_ci_922 != 0.0";
+$sigare->executeSql($sql); 
+
+/* on insère les informations moyenne cumulative >= 19923 (RECON + COURS)  */
+$sql = "insert into session.banque_relev_notes ( 
+                        cdperm,             ind_sess,           seq, no_cdperm, 
+                        code_prog_adm,no_version_prog,
+                        no_spec,            no_rec,             no_ss_rec, 
+                        code_prog,          cycle_prog,         nom_prog,
+                        code_instit_extens,nom_instit_extens,
+                        nb_cred_reussis,    moyenne_cum, 
+                        som_ci_922,         som_ci_923,
+                        som_cipi_922,       som_cipi_923,
+                        moyenne_cum_922,    moyenne_cum_923,
+                        code_instit,        nom_instit, 
+                        sigle_cours,        no_session,         no_sess, 
+                        titre_cours,        nb_credits,         nb_cr, 
+                        sigle_cours1,       no_session_crs,     no_sess_crs, 
+                        no_session_adm,     no_session_suivi, 
+                        retenu,     nb_cred_integ, 
+                        desc_cred_integ, 
+                        sta_ins,            resultat_crs,       resultat_num, 
+                        elim_doubl,         ind_hp,             test_francais,code_prog_val,
+                        ind_transf, valeur_note, moyenne_grp, nb_etud_grp, comp_info) 
+           select       e.cdperm,           ind_sess = ' ',     f.seq, f.no_cdperm, 
+                        code_prog_adm=a.code_prog,no_version_prog=f.no_version_prog,
+                        no_spec = '7',      no_rec = ' ',       no_ss_rec = ' ',
+ 
+                        code_prog=' ', cycle_prog=' ', nom_prog=' ',
+                        code_instit_extens=' ',nom_instit_extens=' ',
+                        nb_cred_reussis=0.0, moyenne_cum=a.som_cipi_923/a.som_ci_923, 
+                        som_ci_922=0.0,som_ci_923=a.som_ci_923,
+                        som_cipi_922=0.0,   som_cipi_923=a.som_cipi_923,
+                        moyenne_cum_922=0.0,moyenne_cum_923=a.som_cipi_923/a.som_ci_923,
+                        code_instit=' ', nom_instit=' ', 
+                        sigle_cours=' ', no_session='99999', no_sess=' ', 
+                        titre_cours= ' ', nb_credits = 0.0, nb_cr = 0.0, 
+                        sigle_cours1=' ', no_session_crs=' ', no_sess_crs=' ', 
+                        no_session_adm=' ', no_session_suivi=' ', 
+                        retenu='   ', nb_cred_integ=0.0, 
+                        desc_cred_integ=' ', 
+                        sta_ins=' ', resultat_crs=' ', resultat_num = 0.0, 
+                        elim_doubl = ' ', ind_hp = ' ', test_francais = ' ',code_prog_val='    ',
+                        ind_transf=' ',0.0 as valeur_note,0.0 as moyenne_grp,0 as nb_etud_grp , comp_info = ' '
+           from session.banque_relev_notes e, session.tt_t_sl_4 f, est_admis a 
+           where e.no_spec = '1' and 
+                 e.cdperm = f.cdperm and f.cdperm = a.cdperm and 
+                 e.seq = f.seq and f.code_prog = a.code_prog and f.no_session = a.no_session
+                and a.som_ci_923 != 0.0";
+$sigare->executeSql($sql); 
+
+/* on insère les informations concernant moyenne cumulative générale */
+$sql = "insert into session.banque_relev_notes ( 
+                        cdperm,             ind_sess,           seq, no_cdperm, 
+                        code_prog_adm,no_version_prog,
+                        no_spec,            no_rec,             no_ss_rec, 
+                        code_prog,          cycle_prog,         nom_prog,
+                        code_instit_extens,nom_instit_extens,
+                        nb_cred_reussis,    moyenne_cum, 
+                        som_ci_922,         som_ci_923,
+                        som_cipi_922,       som_cipi_923,
+                        moyenne_cum_922,    moyenne_cum_923,
+                        code_instit,        nom_instit, 
+                        sigle_cours,        no_session,         no_sess, 
+                        titre_cours,        nb_credits,         nb_cr, 
+                        sigle_cours1,       no_session_crs,     no_sess_crs, 
+                        no_session_adm,     no_session_suivi, 
+                        retenu,     nb_cred_integ, 
+                        desc_cred_integ, 
+                        sta_ins,            resultat_crs,       resultat_num, 
+                        elim_doubl,         ind_hp,             test_francais,code_prog_val,
+                        ind_transf, valeur_note, moyenne_grp, nb_etud_grp, comp_info) 
+            select      e.cdperm,           ind_sess = ' ',     f.seq, f.no_cdperm, 
+                        code_prog_adm=a.code_prog,no_version_prog=f.no_version_prog,
+                        no_spec = '8',      no_rec = ' ',       no_ss_rec=' ', 
+                        code_prog=' ', e.cycle_prog, nom_prog= ' ',
+                        code_instit_extens=' ',nom_instit_extens=' ',
+                        nb_cred_reussis=a.nb_cred_reussis, moyenne_cum=a.moyenne_cum, 
+                        som_ci_922=0.0,som_ci_923=0.0,
+                        som_cipi_922=0.0,   som_cipi_923=0.0,
+                        moyenne_cum_922=0.0,moyenne_cum_923=0.0,
+                        code_instit=' ', nom_instit=' ', 
+                        sigle_cours=' ', no_session='99999',  no_sess='4.30', 
+                        titre_cours= ' ', nb_credits = 0.0, nb_cr = 0.0, 
+                        sigle_cours1=' ', no_session_crs=' ', no_sess_crs=' ', 
+                        no_session_adm=' ', no_session_suivi=' ', 
+                        retenu='   ', nb_cred_integ=0.0, 
+                        desc_cred_integ=' ', 
+                        sta_ins=' ', resultat_crs=' ', resultat_num = 0.0, 
+                        elim_doubl = ' ', ind_hp = ' ', test_francais = ' ',code_prog_val='    ',
+                        ind_transf=' ',0.0 as valeur_note,0.0 as moyenne_grp,0 as nb_etud_grp, comp_info = ' '
+           from session.banque_relev_notes e, session.tt_t_sl_4 f, est_admis a 
+           where e.no_spec = '1' and 
+                 e.cdperm = f.cdperm and f.cdperm = a.cdperm and 
+                 e.seq = f.seq and f.code_prog = a.code_prog and f.no_session = a.no_session";
+$sigare->executeSql($sql); 
+
+$sql = "drop table session.tt_t_sl_2, session.tt_t_sl_4"; 
+$sigare->executeSql($sql); 
+
+/* on met à jour s'il y a lieu moyenne_cum, nb_credits et no_sess = 4.00
+   de no_spec 8 si l'étudiant n'a suivi des cours en 19922 et avant
+
+   on met à jour no_rec=X dans no_spec 5 si l'étud. n'a aucun cours en 19922 et-
+              et no_rec=X dans no_spec 7 si l'étud. n'a aucun cours en 19923 et+ */ 
+$sql = "declare global temporary table session.tt_t_sl_2 as 
+           select e.cdperm, e.seq, nb4 = count(e.cdperm) 
+           from session.banque_relev_notes e 
+           where e.no_spec = '4' 
+           group by e.cdperm, e.seq 
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+$sql = "declare global temporary table session.tt_t_sl_3 as 
+           select e.cdperm, e.seq, nb6 = count(e.cdperm) 
+           from session.banque_relev_notes e 
+           where e.no_spec = '6' 
+           group by e.cdperm, e.seq 
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+$sql = "declare global temporary table session.tt_t_sl_4 as 
+           select e.cdperm, e.seq, nb4=0, nb6=0 
+           from session.banque_relev_notes e 
+           where e.no_spec = '1' 
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+$sql = "update session.tt_t_sl_4 t4 
+           from session.tt_t_sl_2 t2 
+           set nb4 = t2.nb4 
+           where t2.cdperm = t4.cdperm and 
+                 t2.seq = t4.seq"; 
+$sigare->executeSql($sql); 
+
+$sql = "update session.tt_t_sl_4 t4 
+           from session.tt_t_sl_3 t3 
+           set nb6 = t3.nb6 
+           where t3.cdperm = t4.cdperm and 
+                 t3.seq = t4.seq"; 
+$sigare->executeSql($sql); 
+
+$sql = "update session.banque_relev_notes e 
+           from session.tt_t_sl_4 t 
+           set no_rec = 'X' 
+           where e.cdperm = t.cdperm and 
+                 e.seq = t.seq and 
+                e.no_spec = '5' and 
+                 (t.nb4 = 0 or 
+                 t.nb6 = 0)"; 
+$sigare->executeSql($sql); 
+
+$sql = "update session.banque_relev_notes e 
+           from session.tt_t_sl_4 t 
+           set no_rec = 'X' 
+           where e.cdperm = t.cdperm and 
+                 e.seq = t.seq and 
+                 e.no_spec = '7' and 
+                 (t.nb4 = 0 or 
+                 t.nb6 = 0)"; 
+$sigare->executeSql($sql); 
+
+$sql = "drop table session.tt_t_sl_2"; 
+$sigare->executeSql($sql); 
+
+$sql = "declare global temporary table session.tt_t_sl_2 as 
+           select distinct e.cdperm, e.code_prog_adm,
+                e.seq, e.moyenne_cum, e.nb_credits 
+           from session.banque_relev_notes e, session.tt_t_sl_4 t 
+           where e.cdperm = t.cdperm and 
+                 e.seq = t.seq and 
+                 e.no_spec = '5' and 
+                 t.nb4 != 0 and 
+                 t.nb6 = 0 
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql); 
+
+$sql = "update session.banque_relev_notes e 
+           from session.tt_t_sl_2 t 
+           set moyenne_cum = t.moyenne_cum, 
+               nb_credits = t.nb_credits, 
+               no_sess =  '4.00' 
+           where e.cdperm = t.cdperm and 
+                 e.seq = t.seq and 
+                 e.no_spec = '8' and
+                e.code_prog_adm = t.code_prog_adm";
+$sigare->executeSql($sql); 
+
+$sql = "update session.banque_relev_notes e 
+           set ind_hp = ' ' 
+           where ind_hp='V'"; 
+$sigare->executeSql($sql); 
+
+$sql = "update session.banque_relev_notes e 
+           set no_session_adm = '     ', 
+               no_session = '      ' 
+           where e.no_spec in ('4', '6') and 
+                 e.no_rec = '0' and 
+                 e.no_ss_rec = '0'"; 
+$sigare->executeSql($sql); 
+
+/* On affiche le résultat 'X' au lieu de 'Y' pour l'étudiant */
+
+$sql = "update session.banque_relev_notes e 
+           set resultat_crs = 'X' 
+           where resultat_crs = 'Y'"; 
+$sigare->executeSql($sql); 
+
+/*	On va mettre à blanc le nombre de crédits pour les cours qui ont été suivis plus d'une fois à l'exception
+	du dernier trimestre */
+$sql = "drop table session.tt_t_sl_2"; 
+$sigare->executeSql($sql); 
+
+$sql = "declare global temporary table session.tt_t_sl_2 as 
+           select sigle_cours 
+           from session.banque_relev_notes  
+           where no_spec in ('2','4','6') and resultat_crs not in ('X','Y','+')
+           group by sigle_cours
+           having count(sigle_cours) > 1 
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql);
+
+$sql = "declare global temporary table session.t10 as 
+           select b.no_session,b.sigle_cours,b.nb_cr from session.banque_relev_notes b,session.tt_t_sl_2 t2
+           where b.sigle_cours = t2.sigle_cours and b.ind_hp != 'H'
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql);
+
+$sql = "declare global temporary table session.t11 as 
+           select sigle_cours,no_session_max=max(no_session) from session.t10
+           group by sigle_cours
+		 on commit preserve rows
+		 with norecovery";
+$sigare->executeSql($sql);
+
+$sql = "delete from session.t10 t10 where exists ( 
+           select * from session.t11 t11
+		 where t10.no_session = t11.no_session_max
+		 and t10.sigle_cours = t11.sigle_cours)";
+$sigare->executeSql($sql);
+
+$sql = "update session.banque_relev_notes b from session.t10 t10 
+		set nb_cr = t10.nb_cr where
+		b.no_session = t10.no_session and
+		t10.sigle_cours = b.sigle_cours";
+$sigare->executeSql($sql);
+
+//$sql = "  create table tt_t_sl_100 as select * from session.banque_relev_notes";
+//
+//$sigare->executeSql($sql); 
+
+
+/****************************************************************************************************************************/
+/* On vérifie si le relevé de l'étudiant existe dans la table session.banque_RELEV_NOTES */
+$sql = "SELECT nb=count(cdperm) from session.banque_relev_notes 
+     	where no_cdperm = '$cdperm' and code_prog_adm = '$codeProg' ";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+		$nb = $sigare->Record["nb"]; 
+};
+if ($nb == 0 ){
+	echo "*** impossible d'afficher ce relev&eacute; de notes ***";
+	include ($ferme_base);
+	include ($fin_page);
+	exit;
+};
+?>
+<script LANGUAGE="JavaScript"><!--
+function Appel(page) {
+    valeur = page.options[page.selectedIndex].value;
+    if (valeur == '') return;
+    document.Form1.action=valeur;
+    document.Form1.submit();
+}
+//--></SCRIPT>
+
+
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+    	     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l'enseignement
+	 	le <B><? echo $aujourdhui ?></B>			
+	     </FONT>
+    </TD>
+  </TR>
+</TABLE>
+<table width="100%">
+  <tr>
+<?
+/*	Les noms et prénoms de l'étudiant */
+$sql= "select nom_etud,prenom_etud from etudiant 
+     	where cdperm = uppercase ('$cdperm')";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+     	$nomEtud = trim($sigare->Record["nom_etud"]);
+     	$prenomEtud = trim($sigare->Record["prenom_etud"]);
+}
+
+/*	Le nom du programme */     
+$sql= "select nom_long_pro from programme p, est_admis a 
+     	where cdperm = uppercase('$cdperm') and
+		a.code_prog = '$codeProg' and no_session = '$sess' and
+		a.ind_etat_prog in  ('I','B') and a.code_prog = p.code_prog and
+		a.no_version_prog = p.no_version_prog";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+    	$nom_long_pro = $sigare->Record["nom_long_pro"];
+     	echo "<td align=left>Relev&eacute; de notes de <b>$prenomEtud $nomEtud ($cdperm)</b> pour le  programme: </td></tr><tr><td align=left><b>" . $nom_long_pro . " (" . $codeProg . ")</b></td>\n";
+}
+
+
+?>
+  <tr>
+</table>	      
+
+
+    <font size=-2 face=courrier>
+<?
+
+/* 	Le relevé de notes */
+$sql = "SELECT distinct * FROM session.banque_relev_notes 
+     	where no_cdperm = uppercase('$cdperm') and code_prog_adm = '$codeProg'
+    	order by no_cdperm,seq,cdperm,no_spec,no_rec,no_session_adm,
+    		code_prog,no_session,no_ss_rec,sigle_cours";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+     	$cdperm = $sigare->Record["cdperm"];
+     	$ind_sess = $sigare->Record["ind_sess"];
+     	$seq = $sigare->Record["seq"];
+     	$no_cdperm = $sigare->Record["no_cdperm"];
+     	$no_spec = $sigare->Record["no_spec"];
+     	$no_rec = $sigare->Record["no_rec"];
+     	$no_ss_rec = $sigare->Record["no_ss_rec"];
+     	$code_prog = $sigare->Record["code_prog"];
+     	$code_prog_adm = $sigare->Record["code_prog_adm"];
+     	$cycle_prog = $sigare->Record["cycle_prog"];
+     	$nom_prog = $sigare->Record["nom_prog"];
+     	$code_instit_extens = $sigare->Record["code_instit_extens"];
+     	$nom_instit_extens = $sigare->Record["nom_instit_extens"];
+     	$nb_cred_reussis = $sigare->Record["nb_cred_reussis"];
+     	$moyenne_cum = $sigare->Record["moyenne_cum"];
+     	$code_instit = $sigare->Record["code_instit"];
+     	$nom_instit = $sigare->Record["nom_instit"];
+     	$sigle_cours = $sigare->Record["sigle_cours"];
+     	$no_session = $sigare->Record["no_session"];
+     	$no_sess = $sigare->Record["no_sess"];
+     	$titre_cours = $sigare->Record["titre_cours"];
+     	$nb_credits = $sigare->Record["nb_credits"];
+     	$nb_cr = $sigare->Record["nb_cr"];
+     	$sigle_cours1 = $sigare->Record["sigle_cours1"];
+     	$no_session_crs = $sigare->Record["no_session_crs"];
+     	$no_sess_crs = $sigare->Record["no_sess_crs"];
+     	$no_session_adm = $sigare->Record["no_session_adm"];
+     	$no_session_suivi = $sigare->Record["no_session_suivi"];
+     	$retenu = $sigare->Record["retenu"];
+     	$nb_cred_integ = $sigare->Record["nb_cred_integ"];
+     	$desc_cred_integ = $sigare->Record["desc_cred_integ"];
+     	$sta_ins = $sigare->Record["sta_ins"];
+     	$resultat_crs = $sigare->Record["resultat_crs"];
+     	$resultat_num = $sigare->Record["resultat_num"];
+     	$elim_doubl = $sigare->Record["elim_doubl"];
+     	$ind_hp = $sigare->Record["ind_hp"];
+     	$ind_transf = $sigare->Record["ind_transf"];
+    	$valeur_note = $sigare->Record["valeur_note"];
+    	$moyenne_grp = $sigare->Record["moyenne_grp"];
+    	$nb_etud_grp = $sigare->Record["nb_etud_grp"];
+     	$test_francais = $sigare->Record["test_francais"];
+     	$comp_info = $sigare->Record["comp_info"];
+        if ($no_spec == "1")
+        {
+			 $indic_t4 = 0;
+			 $indic_t6 = 0;
+			 $indic_2 = 0;
+			 $indic_3 = 0;
+			 $indic_4 = 0;
+			 $indic_5 = 0;
+			 $indic_6 = 0;
+			 $indic_5161 = 0;
+			 $indic_page = 0;
+			 $wretenu = $retenu;
+			 $wcdperm = $cdperm;
+			 $wnom_prog= $nom_prog;
+			 $wcode_prog4 = '    ';
+			 $wcode_prog6 = '    ';
+			 $wnom_prog4 = '                                                                      ';
+			 $wnom_prog6 = '                                                                      ';
+			 $wnom_instit = $nom_instit;
+			 $nb_l = 0;
+			 $ind_moy = 0;
+			 $ind_dep = 0;
+			 $ind_lign_tiret = 0;
+        };
+
+        if ($no_spec == "1" )
+        {
+?>
+	<table width="100%">
+	  <tr>
+	    <th width="8%">TRIMESTRE</th>
+	    <th width="8%">SIGLE</th>
+	    <th width="8%">CR&Eacute;DITS</th>
+	    <th width="37%">TITRE</th>
+	    <th width="2.5%"></th>
+	    <th width="2.5%"></th>
+	    <th align=center colspan=2 width="10%">R&Eacute;SULTATS&nbsp;&nbsp;</th>
+	    <th align=center width="8%">VALEUR&nbsp;&nbsp;</th>
+	    <th align=center width="8%">MOY. GRP.&nbsp;&nbsp;</th>
+	    <th align=center width="8%">NB. ÉTUD&nbsp;&nbsp;</th>
+	  </tr>
+<?
+        }; 
+
+
+        if ($no_spec == "1") /* première ligne du relevé */
+        {
+			if (trim($nom_instit_extens) != ''){
+?>
+	  <tr>
+	    <td></td>
+	    <td colspan = 9 >PROGRAMME DE L'
+<?				echo (trim($nom_instit_extens)." EXTENSIONN&Eacute; &Agrave L'UNIVERSIT&Eacute; DU QU&Eacute;BEC &Agrave; CHICOUTIMI");
+?>
+	    </td>
+	  </tr>
+<?			};
+
+		 	if ($test_francais == "1")
+		 	{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>
+	     *** CONNAISSANCE DU FRANÇAIS *** 
+	    </td>
+	    <td></td>
+	    <td>H</td>
+	    <td></td>
+	    <td>S</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+
+	  </tr>
+<?
+	      		$ind_lign_tiret = 0;
+		 	} else {
+		      		$ind_lign_tiret = 1;
+		 	}; 
+
+
+/*!!!! 2013-05-02 ST Début modif : ajout indicateur de réussite des compétences informationnelles !!!!*/		
+
+
+		 	if ($comp_info == "1")
+		 	{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>
+	     *** A SATISFAIT AUX COMPÉTENCES INFORMATIONNELLES *** 
+	    </td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+
+	  </tr>
+<?
+	      		$ind_lign_tiret = 0;
+		 	} else {
+		      		$ind_lign_tiret = 1;
+		 	}; 
+
+/*!!!! 2013-05-02 ST Fin modif : ajout indicateur de réussite des compétences informationnelles !!!!*/	
+
+
+        } else {
+			if ($no_spec== "2") /* équivalences */
+         	{
+		 		$indic_2 = 1;
+		 		$ind_dep = 1;
+?>
+	  <tr>
+	    <td></td>
+	    <td><? 	echo $sigle_cours ?></td>
+	    <td><? 	echo ($nb_cr!=0)?$nb_cr:" " ?></td>
+	    <td><? 	echo $titre_cours ?></td>
+	    <td></td>
+	    <td><? 	echo $ind_hp ?></td>
+	    <td  width="3%"></td>
+	    <td  width="7%"><? 	echo $resultat_crs ?></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+	 			$ind_lign_tiret = 0;
+         	} else {
+        		if ($no_spec == "3") /* intégrations de crédits */
+     	 		{
+					if (($indic_2 == 1) and ($indic_3 == 0))
+					{
+						 $indic_2 = 0;
+					}; 
+	
+					if ($ind_lign_tiret == 0)
+					{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>---------------------------------</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?					}; 
+				 	$indic_3 = 1;
+				 	$ind_dep = 1;
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td><? 		echo $nb_cred_integ ?></td>
+	    <td>cr&eacute;dits provenant: <? echo $desc_cred_integ ?></td>
+	    <td></td>
+	    <td><? 		echo $ind_hp ?></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+		 			$ind_lign_tiret = 0;
+
+  				} else {
+	  				if ($no_spec == "4") /* avant 19922 */
+	  				{
+     			 		if ($indic_4 == 0)
+      			 		{
+		   					if (($indic_2 == 1) or ($indic_3 == 1))
+		   					{
+								if ($ind_lign_tiret == 0)
+								{
+?>
+	  <tr>
+	  <td></td>
+	  <td></td>
+	  <td></td>
+	  <td>---------------------------------</td>
+	  <td></td>
+	  <td></td>
+	  <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	</tr>
+<?			 		   				$ind_lign_tiret = 1;
+								}; 
+			 					$indic_2 = 0;
+			 					$indic_3 = 0;
+	   						}; 
+      					}; 
+       					$indic_4 = 1;
+       					$ind_dep = 1;
+      					if ($no_rec == '0') /* crs provenant d'un autre prog */
+      					{
+//      	   					if (($indic_t4 == 1) and ($code_prog != $wcode_prog4) )
+       	   					if (($indic_t4 == 1) and ($nom_prog != $wnom_prog4) )
+           					{
+							 $indic_t4 = 0;
+	   					}; 
+
+	   					if ($ind_lign_tiret = 0)
+	   					{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>---------------------------------</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+		 					$ind_lign_tiret = 1;
+	   					}; 
+
+      	   					if ($indic_t4 == 0)
+           					{
+//						 		$wcode_prog4 = $code_prog;
+						 		$wnom_prog4 = $nom_prog;
+						 		if (trim($nom_prog) != '')
+								{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td><B>cours provenant:</B> <? echo "$nom_prog ".(($code_prog==$codeProg)?"(Admission antérieure)":"")?></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+	<?							}; 
+								$indic_t4 = 1;
+      	   					}; 
+?>
+	  <tr>
+	    <td></td>
+	    <td><? echo $sigle_cours ?></td>
+	    <td><? echo ($nb_cr!=0)?$nb_cr:" " ?></td>
+	    <td><? echo $titre_cours ?></td>
+	    <td></td>
+	    <td><? echo $ind_hp ?></td>
+	    <td width="3%"></td>
+	    <td width="7%"><? 
+	    					if ($resultat_crs == ' ') {
+	    						echo "&nbsp;</td>
+							<td>&nbsp;</td>
+							<td>&nbsp;</td>
+							<td>&nbsp;</td>";
+						} else {
+							echo "$resultat_crs</td>
+							<td align=center>".(($valeur_note!=0.0)?$valeur_note:"&nbsp;")."</td>
+							<td align=center>".(($moyenne_grp!=0.0)?$moyenne_grp:"&nbsp;")."</td>
+							<td align=center>".(($nb_etud_grp!=0)?$nb_etud_grp:"&nbsp;")."</td>";
+						}
+						
+?>
+	  </tr>
+<?
+      					} else {
+      	   					if ($indic_t4 == 1)
+           					{
+								if ($ind_lign_tiret == 0)
+								{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>---------------------------------</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+		     						$ind_lign_tiret = 1;
+								}; 
+		 						$indic_t4 = 0;
+	   						}; 
+?>
+	  <tr>
+	    <td><? echo "$no_sess".substr($no_session,0,4)?></td>
+	    <td><? echo $sigle_cours ?></td>
+	    <td><? echo ($nb_cr!=0)?$nb_cr:" " ?></td>
+	    <td><? echo $titre_cours ?></td>
+	    <td>
+<?
+		   					if ($ind_transf == '*')
+		   					{
+								echo   "*";
+			 					$indic_5161++;
+		   					}; 
+?>
+	    </td>
+	    <td><? echo $ind_hp ?></td>
+	    <td width="3%"></td>
+	    <td width="7%"><? 
+	    	
+	    						if ($resultat_crs == ' '){
+		    						echo "&nbsp;</td>
+								<td>&nbsp;</td>
+								<td>&nbsp;</td>
+								<td>&nbsp;</td>";
+							} else {
+								echo "$resultat_crs</td>
+								<td align=center>".(($valeur_note!=0.0)?$valeur_note:"&nbsp;")."</td>
+								<td align=center>".(($moyenne_grp!=0.0)?$moyenne_grp:"&nbsp;")."</td>
+								<td align=center>".(($nb_etud_grp!=0)?$nb_etud_grp:"&nbsp;")."</td>";
+								}
+	    						?>
+	  </tr>
+<?
+	    					$ind_lign_tiret = 0;
+      					}; 
+  					} else {
+	  					if (($no_spec == "5") and ($no_rec != 'X'))
+	  					{
+       						$ind_dep = 1;
+      						if ($indic_4 == 1)
+      						{	
+	    						$indic_4 = 0;
+	    						$indic_5 = 1;
+	   						if ($ind_moy == 1)
+	   						{
+		 						$ind_moy = 0;
+	   						} else {
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>MOYENNE SUR 4.00: <? echo $moyenne_cum ?></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>------------------------------------</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+ 	   						}; 
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>À COMPTER DU 01/09/92, LE SYST&Egrave;ME DE NOTATION A &Eacute;T&Eacute; MODIFI&Eacute; SELON LA CLAUSE 4.2 AU VERSO DU DOSSIER UNIVERSITAIRE</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>------------------------------------</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+	    						$ind_lign_tiret = 1;
+      					}; 
+  					} else {
+  						if ($no_spec == "6") /* cours standards du programme >= 19922 */
+  						{
+	      						if ($indic_6 == 0)
+	      						{	
+	   							if (($indic_2 == 1) or ($indic_3 == 1))
+	   							{
+									if ($ind_lign_tiret == 0)
+									{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>------------------------------------</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+			 							$ind_lign_tiret = 1;
+									}; 
+		 							$indic_2 = 0;
+		 							$indic_3 = 0;
+	   							}; 
+	      						}; 
+	       						$indic_6 = 1;
+	      						if ($no_rec == '0') /* cours provenant de */
+	      						{
+	   							if ((($indic_t6 == 1) or ($nom_prog != $wnom_prog4)) and
+									($indic_5 != 1))
+           							{
+							 		$indic_t6 = 0;
+         							}; 
+	   							if (($indic_t6 == 0) and
+									(($nom_prog != $wnom_prog4) or ($nom_prog != $wnom_prog6)))
+	   							{
+							 		$wnom_prog6 = $nom_prog;
+		 							$wnom_prog4 =$nom_prog;
+
+									if ($ind_lign_tiret == 0)
+									{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>------------------------------------</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+			 							$ind_lign_tiret = 1;
+									}; 
+
+									if (trim($nom_prog) != '')
+									{
+?>
+	<tr>
+	  <td></td>
+	  <td></td>
+	  <td></td>
+	  <td>cours provenant: <? echo "$nom_prog ".(($code_prog==$codeProg)?"(Admission antérieure)":"")?></td>
+	  <td></td>
+	  <td></td>
+	  <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	</tr>
+<?
+									}; 
+
+									if (($indic_5 != 1) and ($ind_dep == 1))
+									{
+			 							$indic_t6 = 1;
+									}; 
+      	   							}; 
+?>
+	  <tr>
+	    <td></td>
+	    <td><? echo $sigle_cours ?></td>
+	    <td><? echo ($nb_cr!=0)?$nb_cr:" " ?></td>
+	    <td><? echo $titre_cours ?></td>
+	    <td></td>
+	    <td><? echo $ind_hp ?></td>
+	    <td width="3%"></td>
+	    <td width="7%"><?
+	    						if ($resultat_crs == ' ') {
+		    						echo "&nbsp;</td>
+								<td>&nbsp;</td>
+								<td>&nbsp;</td>
+								<td>&nbsp;</td>";
+							} else {
+								echo "$resultat_crs</td>
+								<td align=center>".(($valeur_note!=0.0)?$valeur_note:"&nbsp;")."</td>
+								<td align=center>".(($moyenne_grp!=0.0)?$moyenne_grp:"&nbsp;")."</td>
+								<td align=center>".(($nb_etud_grp!=0)?$nb_etud_grp:"&nbsp;")."</td>";
+							}
+	    							?>
+	  </tr>
+<?	    						$ind_lign_tiret = 0;
+	    						$wnom_prog6 = $nom_prog;
+	    						$wnom_prog4 = $nom_prog;
+	    						$indic_t6 = 0;
+      						} else {  /* $no_rec == '0' or $no_rec == '1' */
+		   						if (($indic_t6 == 1) or ($nom_prog != $wnom_prog6))
+	           						{
+									if ($ind_lign_tiret == 0)
+									{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>------------------------------------</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+									}; 
+			 						$wnom_prog6 = $nom_prog;
+			 						$indic_t6 = 0;
+			 						$indic_2 = 0;
+
+	   							}; 
+?>	  <tr>
+	    <td><? 					echo "$no_sess".substr($no_session,0,4)?></td>
+	    <td><? 					echo $sigle_cours ?></td>
+	    <td><? 					echo ($nb_cr!=0)?$nb_cr:" " ?></td>
+	    <td><? 					echo $titre_cours ?></td>
+	    <td>
+<?	   							if ($ind_transf == '*')
+	   							{
+									echo  "*";
+			 						$indic_5161 ++;
+	   							}; 
+?>
+	    </td>
+	    <td><? 					echo $ind_hp ?></td>
+	    <td align=left width="3%"></td>
+	    <td align=left width="7%"><? 			if ($resultat_crs == ' '){
+	    		    						echo "&nbsp;</td>
+									<td>&nbsp;</td>
+									<td>&nbsp;</td>
+									<td>&nbsp;</td>";
+								} else {
+									echo "$resultat_crs</td>
+									<td align=center>".(($valeur_note!=0.0)?$valeur_note:"&nbsp;")."</td>
+									<td align=center>".(($moyenne_grp!=0.0)?$moyenne_grp:"&nbsp;")."</td>
+									<td align=center>".(($nb_etud_grp!=0)?$nb_etud_grp:"&nbsp;")."</td>";
+								}
+ ?>
+	  </tr>
+<?	    						$wnom_prog6 = $nom_prog;
+	    						$wnom_prog4 = $nom_prog;
+	    						$ind_lign_tiret = 0;
+      						}; 
+       							$indic_5 = 0;
+  						} else { /* $no_spec == '6' */
+  							if (($no_spec == "7") and ($no_rec != 'X'))
+  							{
+      								if ($indic_6 == 1)
+      								{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>MOYENNE SUR 4.30: <? echo $moyenne_cum ?></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+      								}; 
+  							} else {
+  								if ($no_spec == "8")
+  								{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td>---FIN DU RELEV&Eacute; ---</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+      								if ($indic_5161 > 0)
+      								{
+?>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td>*</td>
+	    <td>COURS SUIVI<? echo ($indic_5161 > 1)?"S":"" ?>
+ DANS UNE AUTRE INSTITUTION EN VERTU D'UNE ENTENTE</td>
+ 	    <td></td>
+ 	    <td></td>
+ 	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+ 	  </tr>
+	  <tr>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?      							}; 
+?>
+	  <tr>
+	    <td colspan=2 align="right">CR&Eacute;DITS R&Eacute;USSIS:</td>
+	    <td><? echo $nb_cred_reussis ?></td>
+	    <td align="right">MOYENNE CUMULATIVE:</td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	    <td><? echo $moyenne_cum ?>/4.30 </td>
+	    <td></td>
+	    <td></td>
+	    <td></td>
+	  </tr>
+<?
+  								}; 
+  							}; 
+  						};
+  					}; 
+  				}; 
+  			}; 
+       	}; 
+
+      }; 
+};
+?>
+</table>
+°<p><b>Note:</b>Cliquez sur le <b>?</b> dans le menu de gauche pour obtenir de l'information explicite vous permettant d'interpr&eacute;ter votre relev&eacute; de notes.¬
+<?
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//enlever le menu
+$chaine = ob_get_contents();
+$chaine = eregi_replace("°([^¬]*)¬","",$chaine);
+ob_end_clean();
+echo $chaine;
+
+// Impression de l'output
+ob_end_flush(); 
+
+?>

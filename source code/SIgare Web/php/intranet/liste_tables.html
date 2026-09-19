@@ -1,0 +1,162 @@
+<?php
+/* 
+	But: 	Lister les tables de sigare
+	Auteur: Maryse Bouchard
+	Date: 	décembre 2004
+	
+	Paramètre: 
+*/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Liste des tables";
+
+//lien version imprimable
+$page = 'liste_tables.html?version=imp&vide=' . $maintenant;
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+$ordre = $_GET["ordre"];
+if ($ordre=="") $ordre = '3,1,2';
+$matricule = $_SESSION["matricule"];
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+?>
+<h3 align="center">TABLES DANS SIGARE</h3>
+
+<CENTER><P>
+<TABLE BORDER="1" CELLPADDING="0" WIDTH="100%">
+<TR>
+	<TH>°<A HREF="liste_tables.html?ordre=1,2,3">¬Nom table°</A>¬</TH>
+	<TH>°<A HREF="liste_tables.html?ordre=2,1,3">¬Nom clé°</A>¬</TH>
+	<TH>°<A HREF="liste_tables.html?ordre=3,1,2">¬Fonction dans SIGARE°</A>¬</TH>
+	<TH>°<A HREF="liste_tables.html?ordre=4,1,3">¬Titre°</A>¬</TH>
+</TR>
+<?
+$sql = "select nom_table, table_cles.nom_cle, seq_forme, desc_forme, table_cles.nom_forme ,  nom_colonne, ordre_colonne
+	from table_cles_alias, table_cles, tmv_code_categ, tmvusgcateg
+                where table_cles.nom_cle = table_cles_alias.nom_cle
+                and table_cles.nom_forme = tmv_code_categ.nom_forme
+                and tmv_code_categ.co_categ  = tmvusgcateg.co_categ
+                and tmvusgcateg.code_usager = lowercase( '$matricule' )	
+		order by $ordre , ordre_colonne ";
+$sigare->executeSql($sql);
+
+$nom_table_prec='';
+$nom_cle_prec='';
+$desc_forme_prec='';
+$nom_forme_prec='';
+
+while ($sigare->recordSuivant()) 
+{
+	$nom_table = $sigare->Record["nom_table"];
+	$nom_cle = $sigare->Record["nom_cle"];
+	$nom_colonne = $sigare->Record["nom_colonne"];
+	$ordre_colonne = $sigare->Record["ordre_colonne"];
+	if ($ordre_colonne == 0) $ordre_colonne = 1;
+	$desc_forme = addcslashes($sigare->Record["desc_forme"],"'");
+	$nom_forme = $sigare->Record["nom_forme"];
+	
+	if ($nom_table == $nom_table_prec)
+	{
+		$nom_cle_prec = $nom_cle;
+		$nom_forme_prec = $nom_forme;
+		$desc_forme_prec = $desc_forme;
+
+		$nb_col++;
+		$tri .= ','.$nb_col;
+		$vars .= ','.$nom_colonne;
+		
+	}
+	else
+	{
+		if ($nom_table_prec != '') 
+		{
+			$url="javascript:fenetre('"."table_sigare.html?menu=false&tables=$nom_table_prec&vars=$vars&tri=$ordre_colonne&var_tri=$tri&crois=1=1&titre=$desc_forme_prec ($nom_forme_prec)"."')";
+		?>
+			<TR>
+				<TD>°<A HREF="<? echo $url ?>">¬<? echo $nom_table_prec ?>°</A>¬</TD>
+				<TD>°<A HREF="<? echo $url ?>">¬<? echo $nom_cle_prec ?>°</A>¬</TD>
+				<TD>°<A HREF="<? echo $url ?>">¬<? echo $nom_forme_prec ?>°</A>¬</TD>
+				<TD>°<A HREF="<? echo $url ?>">¬<? echo stripslashes($desc_forme_prec) ?>°</A>¬</TD>
+			</TR>
+		<?}
+		$nom_table_prec = $nom_table;
+		$nom_cle_prec = $nom_cle;
+		$nom_forme_prec = $nom_forme;
+		$desc_forme_prec = $desc_forme;
+		$nb_col = 1;
+		$tri = '1';
+		$vars = $nom_colonne;
+	}
+	
+	
+}
+if ($nom_table_prec != '') 
+{
+			$url="javascript:fenetre('"."table_sigare.html?menu=false&tables=$nom_table_prec&vars=$vars&tri=$ordre_colonne&var_tri=$tri&crois=1=1&titre=$desc_forme_prec ($nom_forme_prec)"."')";
+	?>
+			<TR>
+				<TD>°<A HREF="<? echo $url ?>">¬<? echo $nom_table_prec ?>°</A>¬</TD>
+				<TD>°<A HREF="<? echo $url ?>">¬<? echo $nom_cle_prec ?>°</A>¬</TD>
+				<TD>°<A HREF="<? echo $url ?>">¬<? echo $nom_forme_prec ?>°</A>¬</TD>
+				<TD>°<A HREF="<? echo $url ?>">¬<? echo stripslashes($desc_forme_prec)?>°</A>¬</TD>
+			</TR>
+<?}
+
+echo "	</TABLE></CENTER>\n";
+
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+     
+?>

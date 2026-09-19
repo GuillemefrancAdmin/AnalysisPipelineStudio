@@ -1,0 +1,762 @@
+<?php
+/*********************************************************************************
+
+	Cette page permet de choisir un programme ou un étudiant dans le but de voir
+	les nouvelles admissions ou les dossiers des étudiants. Le paramètre $genre
+	définit si c'est pour l'un ou l'autre. DAns le cas des nouvelles admissions, 
+	la page appelée sera nouv_admissions.html alors que pour les dossiers d'étudiants, 
+	ce sera liste_etud_chem.html . Dans ce dernier cas, d'autres critères de sélection
+	sont ajoutés.
+	
+	La page peut être appelée avec le paramètre type. Si la valeur de type = 1 ou 
+	2 ou 3, un message d'erreur est affiché.
+	
+	
+	Auteur: S.L. 
+	
+	modifié le:      
+	23-07-03	N.P.	standardisation
+	28-10-03	S.L.	Ajout du programme TOUS
+	10-12-03	N.P.	Projet réussite (genre=diff) voir les étudiant en difficulté dans un programme
+	19-12-03	N.P.	Projet réussite (genre=diffcrs) voir les cours qu'il y a des étudiants en difficulté
+	05-02-04    S.L.  	Ajout de critères de sélection
+	07-06-04	S.L.	Modification des critères pour recommandation et selectlist des modules
+	26-10-04	S.L.	Statistiques par modules (genre=statm)
+	12-01-05	S.L.	Ajout du critère de sélection Trimestre de diplômation
+	17-01-05	S.L.	Déplacer le critère Trimestre de diplômation et validation de 
+						susceptible vs trimestre.
+	01-02-05	S.L.	Inclure 3*02 dans les cycles supérieurs
+	28-02-05	S.L. 	Implantation de Javascript Remote scripting
+	11-05-05	S.L.	Donner la possibililté à DGA d'utiliser la page.
+	18-05-05	S.L.	Ajout de la possibilité de spécifier un opérateur avec le trimestre de
+						diplômation.
+	19-05-05	S.L.	Ajout de d'autres opérateurs pour operateur3
+	25-05-05	M.B.	Traiter DGA et DGA_OFFRE partout pareillement
+	16-06-05	N.P.	Modification du remote scripting
+	05-07-05	S.L.	Mettre TOUS au début du selectlist
+	20-09-05	S.L.  	VXCHB2 au lieu de AXPCHC
+	26-09-05 	S.L. 	Ajustement pour le SFC
+	01-12-05	S.L.	Ajout des critères code de majeure et code de mineure
+	05-12-05	S.L.  	Changer le nom de variable pour le code de majeure. Conflit avec le flag de mise à jour. 
+	20-12-05	S.L.	Donner la possibilité de voir tous les programmes de tous les secteurs
+	15-03-06	S.L.	Valider les champs trimDipl, trimAdm et nbCredR 
+	30-11-06	M.B.	Si MODULE avec comptes communs, sélectionner (selected) le module = compte_commun (correspond au code d'usager)
+	07-01-10    S.L.	Faire en sorte que FINANCE_DIR et FINANCE_ETUD soient condidérés comme
+                        usagers privilégiés.
+	18-01-10    S.L. 	Donner la possibilité de choisir tous les programmes de tous les cycles		
+                        pour la statistique des inscrits par regroupement de programmes.
+	11-06-10    S.L.	Ajout d'un critère de sélection permettant de sélectionner tous les étudiants 
+                        amérindiens admis. Ce critère n'est accessible qu'aux catétégories DBA et 
+                        ETUD_AMER lorsque tous les programmes sont demandés. Si un programme particulier
+                        est sélectionné, seuls les étudiants de ce programme seront affichés mais la 
+                        colonne identifiant la nation de l'étudiant sera quand même présente.	
+	18-08-10    M.B.    Ne pas boucler sur la lecture de la catégorie (on doit sélectionner la première trouvée)
+                        Les usagers qui sont MODULE_Z_EVA ont tous une autre catégorie
+	26-01-11    S.L.    Faute d'orthographe
+	15-02-11    S.L.    Ajout du département des sciences de la santé
+	20-07-11    M.B.	Ajout de la catégorie SERV_ETUD pour l'accès aux étudiants internationaux
+    06-09-11    G.T.    Ajout des critères pour l'accès  à la liste des étudiants bloqués à l'inscriptions
+                        paramêtre genre = commadm
+    09-09-11    G.T     Enlever le trimestre de recherche pour la sélection des étudiants
+                        bloqués à l'inscription
+	12-10-12    C.V     Ajouter le combo box pour un ?genre=commadm pour les etudiant bloqués raison administrative
+						et raison académiques ligne 463 a 476
+	12-11-14    C.V     Ajouter option Dossier bloqué à la demande de l’équipe de programme (9521) au combo box ligne 471
+    30-01-15    M.L     Ajout de critère de sélection Code Majeur et Code Mineur pour les statistiques des inscrits Requete #35823
+    07-12-15	 D.S.    DS2015-12-07 : Ajouter BEPC comme catégorie permise
+*
+*********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+if ($genre=="adm"){
+	$titrePage = "Sélection pour les admissions";
+	$action = "doss_etud/nouv_admissions";
+} elseif ($genre=="chem"){
+	$titrePage = "Sélection pour voir les dossiers d'étudiants";
+	$action = "doss_etud/liste_etud_chem";
+} elseif ($genre=="diff") {
+	$titrePage = "Sélection pour voir les étudiants en difficulté";
+	$action = "doss_etud/liste_etud_difficulte";
+} elseif ($genre=="diffcrs") {
+	$titrePage = "Sélection pour voir les cours contenant des étudiants en difficulté";
+	$action = "liste_cours_module";
+}elseif ($genre=="statm") {
+	$titrePage = "Sélection pour voir les statistiques sur les inscrits";
+	$action = "stat_ins_mod";
+}elseif ($genre=="commadm"){
+    $titrePage = "Sélection pour voir les étudiants bloqués à l'inscription";
+	$action = "doss_etud/etud_bloque_insc";
+}
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+$liste_prog_permis='null';
+?>
+<SCRIPT language="javascript">
+function soumetForme(type) {
+	if (type == 0)
+    {
+		whichSelProg = document.Form1.codeProg.selectedIndex;
+	    valeurProg=document.Form1.codeProg.options[whichSelProg].value ;
+		if (document.Form1.cdperm.value.length > 0) 
+        {
+		 	if (document.Form1.cdperm.value.length < 10) 
+            {
+		 		alert ('Entrez au moins quatres lettres suivies de 6 chiffres pour le code permanent');
+				return false;
+			}
+		}
+		if (document.Form1.sucept.checked == false && document.Form1.trimDipl.value != "") 
+        {
+		 		alert ('Vous devez demander les susceptibles de diplômer si vous spécifiez un trimestre de diplômation');
+				return false;
+		}
+		if ((document.Form1.nbCredR.value != null) && (document.Form1.nbCredR.value != "")) 
+        {   	
+			if (isNaN(document.Form1.nbCredR.value)) {
+				alert("Nombre de crédits invalide!");
+				return false;
+			};
+		}
+		if ((document.Form1.trimAdm.value != null) && (document.Form1.trimAdm.value != "")) 
+        {
+			trimAdm=document.Form1.trimAdm.value;
+			if (!trimAdm.match(/^[1-2][0-9][0-9][0-9][1-3]$/)){
+				alert("Trimestre d'admission invalide!");
+				return false;
+			}
+		}
+		if ((document.Form1.trimDipl.value != null) && (document.Form1.trimDipl.value != "")) 
+        {
+			trimDipl=document.Form1.trimDipl.value;
+			if (!trimDipl.match(/^[1-2][0-9][0-9][0-9][1-3]$/)){
+				alert("Trimestre de diplômation invalide!");
+				return false;
+			}
+		}
+	} 
+	document.Form1.action='<?php echo $action?>.html' ;
+	document.Form1.submit();
+	fenetreAttente();
+}
+
+function obtient_programmes(module) 
+{
+	nomduscript="prog_de_module.html";
+	param="module=" + module;
+	retour="afficheProg";
+	
+	appelle_serveur(nomduscript,param,retour);
+}
+
+function afficheProg (tableProg) 
+{
+	document.Form1.codeProg.options.length=0;
+	for (n=0;n<tableProg.length;n++)
+	{
+		document.Form1.codeProg.options[n]=new Option(tableProg[n][1],tableProg[n][0]);
+	}
+	
+}
+</SCRIPT>
+
+<?php
+/*	On va chercher la catégorie de l'usager */
+$sql = " select  co_categ from tmvusgcateg  where code_usager = '" . strtolower($matricule) . "'";
+$sigare->executeSql($sql);
+$sigare->recordSuivant();
+$coCateg = $sigare->Record["co_categ"];
+
+/*	On va chercher le module de l'usager */
+$sql = " select  uadm from tmvusager  where code_usager = '" . strtolower($matricule) . "'";
+$sigare->executeSql($sql);
+$sigare->recordSuivant();
+$module = $sigare->Record["uadm"];
+?>
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+<TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+        <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l'enseignement le <B><?php echo $aujourdhui ?></B>			</FONT>
+    </TD>
+</TR>
+</TABLE>
+
+<p>&nbsp;</p>
+<h2 align="center"> Choisissez un programme <?php echo (($genre == "commadm" || $genre == "adm" || $genre == "diff" || $genre == 'diffcrs' || $genre == 'statm')?"":"OU sp&eacute;cifiez un code permanent") ?></h2>
+<form name="Form1" method="post" action="<?php echo $action?>.html">
+    
+<?php
+$compte_commun = '';
+$premierModule="";
+
+
+/*	
+    Si c'est un module, on vérifie si le module est lié à d'autres et on récupère
+	le compte commun dans le but de présenter tous les modules disponibles à partir
+	de ce compte		
+*/
+if (substr($coCateg,0,6) == 'MODULE') 
+{
+	$sql = " select compte_commun, code_module_commun=uadm from tmvusager where code_usager = '" . strtolower($matricule) . "'";
+	$sigare->executeSql($sql);
+	while ($sigare->recordSuivant()) 
+    {
+		$compte_commun = $sigare->Record["compte_commun"];
+		$premierModule = $sigare->Record["code_module_commun"];
+	};
+}
+
+/*	
+    Si c'est un usager privilégié autre que BEA on aura un selecList permettant de choisir 
+	un module sinon on aura seulement un selectList de programmes 
+*/
+if ( substr($coCateg,0,3) == 'REG' ||  substr($coCateg,0,3) == 'DBA' || substr($coCateg,0,4) == 'BEPC' || $coCateg == 'HORS_CAMPUS' || 
+     $coCateg == 'BEPC_HORC' || $coCateg == 'SERV_ETUD' || $coCateg == 'DEPT' || substr($coCateg,0,3) == 'DGA' || 
+     substr($coCateg,0,7) == 'FINANCE'	|| $compte_commun != ''	
+    )
+{
+	srand((double)microtime()*1000000); 
+	$maintenant=substr(uniqid(rand()),-16); 
+	$t1 = "tt_t_1" . $maintenant;
+	$t2 = "tt_t_2" . $maintenant;
+
+	echo '
+        <table width="100%" border="0">
+        <tr>
+            <td  nowrap align="center">
+        ';
+
+	//DS2015-12-07 ajouter 'BEPC' comme categorie permise
+	if ( substr($coCateg,0,3) == 'REG' or  $coCateg == 'DEPT' or substr($coCateg,0,3) == 'DBA' 
+		or $coCateg == 'HORS_CAMPUS' or $coCateg == 'SERV_ETUD' or $coCateg == 'BEPC_HORC'
+		or substr($coCateg,0,3)== 'DGA' or substr($coCateg,0,7) == 'FINANCE' or substr($coCateg,0,4) == 'BEPC') {
+/*	Dans le cas d'un usager privilégié mais pas le BEPC ni BEA on affiche tous 
+	les modules */	
+		$sql = "declare global temporary table session.$t1 as
+			select distinct code_prog,code_module_p,nom_module=concat(nom_module,'          ') 
+			from programme p, modules m 
+			where p.code_module_p = m.code_module and p.code_sta_pro = 'A' 
+			on commit preserve rows
+			with norecovery"; 
+		$sigare->executeSql($sql);
+
+		$sql = "select distinct code_prog from session.$t1";
+		$sigare->executeSql($sql);
+		$liste_prog_permis="";		
+		while ($sigare->recordSuivant()) {
+			$codeProg = $sigare->Record["code_prog"];
+			$liste_prog_permis .= $codeProg . ';' ;
+		};
+
+		/*	on ajoute un programme  "Tous les programmes" */
+			
+
+		$sql = "declare global temporary table session.$t2 as
+			select distinct code_module_p,nom_module 
+			from session.$t1
+			on commit preserve rows
+			with norecovery"; 
+/*	on ajoute un programme  "Tous les programmes" */
+			
+		$sigare->executeSql($sql);
+		if ($genre == 'adm' or $genre == 'chem' or $genre == 'statm' or $genre == 'commadm') {		
+			
+		/* ajout tous les cycles et cycles supérieurs sciences fondamentales */
+	
+			$sql = "insert into session.$t2 values ('1.','Sc. fondamentales - tous cycles')";
+			$sigare->executeSql($sql);
+			
+			$sql = "insert into session.$t2 values ('1.0','Sc. fondamentales - premier cycle')";
+			$sigare->executeSql($sql);
+	
+			$sql = "insert into session.$t2 values ('1.00','Sc. fondamentales - cycles supérieurs')";
+			$sigare->executeSql($sql);
+	
+	/* ajout tous les cycles et cycles supérieurs sciences économiques et adm. */
+			
+			$sql = "insert into session.$t2 values ('2.','Sc. écon. adm. - tous cycles')";
+			$sigare->executeSql($sql);
+			
+			$sql = "insert into session.$t2 values ('2.0','Sc. écon. adm. - premier cycle')";
+			$sigare->executeSql($sql);
+	
+			$sql = "insert into session.$t2 values ('2.00','Sc. écon. adm. - cycles supérieurs')";
+			$sigare->executeSql($sql);
+	
+	/* ajout tous les cycles et cycles supérieurs sciences éducation */
+			
+			$sql = "insert into session.$t2 values ('3.','Sc. éducation - tous cycles')";
+			$sigare->executeSql($sql);
+			
+			$sql = "insert into session.$t2 values ('3.0','Sc. éducation - premier cycle')";
+			$sigare->executeSql($sql);
+	
+			$sql = "insert into session.$t2 values ('3.00','Sc. éducation - cycles supérieurs')";
+			$sigare->executeSql($sql);
+	
+	/* ajout tous les cycles et cycles supérieurs sciences humaines */
+			
+			$sql = "insert into session.$t2 values ('4.','Sc. humaines - tous cycles')";
+			$sigare->executeSql($sql);
+			
+			$sql = "insert into session.$t2 values ('4.0','Sc. humaines - premier cycle')";
+			$sigare->executeSql($sql);
+	
+			$sql = "insert into session.$t2 values ('4.00','Sc. humaines - cycles supérieurs')";
+			$sigare->executeSql($sql);
+	
+	/* ajout tous les cycles et cycles supérieurs ingénierie, sc. de la terre */
+			
+			$sql = "insert into session.$t2 values ('6.','Ingénierie et sc. terre - tous cycles')";
+			$sigare->executeSql($sql);
+			
+			$sql = "insert into session.$t2 values ('6.0','Ing. et sc. terre - premier cycle')";
+			$sigare->executeSql($sql);
+	
+			$sql = "insert into session.$t2 values ('6.00','Ing. et sc. terre - cycles supérieurs')";
+			$sigare->executeSql($sql);
+	
+	/* ajout tous les cycles et cycles supérieurs Arts et lettres */
+			
+			$sql = "insert into session.$t2 values ('7.','Arts et lettres - tous cycles')";
+			$sigare->executeSql($sql);
+			
+			$sql = "insert into session.$t2 values ('7.0','Arts et lettres - premier cycle')";
+			$sigare->executeSql($sql);
+	
+			$sql = "insert into session.$t2 values ('7.00','Arts et lettres - cycles supérieurs')";
+			$sigare->executeSql($sql);
+	
+	/* ajout tous les cycles et cycles supérieurs Informatique et mathématiques */
+			
+			$sql = "insert into session.$t2 values ('8.','Inform. et math. - tous cycles')";
+			$sigare->executeSql($sql);
+			
+			$sql = "insert into session.$t2 values ('8.0','Inform. et math. - premier cycle')";
+			$sigare->executeSql($sql);
+	
+			$sql = "insert into session.$t2 values ('8.00','Inform. et math. - cycles supérieurs')";
+			$sigare->executeSql($sql);
+
+	/* ajout tous les cycles et cycles supérieurs Sciences de la santé */
+			
+			$sql = "insert into session.$t2 values ('S.','Sciences santé - tous cycles')";
+			$sigare->executeSql($sql);
+			
+			$sql = "insert into session.$t2 values ('S.0','Sciences santé - premier cycle')";
+			$sigare->executeSql($sql);
+	
+			$sql = "insert into session.$t2 values ('S.00','Sciences santé - cycles supérieurs')";
+			$sigare->executeSql($sql);
+		}
+		if ($genre == 'chem' or $genre == 'adm' or $genre == 'statm' or $genre == 'commadm') {		
+		/* ajout tous les cycles et cycles supérieurs - tous les secteurs */
+			$sql = "insert into session.$t2 values ('0','Tous secteurs - tous cycles')";
+			$sigare->executeSql($sql);
+		}
+
+//$sql="drop table tt_t_sl_1";
+//$sigare->executeSql($sql);
+//
+//		
+//$sql="create table tt_t_sl_1 as select * from session.$t1";
+//$sigare->executeSql($sql);
+//		
+		$sql = "select distinct * from session.$t2
+				order by code_module_p";
+		
+	} elseif (substr($coCateg,0,3) == 'DGA') {
+/*	Privilégiés BEPC et DGA... */
+		$sql = "declare global temporary table session.$t1 as
+			select distinct code_prog,code_module_p,nom_module
+			from programme p, modules m 
+			where p.code_module_p = m.code_module and cycle_prog = '1' 
+			and p.code_sta_pro = 'A' 
+			on commit preserve rows
+			with norecovery";
+		$sigare->executeSql($sql);
+
+		$sql = "select distinct code_module_p,nom_module
+			from session.$t1 
+			order by code_module_p";
+
+	} else {
+/*	Les comptes communs */
+		$sql = "declare global temporary table session.$t1 as
+			select distinct code_prog,code_module_p,nom_module 
+			from programme p, modules m, tmvusager t 
+			where code_sta_pro = 'A' and p.code_module_p = m.code_module 
+			and varchar(code_module_p) = varchar(uadm)  and t.compte_commun = '$compte_commun' 
+		 	on commit preserve rows
+		 	with norecovery";
+		$sigare->executeSql($sql);
+		
+		$sql = "select distinct code_module_p,nom_module 
+			from session.$t1 
+			order by code_module_p";
+	}
+	$sigare->executeSql($sql);
+	echo '<select name="module" onChange="obtient_programmes(this.value)">'; 
+	while ($sigare->recordSuivant()) {
+		$code_module_p = $sigare->Record["code_module_p"];
+		echo '<option value="'. urlencode($code_module_p) . '"';
+		
+		if ($code_module_p == $premierModule and substr($coCateg,0,6) == 'MODULE') echo ' selected ';
+		echo '>'. $code_module_p . ':'.$sigare->Record["nom_module"]."\n";
+		if ($premierModule == "") $premierModule = $code_module_p;
+	};
+
+	echo '
+		</select>';
+	$sql = "select distinct code_prog from session.$t1";
+	$sigare->executeSql($sql);
+	$liste_prog_permis="";		
+
+	while ($sigare->recordSuivant()) {
+			$codeProg = $sigare->Record["code_prog"];
+			$liste_prog_permis .= $codeProg . ';' ;
+	};
+
+	
+	echo '
+		<select name="codeProg" value="">
+		</select>
+		<input type=hidden name="liste_prog_permis" value="'.$liste_prog_permis.'">
+	    </td>
+	  </tr>';
+	  
+/*  Enlevé par Guy, selon Michel Lemelin la recherche à l'aide du trimestre est inutile pour
+   les étudiants bloqués.
+	  if($genre == "commadm")
+	  {
+	  echo '<tr>
+	    <td align="center">
+			Trimestre de recherche 
+	    		<input type="text" name="TrimRech" size=5 value="">
+		     (Ex. 20033)
+	 	  </td>
+	  </tr> ';
+	  }
+*/
+//  Ajouter par CHVI, Demande C2 Michel Lemelin 18478
+	  if($genre == "commadm")
+	  {
+	  echo '<tr><td>&nbsp</td></tr><tr>
+	    <td align="left">
+			Commentaires admission 
+			<select name="comm_adm">
+				<option selected value=9500>Bloqués pour des raisons administratives (9500)</option>
+				<option value=9514>Dossier bloqué – Documents immigration non conformes (9514)</option>
+				<option value=9520>Conditions d' . "'" . 'admission académiques non rencontrées (9520)</option>
+				<option value=9521>Dossier bloqué à la demande de l’équipe de programme (9521)</option>
+				<option value=9522>Inscription refusée. Suspension dans la poursuite du programme d' . "'" . 'études. (9522)</option>
+				<option value=tous>Bloqués (9500) avec des conditions académiques non rencontrées (9520)</option>
+			</select>
+<a href="pdf_divers/Dossiers_bloques_explications.pdf" target=_blank>Pdf explicatif</a></td>
+	  </tr> <tr><td>&nbsp</td></tr>';
+	  }
+
+
+		echo '</table>';
+		
+} else { /* pour le BEA ou un module sans compte commun	*/
+	if (substr($coCateg,0,3) == 'BEA')
+		$sql = "select distinct code_prog,nom_prog,cycle_prog from programme p 
+		where cycle_prog > '1' and p.code_sta_pro = 'A' 
+		order by cycle_prog,code_prog";
+	elseif ($compte_commun != '') 
+		$sql = " select distinct code_prog,nom_prog,cycle_prog 
+		from programme p, tmvusager t 
+		where code_sta_pro = 'A' and code_module_p = uadm 
+		and t.compte_commun = '" . $compte_commun . "'  
+		order by cycle_prog,code_prog";
+	else
+		$sql = " select distinct code_prog,nom_prog,cycle_prog 
+			from programme p, tmvusager t where code_sta_pro = 'A' 
+			and code_module_p = uadm and t.code_usager = '" . strtolower($matricule) . "'  
+			union
+			select distinct code_prog='TOUS',nom_prog='Tous les programmes',
+			cycle_prog='0' from sessions where no_session = '20033' 
+			order by cycle_prog,code_prog";
+?>
+	<table width="100%" border="0">
+	  <tr>
+	    <td align="center">
+	     <select name="codeProg">
+<?php
+		$sigare->executeSql($sql);
+		while ($sigare->recordSuivant()) {
+			$codeProg = $sigare->Record["code_prog"];
+			$nomProg = $sigare->Record["nom_prog"];
+			echo "	      <option value=\"$codeProg\">$codeProg-$nomProg</option>\n";
+			$liste_prog_permis .= $codeProg . ';' ;
+		};
+
+		echo '
+	     </select>
+		   <input type=hidden name="module" value="'.$module.'">
+		   <input type=hidden name="liste_prog_permis" value="'.$liste_prog_permis.'">
+	    </td>
+	  </tr>';
+/* Enlevé par Guy, selon Michel Lemelin la recherche à l'aide du trimestre est inutile pour
+   les étudiants bloqués.
+	  if($genre == "commadm")
+	  {
+	    echo '<tr>
+	    <td align="center">
+			Trimestre de recherche 
+	    		<input type="text" name="TrimRech" size=5 value="">
+		     (Ex. 20033)
+	 	  </td>
+	    </tr> ';
+	  }
+*/
+	  if($genre == "commadm")
+	  {
+	  echo '<tr><td>&nbsp</td></tr><tr>
+	    <td align="left">
+			Commentaires admission 
+			<select name="comm_adm">
+				<option selected value=9500>Bloqués pour des raisons administratives (9500)</option>
+				<option value=9514>Dossier bloqué – Documents immigration non conformes (9514)</option>
+				<option value=9520>Conditions d' . "'" . 'admission académiques non rencontrées (9520)</option>
+				<option value=9521>Dossier bloqué à la demande de l’équipe de programme (9521)</option>
+				<option value=9522>Inscription refusée. Suspension dans la poursuite du programme d' . "'" . 'études. (9522)</option>
+				<option value=tous>Bloqués (9500) avec des conditions académiques non rencontrées (9520)</option>
+			</select>
+<a href="pdf_divers/Dossiers_bloques_explications.pdf" target=_blank>Pdf explicatif</a></td>
+	  </tr> <tr><td>&nbsp</td></tr>';
+	  }
+
+	  echo '</table>';
+
+}; 
+
+/*	Pour voir les dossiers d'étudiants, on va ajouter des critères de sélection */
+if ($genre != 'adm' && $genre != 'diff' && $genre != 'diffcrs' && $genre != 'statm' && $genre != 'commadm') 
+{
+?>
+    <table width="100%" border="0">
+        <tr>
+            <td width="50%" align="right">Code permanent</td>
+            <td width="50%">
+                <input type="text" name="cdperm" maxlength="12" size="12"
+                <?php
+                /*	S'il y a erreur on va mettre le code permanent en erreur */
+                if ($type == 1 || $type == 2 || $type == 3)
+                echo 'value = "' . $cdperm . '">';
+                else
+                echo '>';
+                ?>
+            </td>
+        </tr>
+        <?php
+        /* un critère de sélection spécial pour les étudiants internationaux */
+        if ($coCateg == 'REG_PILOTE' or $coCateg == 'DBA' or $coCateg == 'SERV_ETUD' or $coCateg == 'FINANCE_ETUD')
+        {
+        ?>
+        <tr>
+            <td width="50%" align="right">Étudiants internationaux</td>
+            <td width="50%"><input type="checkbox" name="internationnaux">
+        </tr>
+        <?php
+        }
+        ?>
+
+        <?php
+        /* un critère de sélection spécial pour les études amérindiennes */
+        if ($coCateg == 'ETUD_AMER' || $coCateg == 'DBA')
+        {
+        ?>
+        <tr>
+            <td width="50%" align="right">Amérindiens <input type="checkbox" name="amerin"></td>
+            <td width="50%">(Recherche &eacute;largie &agrave; tous les programmes dispens&eacute;s à l'UQAC si TOUS les programmes sont demandés.)</td>
+        </tr>
+        <?php
+        }
+        ?>
+        <tr>
+            <td width="50%" align="right">Susceptibles de diplômer</td>
+            <td width="50%">
+                <input type="checkbox" name="sucept">Trimestre de dipl&ocirc;mation
+                <select name="operateur3">
+                    <option>=
+                    <option>!=
+                    <option><
+                    <option><=
+                    <option>>
+                    <option>>=
+                </select>
+                <input type="text" name="trimDipl" size=5 value="" onchange="if (this.value != '') document.Form1.sucept.checked=true; ">(Ex. 20033)
+            </td>
+        </tr>
+        <tr>
+            <td width="50%" align="right">Recommandés par le module</td>
+            <td width="50%"><input type="radio" name="recom" value="O" onclick="if (this.checked == true) this.checked== false;"></td>
+        </tr>
+        <tr>
+            <td width="50%" align="right">Recommandés par le module et refusés par le registraire</td>
+            <td width="50%"><input type="radio" name="recom" value="R"></td>
+        </tr>
+        <tr>
+            <td width="50%" align="right">Recommandés par le registraire</td>
+            <td width="50%"><input type="radio" name="recom" value="A"></td>
+        </tr>
+        <tr>
+            <td width="50%" align="right">
+                Nombre de cr&eacute;dits r&eacute;ussis
+                <select name="operateur">
+                    <option>=
+                    <option>!=
+                    <option><
+                    <option><=
+                    <option>>
+                    <option>>=
+                </select>
+            </td>
+            <td width="50%"><input type="text" name="nbCredR" size=5 value=""></td>
+        </tr>
+        <tr>
+            <td width="50%" align="right">
+                Trimestre d'admission (Ex. 20033)
+                <select name="operateur2">
+                    <option>=
+                    <option>!=
+                    <option><
+                    <option><=
+                    <option>>
+                    <option>>=
+                </select>
+            </td>
+            <td width="50%"><input type="text" name="trimAdm" size=5 value=""></td>
+        </tr>
+        <tr>
+            <td width="50%" align="right">Code de la majeure du programme</td>
+            <td width="50%"><input type="text" name="majeure" value="" size=5></td>
+        </tr>
+        <tr>
+            <td width="50%" align="right">Code de la mineure du programme</td>
+            <td width="50%"><input type="text" name="min" value="" size=5></td>
+        </tr>
+    </table>
+<?php
+}
+/* 
+ * Ajout de critère de selection pour les statistiques des inscrits 
+ * Mathieu Landry 30-01-2015 Requete #35823
+ */
+else if($genre == 'statm')
+{
+?>
+    <table width="100%" border="0">
+	<tr>
+        <td width="50%" align="right">Code de la majeure du programme</td>
+	    <td width="50%"><input type="text" name="majeure" value="" size=5></td>
+	</tr>
+	<tr>
+        <td width="50%" align="right">Code de la mineure du programme</td>
+	    <td width="50%"><input type="text" name="min" value="" size=5></td>
+	</tr>
+	</table>
+<?php
+}
+?>       
+<table width="100%" border="0">
+<tr>
+    <td align="center">
+        <?php
+            if ($genre != 'adm' && $genre != 'diff' && $genre != 'diffcrs' && $genre != 'statm' && $genre != 'commadm') 
+            {
+        ?>
+                <input TYPE="BUTTON" name="soumet" value="Soumettre" ONCLICK="return soumetForme(0);">
+        <?php
+            } 
+            else 
+            {
+        ?>
+                <input TYPE="BUTTON" name="soumet" value="Soumettre" ONCLICK="return soumetForme(1);">
+        <?php
+            }
+        ?>
+    </td>
+</tr>
+</table>
+             
+<p>&nbsp;</p>
+</form>
+     
+<?php
+/* il y a eu une erreur => on affiche un message */
+if ($type == 1) {
+	$message = "Cet(te) &eacute;tudiant(e) n'est pas admis(e) &agrave; ce programme";
+} else {
+	if ($type == 2) {
+		$message = "Cet(te) &eacute;tudiant(e) n'est admis(e) &agrave; aucun programme";
+	} else {
+		$message = "Cet(te) &eacute;tudiant(e) est admis(e) &agrave; plus d'un programme, veuillez pr&eacute;ciser votre requ&ecirc;te s.v.p.";
+	}
+};
+
+if ($type == 1 or $type == 2 or $type == 3) {echo "<h2>$message</h2>";};
+if ( substr($coCateg,0,3) == 'REG' or  substr($coCateg,0,3) == 'DBA' or $coCateg == 'DEPT' 
+	or substr($coCateg,0,4) == 'BEPC' or $coCateg == 'HORS_CAMPUS' or $coCateg == 'SERV_ETUD'
+	or substr($coCateg,0,3) == 'DGA' or substr($coCateg,0,7) == 'FINANCE'
+	or $compte_commun != ''
+   ) {
+
+?>
+<script language="JavaScript">
+<?php
+echo "setTimeout('obtient_programmes(\"".$premierModule."\")',10);\n";
+//echo "obtient_programmes(\"".$premierModule."\");\n";
+?>
+</script>
+<?php
+}
+//$_SESSION["liste_prog_permis"] = $liste_prog_permis;
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

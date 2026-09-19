@@ -1,0 +1,102 @@
+<?
+/******************************************************************************************************
+ * Projet : Conseillers en information documentaire													  *
+ *																									  *
+ * Par : Patrice Belley																				  *
+ *       Service de l'informatique UQAC																  *
+ *																									  *
+ * Fichier : biblio.html                                                                              *                                         
+ * Description : Page principale pour accéder aux options reliés aux conseillers en information 	  *
+ *               documentaire																		  *
+ *																									  *
+ * Date : 18 mars 2003 	
+ *
+ * modifié le: 23 juillet 2003 N.P. standardisation 																			  * 
+ ******************************************************************************************************/
+ 
+ // ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Conseillers en information documentaire";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+?>
+     <h2 align="center">CONSEILLERS EN INFORMATION DOCUMENTAIRE</h2>
+     <form name="Form1" method="post">
+	 
+	<H3 ALIGN="LEFT">Choisissez une option :</H3>
+	<TABLE  cellspacing=20 BORDER="0" WIDTH="100%">
+
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="100%">
+	      <A HREF="conseiller_biblio.html">Gérer les conseillers en information documentaire</A></FONT></TD>
+	  </TR>
+
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="100%">
+	    <A HREF="info_biblio_module.html">Associer un module à un conseiller</A></FONT></TD>
+	  </TR>
+
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="100%">
+		  <A HREF="info_biblio_prog.html">Associer un programme d'études à un conseiller</A></FONT></TD>
+	  </TR>
+	  
+	  <?
+	  /*
+	  <TR ALIGN="LEFT">
+	    <TD ALIGN="LEFT"  NOWRAP WIDTH="100%">
+	      <input type="button" name="soumet" value="Importation" onclick="action='import.html'; submit();">
+		  <font color="red">N.B. : Sauvegardez votre fichier excel avec le type : Texte (séparateur: tabulation)(*.txt)</font>
+	  </TR>*/
+	  ?>
+	 
+	</TABLE>
+	
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

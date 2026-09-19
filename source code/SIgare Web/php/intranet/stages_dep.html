@@ -1,0 +1,68 @@
+<?
+/*******************************************************************************
+	Permet au responsable des stages du département d'éducation et de psychologie de voir les tables
+	contenant les cas (annullation, abandon, sans inscription, etc)
+*******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("config/config.php");
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Stages Éducation Psychologie";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+?>
+<p>
+<a href="javascript:fenetre('table_sigare.html?menu=false&tables=tt_stages_dep&vars=*&tri=5&var_tri=5,6,7,8,9,10,11,12&crois=1=1&titre=Tous les stages extraits du fichier (filemaker)')" "title="Tous les stages" target="_self">Tous les stages extraits du fichier (filemaker)</a>
+<p>
+<a href="javascript:fenetre('table_sigare.html?menu=false&tables=tt_stages_dep_aban&vars=*&tri=5&var_tri=5,6,7,8,9,10,11,12&crois=1=1&titre=Stages dont l\'inscription est abandonnée')" "title="abandons" target="_self">Abandons</a>
+<p>
+<a href="javascript:fenetre('table_sigare.html?menu=false&tables=tt_stages_dep_annul&vars=*&tri=5&var_tri=5,6,7,8,9,10,11,12&crois=1=1&titre=Stages dont l\'inscription est annulée')" "title="annulation" target="_self">Annulations</a>
+<p>
+<a href="javascript:fenetre('table_sigare.html?menu=false&tables=tt_stages_dep_pas_ins&vars=*&tri=5&var_tri=5,6,7,8,9,10,11,12&crois=&titre=Stages dont l\'inscription est manquante')" "title="inscriptions manquantes" target="_self">Inscriptions manquantes</a>
+<p>
+<a href="javascript:fenetre('table_sigare.html?menu=false&tables=tt_stages_dep&vars=*&tri=5&var_tri=5,6,7,8,9,10,11,12&crois=code_pos_etud!=code_pos_etud_sigare&titre=Étudiant(e)s dont les codes postaux diffèrent')" "title="code postaux différents" target="_self">Code postaux différents</a>
+<p>
+<a href="javascript:fenetre('table_sigare.html?menu=false&tables=tt_stages_dep_ins_abs&vars=*&tri=1,7&var_tri=1,4,5,7&crois=1=1&titre=Étudiant(e)s inscrit(e)s à des stages et absent(e)s du fichier (filemaker)')" "title="Étudiant(e)s absente(e)s du fichier (filemaker)" target="_self">Étudiant(e)s inscrit(e)s à des stages et absent(e)s du fichier (filemaker)</a>
+<p>
+<a href="javascript:fenetre('table_sigare.html?menu=false&tables=tt_stages_dep_cdperm&vars=*&tri=5&var_tri=5,6,7,8,9,10,11,12&crois=1=1&titre=Étudiant(e)s non trouvé(e)s dans SIGARE')" "title="Étudiant(e)s non trouvé(e)s dans SIGARE" target="_self">Étudiant(e)s non trouvé(e)s dans SIGARE</a>
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

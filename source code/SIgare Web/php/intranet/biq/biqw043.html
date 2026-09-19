@@ -1,0 +1,264 @@
+<?
+/********************************************************************
+		Initialisation des paramètres initiaux de la page
+********************************************************************/
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+//include($request_var); 		//récupération des variables de session
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinSigareBiq=1;
+
+//titre et lien de la page
+$titrePage="Échéance, suppression et Masquage";
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+$fic_css_section = $fic_css_biq;
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//Inclure les fonctions
+require_once($fonctions_biq);
+require_once($fonctions_sigare);
+require_once($fonctions_eva);
+
+// Variable de session
+$acces = 0;
+$_SESSION["acces"] = $acces;
+
+$noQuestionnaire = $_POST["noQuestionnaire"];
+$noVersionQuestionnaire = $_POST["noVersionQuestionnaire"];
+$no_session = $_POST["no_session"];
+$code_module = $_POST["code_module"];
+$nom_module = str_replace(chr(92)."'","'",$_POST["nom_module"]);
+$nom_trimestre = $_POST["nom_trimestre"];
+$sigle_cours = $_POST["sigle"];
+
+$post = $_POST;
+
+//Sauvegarde des modifications
+
+
+if(!empty($post["envoi"]) && !empty($post["no_examen"]))
+{
+	$no_examen 		= $post["no_examen"];
+	$etat_examen 	= $post["etat_examen"];
+	$masque 		= $post["masque"];
+	$to_delete 		= $post["to_delete"];
+	$date_fermeture = $post["date_fermeture"];
+	
+	for($i = 0; $i < count($no_examen); $i++)
+	{
+
+# Si on réactive un numéro d'examen qui possede une date de fermeture, c'est que
+# l'étudiant a complété son évaluation alors on remet l'etat_examen à "A"
+
+    if ($date_fermeture[$i])
+    {
+       $etat_examen[$i] = 'A' ;
+    }
+  	$rqtUpdate = "UPDATE BIQ_EXAMEN SET etat_examen = '" . ($to_delete[$i] == "O"?"D":$etat_examen[$i]) . "', masque = '" . ($masque[$i] == "O"?"O":"N") . "' WHERE no_examen = " . $no_examen[$i];
+
+		$sigare_biq->executeSql($rqtUpdate);
+	}
+}
+
+//Fonctions nécessaires pour la page
+
+
+function getLignesExamens($noQuestionnaire, $noVersionQuestionnaire,$no_session,$code_module,$sigle_cours)
+{
+	global $sigare_biq;
+
+	$ret = "";
+
+  $rqtExamens = "SELECT be.no_examen, be.etat_examen, be.identification_personne, 
+                        be.masque, be.sigle_cours, be.date_ouverture,be.date_fermeture, be.nom_emp + ' ' + be.prenom_emp as employeinfo
+                 FROM BIQ_EXAMEN be,BIQ_QUESTIONNAIRE_COURS bqc
+                 WHERE
+                    be.sigle_cours like '$sigle_cours' AND
+                    be.no_questionnaire = '$noQuestionnaire' AND 
+                    be.no_version_questionnaire = '$noVersionQuestionnaire' AND
+                    be.no_session = '$no_session' AND
+                    be.no_questionnaire = bqc.no_questionnaire AND
+                    be.no_version_questionnaire = bqc.no_version_questionnaire AND
+                    be.sigle_cours = bqc.sigle_cours AND
+                    be.grp_cours = bqc.grp_cours AND
+                    be.no_session = bqc.no_session AND
+                    bqc.code_module = '$code_module'
+                 order by be.sigle_cours,be.identification_personne,be.no_examen";
+
+	$sigare_biq->executeSql($rqtExamens);
+
+	$examens = array();
+	$index=0;
+	
+	while($sigare_biq->recordSuivant())
+		$examens[$index++] = $sigare_biq->Record;
+		
+	for($x = 0; $x < $index; $x++)
+	{
+		$ret .= "<tr><td>" . ($x + 1) . "<input type=\"hidden\" id=\"no_examen[" . $x . "]\" name=\"no_examen[" . $x . "]\" value=\"" . $examens[$x]["no_examen"] . "\" /></td>\n";
+		$ret .= "<td>" . $examens[$x]["identification_personne"] . "</td>\n";
+		$ret .= "<td>" . getNomEtudiant($examens[$x]["identification_personne"]) . "</td>\n";
+		$ret .= "<td>" . $examens[$x]["no_examen"] . "</td>";
+		$ret .= "<td>" . $examens[$x]["sigle_cours"] . "</td>";
+		$ret .= "<td>" . $examens[$x]["employeinfo"] . "</td>";
+		$ret .= "<td>" . ($examens[$x]["date_ouverture"] == 0?"&nbsp;":$examens[$x]["date_ouverture"]) . "</td>\n";
+
+		$ret .= "<td>" . ($examens[$x]["date_fermeture"] == 0?"Non":"Oui") . "</td>\n";
+
+		$ret .= "<td><select id=\"etat_examen[" . $x . "]\" name=\"etat_examen[" . $x . "]\">";
+  		$ret .= "<option value=\"M\" " . ($examens[$x]["etat_examen"] == "M"? " selected=\"selected\"":  "") . ">Non terminé</option>\n";
+  		$ret .= "<option value=\"A\" " . ($examens[$x]["etat_examen"] == "A"? " selected=\"selected\"":  "") . ">Terminé</option>\n";
+  		$ret .= "<option value=\"C\" " . ($examens[$x]["etat_examen"] == "D"? " selected=\"selected\"":  "") . ">Effacé</option>\n";
+
+#  		$ret .= "<option value=\"C\" " . ($examens[$x]["etat_examen"] == "C"? " selected=\"selected\"":  "") . ">Corrigé</option>\n";
+		$ret .= "</select></td>";
+		$ret .= "<td><input id=\"masque[" . $x . "]   \" name=\"masque[" . $x . "]   \" type=\"checkbox\" " . ($examens[$x]["masque"] == "O"? " checked=\"checked\"":  "") . " value=\"O\" /></td>\n";
+#		$ret .= "<td><input id=\"to_delete[" . $x . "]\" name=\"to_delete[" . $x . "]\" type=\"checkbox\" value=\"O\" /></td>";
+
+		$ret .= "<td><input id=\"to_delete[" . $x . "]\" name=\"to_delete[" . $x . "]\" type=\"checkbox\" " . ($examens[$x]["etat_examen"] == "D"? " checked=\"checked\"":  "") . " value=\"O\" /></td>\n";
+		$ret .= "</tr>\n";
+		$ret .= "<input name=\"date_fermeture[" . $x . "]\" type=\"hidden\"" . " value=\"" . $examens[$x]["date_fermeture"] . "\" />\n";
+
+	}
+	
+	return $ret;
+}
+
+function getNomEtudiant($identifiant)
+{
+	global $sigare;
+	
+	$rqtNom = "SELECT nom_etud, prenom_etud FROM ETUDIANT WHERE cdperm = '" . $identifiant . "'";
+
+	$sigare->executeSql($rqtNom);
+	
+	if($sigare->recordSuivant())
+		return $sigare->Record["nom_etud"] . ", " . $sigare->Record["prenom_etud"];
+	else
+		return "&nbsp;";		
+}
+
+
+?>
+
+
+<style>	
+
+	#listeecheance table {
+	margin-left: auto;
+	margin-right: auto;
+	width : 400px;
+	}
+
+	#listeecheance table td {
+	background:#FFF;
+	text-align:center;
+	}
+	
+	#menu_haut {
+	display:block;
+	margin-left: auto;
+	margin-right: auto;
+	text-align: center;
+	}
+
+</style>
+
+<script type="text/javascript">
+function envoyer()
+{
+    document.echeance.submit();
+}
+
+</script>
+
+<div id="partie_droite">
+	
+	<h1>Échéance, suppression et masquage / <? echo "$nom_module - $nom_trimestre"; ?></h1>
+	
+	<div id="boite_outils">
+	
+	<? getMenuHaut($_SESSION["noBanque"], $url_img);?>
+	
+	<a href="biqw017a.html?noQuestionnaire=<?echo $noQuestionnaire; ?>&noVersionQuestionnaire=<?echo $noVersionQuestionnaire; ?>"><img src="<?=$url_img;?>retour.gif" alt="Niveau supérieur" title="Niveau supérieur" align="center" /></a>
+	<img src="<?=$url_img;?>separateur.gif" align="center" />
+	<a href="javascript:envoyer();"> <img src="<?=$url_img;?>enregistrer.gif" title="Enregistrer" alt="Enregistrer" align="center"/> </a> 
+
+	</div>
+	
+	No du questionnaire : <?echo $noQuestionnaire; ?>
+	<br />
+	No version du questionnaire : <?echo $noVersionQuestionnaire; ?>
+<br><br>
+	<div id="listeecheance">
+
+	<form id="echeance" name="echeance" method="post" action="biqw043.html">
+
+	<table cellpadding="0" cellspacing="0">
+	<tr>
+		<th>No</th><th>Code d'utilisateur</th>
+    <th>Nom</th>
+    <th>No examen</th>
+    <th>Cours</th>
+    <th>Professeur</th>
+		<th>Date de création de l'examen</th>
+    <th>Appréciation<br>complété<br>(Oui/Non)</th>
+    <th>État de l'examen</th>
+    <th>Masqué</th>
+    <th><img src="<?=$url_img;?>expert_sup.gif" align="center" /></th>
+	</tr>
+	
+	<?
+		echo getLignesExamens($noQuestionnaire, $noVersionQuestionnaire,$no_session,$code_module,$sigle_cours);
+	?>
+
+	</table>
+
+	<fieldset class="enregistrer">
+	<input type="hidden" id="envoi" name="envoi" value="1" />
+	<input type="hidden" id="noQuestionnaire" name="noQuestionnaire" value="<?=$noQuestionnaire?>" />
+	<input type="hidden" id="noVersionQuestionnaire" name="noVersionQuestionnaire" value="<?=$noVersionQuestionnaire?>" />
+	<input type="hidden" name="code_module" value="<?=$code_module?>">
+	<input type="hidden" name="no_session" value="<?=$no_session?>">
+	<input type="hidden" name="nom_trimestre" value="<?=$nom_trimestre?>">
+	<input type="hidden" name="nom_module" value="<?=$nom_module?>">
+	<input type="hidden" name="sigle" value="<?=$sigle_cours?>">
+
+	<input type="submit" value="Enregistrer les modifications" name="Enregistrer" />
+	</fieldset>
+	
+	</form>
+	
+	</div>
+
+
+</div>
+
+<?
+   
+/********************************************************************
+		Fin de l'affichage de la page
+********************************************************************/
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+//include ($footer);
+
+?>

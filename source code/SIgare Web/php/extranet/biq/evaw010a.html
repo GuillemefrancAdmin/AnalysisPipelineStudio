@@ -1,0 +1,290 @@
+ <?
+// =====================================================================
+// Programme      : EVAW010A.HTML
+// Description    : Liste des évaluations
+// Auteur         : Daniel Savoie
+// Date           : 2009-01-19
+// Version        : 1.00
+// =====================================================================
+$vars = $_POST;
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		   *
+// ******************************************************************
+   
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//Inclure les fichiers importants avant le header
+include($request_var); //récupération des variables de session
+
+// Afin d'inclure un fichier de fonction utile pour les pages EVA
+require_once($fonctions_eva);
+
+// Afin d'inclure un fichier de fonction utile pour les pages EVA
+require_once($fonctions_sigare);
+
+//Sélection des bases de données
+$besoinSigare = 1;
+
+//Sert pour la gestion des erreurs
+$besoinSigareBiq = true;
+
+//Sert pour la base de données INGRES
+$sigarex = "sigare";
+
+//Titre et lien de la page
+$titrePage = "Liste des appréciations";
+
+// Pour la mise en page du formulaire -> CSS	
+$fic_css_section = $fic_css_biq;
+
+// Pour trouver le matricule de l'utilisateur
+if (StrToUpper($vars['sender']) == 'DBA')
+{
+	$code_usager = StrToUpper($vars['num_prof']);
+}
+else
+	$code_usager = StrToUpper($_SESSION["matricule"]);
+
+// Inclure le header
+include($header);
+
+//Inclure les fichiers importants apres le header
+include ($debut_page);
+
+//Inclure le menu
+include($c_menu);
+
+/* ================================================= */
+/*   FONCTIONS - FONCTIONS - FONCTIONS - FONCTIONS   */
+/* ================================================= */
+
+//Sert à trouver la catégorie de l'usager
+// Si c'est un DBA, on lui laisse accéder les pages suivantes malgré les contraintes.
+function verifier_droit($code)
+{
+	global $sigare;
+			
+	$sql = "SELECT co_categ
+		   FROM tmvusgcateg
+		   WHERE upper(code_usager) = '".$code."'";
+	$sigare->executeSql($sql);
+	if ($sigare->recordSuivant())
+		$categorie = $sigare->Record["co_categ"];
+
+	if (trim($categorie) == 'DBA')
+		return true;
+	else
+		return false;
+} // verifier_droit
+
+/* ================================================= */
+/* MAIN - MAIN - MAIN - MAIN - MAIN - MAIN - MAIN    */
+/* ================================================= */
+//Sert pour les tests du DBA
+if (StrToUpper($vars['sender']) <> 'DBA')
+	$dba = verifier_droit(StrToUpper($code_usager));
+else
+	$dba = false;
+
+// Sert à trouver le nom de l'enseignant
+$nom_prof = getNomEnseignant($sigare,StrToUpper($code_usager));
+
+$tab_donnees = Chercher_infos_prof_cours_eva(StrToUpper($code_usager));
+
+/* ================================================= */
+/* JAVASCRIPT * JAVASCRIPT * JAVASCRIPT * JAVASCRIPT */
+/* ================================================ */
+?>
+
+<script type="text/javascript">	
+// .replace(/\/(\s(1,2))? /g,"");
+function valider_form(action, ses, sigle, groupe, titre_crs, numerateur, denominateur, nom_prof, no_emp)
+{
+	if (action == 'dba')
+	{		
+		document.form_dba.sender.value        = action;
+		document.form_dba.submit();	
+	}
+	else
+	{
+		document.form1.sender.value 		= action;
+		document.form1.trimestre.value   	= ses;
+		document.form1.sigle.value         = sigle;
+		document.form1.groupe.value        = groupe;
+		document.form1.titre_cours.value 	= titre_crs;
+		document.form1.numerateur.value  	= numerateur;
+		document.form1.denominateur.value  = denominateur;
+		document.form1.nom_prof.value  	= nom_prof;
+		document.form1.no_emp.value  		= no_emp;
+
+		document.form1.submit();	
+	}
+}
+</script>
+
+<!-- ========================================================   -->
+<!-- DÉBUT DU CODE DE L'ÉCRAN "LISTE DES ÉVALUATIONS (EVAW010A) -->
+<!-- ========================================================   -->
+<div id="partie_droite">
+	<h1>Appréciation de l'enseignement de <?=$nom_prof;?></h1>
+		
+	<div id="boite_outils">
+	     <!-- RETOUR A SIGARE -->
+	     <a HREF="../fenetre_princ.html">
+	     	<img src="<?=$url_img;?>home.gif" title="Retour à Sigare" alt="Retour à Sigare" align="center"/>
+	     </a>
+	</div>
+	
+	<? if ($dba)
+	{
+	?>
+		<form name="form_dba" id="form_dba" action="<?=$_SERVER["PHP_SELF"];?>" method="post">
+		       <input id="sender"	  name="sender" 	  type="hidden" value="" />
+		       <input id="num_prof"  	  name="num_prof"  	  type="text" value="" />
+		       <input type="button"     value="Confirmer"   id="confirm_prof"  name="confirm_prof" alt="Confirmer" onClick="javascript:valider_form('dba');" />
+		</form>
+	<?
+	}
+	else
+	{?>
+
+		<form name="form1" id="form1" action="evaw011a.html" method="post">
+			  <!-- L'input Hidden sert à stocker les infos à transmettres au formulaire suivant  -->
+		       <input id="sender"	  name="sender" 	  type="hidden" value="" />
+		       <input id="sigle"  	  name="sigle"  	  type="hidden" value="" />
+		       <input id="groupe"  	  name="groupe"  	  type="hidden" value="" />
+		       <input id="titre_cours"  name="titre_cours"  type="hidden" value="" />
+		       <input id="no_emp"       name="no_emp"       type="hidden" value="" />
+		       <input id="nom_prof"     name="nom_prof"     type="hidden" value="" />
+		       <input id="trimestre"    name="trimestre"    type="hidden" value="" />
+		       <input id="numerateur"   name="numerateur"   type="hidden" value="" />
+		       <input id="denominateur" name="denominateur" type="hidden" value="" />
+		       
+	
+		          <table cellpadding="0" cellspacing="0">
+			          <!-- le tbody sert pour être supporté par IE -->             
+			          <tbody id="affiche_page">
+				          <tr>
+				               <th>Trimestres</th>
+							<th>Dates de fin des appréciations</th>
+				               <th width='15%'>Cours-Groupe</th>
+				               <th>Titre du cours</th>
+				               <th>Cycle</th>
+				               <th>Nombre de répondants à l'appréciation</th>
+				               <th>Messages</th>
+				     	</tr>
+				     	<?
+				     	$ses_prec = -1;
+
+				     	for ($j=0; $j < count($tab_donnees); $j++)
+				     	{
+							$coursInfos = getCours($sigare,$tab_donnees[$j][sigle_cours]);
+				     		// Affecter les valeurs
+				     		$disponible	 = $tab_donnees[$j][disponible];
+				     		$nb_colonne 	 = $tab_donnees[$j][nb];
+				     		$ses        	 = $tab_donnees[$j][ses];
+				     		$sigle		 = $tab_donnees[$j][sigle_cours];
+				     		$groupe		 = $tab_donnees[$j][grp_cours];
+				     		$sigle_grp  	 = $tab_donnees[$j][sigle_grp];
+				     		$messages       = trim($tab_donnees[$j][messages]);
+							$coursInfos = getCours($sigare,$tab_donnees[$j][sigle_cours]);
+							$cycle = $coursInfos['cycle_cours'];
+							
+				     		if ($messages == '')
+				     			$messages  = '&nbsp;'; //Passe passe pour IE, pour éviter qui efface des lignes du tableau
+				     		
+				     		if ($tab_donnees[$j][date_fin] == '0000-00-00')
+				     			$date_fin = "";
+				     		else
+				     			$date_fin = $tab_donnees[$j][date_fin];
+
+				     		$titre_crs  	 = $tab_donnees[$j][titre_crs];
+				     		$notes_transmis = $tab_donnees[$j][transmis];
+				     		
+				     		$numerateur   = $tab_donnees[$j][numerateur];
+				     		$nbEtud = getNbEtudiantsCoursGroupe($ses, $sigle, $groupe);
+							$nbProfs = count(getEnseignantsCours($sigare,$ses,$sigle, $groupe));
+							$denominateur = $nbEtud;
+							//$denominateur = $tab_donnees[$j][denominateur];
+				     		$sur  = " sur ";
+
+				     		if ($ses <> $ses_prec)
+				     		{ //Traitement pour un nouveau trimestre
+				     			$ses_prec = $ses;
+				     			?>
+				     			<tr>
+				     				<!--<td rowspan=1><?=nomTrimestre($ses);?></td>-->
+				     				<td rowspan=<?=$nb_colonne;?>><?=nomTrimestre($ses);?></td>
+				     				<td><?=$date_fin;?></td>
+				     				<? 
+				     				if ($disponible == 1 or StrToUpper($vars['sender']) == 'DBA') //1 = true
+				     				{ 
+				     					?>     
+				     					<td><a HREF="javascript:valider_form('consulter_eva','<?=$ses;?>','<?=$sigle;?>','<?=$groupe;?>','<?=addslashes($titre_crs);?>','<?=$numerateur;?>','<?=$denominateur;?>','<?=addslashes($nom_prof);?>','<?=$code_usager;?>');"> <?=$sigle_grp;?> </a></td>
+				     					<? 
+				     				}
+				     				else
+
+				     				{
+				     					?>
+				     					<td><?=$sigle_grp;?></td>			     					
+				     					<?
+					     			}
+					     			?>
+				     				<td><?=$titre_crs;?></td>
+				     				<td><?=$cycle;?></td>
+				     				<td><?=$numerateur.$sur.$denominateur;?></td>
+				     				<td><?=$messages;?></td>
+					     		</tr>
+				     			<?
+				     		}
+				     		else
+				     		{ //Traitement pour le même trimestre
+				     			?>
+				     			<tr>
+				     				<td><?=$date_fin;?></td>
+					     			<? 
+				     				if ($disponible == 1 or StrToUpper($vars['sender']) == 'DBA') //1 = true
+				     				{ 
+				     					?>
+				     					<td> <a HREF="javascript:valider_form('consulter_eva','<?=$ses;?>','<?=$sigle;?>','<?=$groupe;?>','<?=addslashes($titre_crs);?>','<?=$numerateur;?>','<?=$denominateur;?>','<?=addslashes($nom_prof);?>','<?=$code_usager;?>');"> <?=$sigle_grp;?></a> </td>
+				     					<? 
+
+				     				}
+				     				else
+				     				{	?>
+				     					<td><?=$sigle_grp;?></td>			     					
+				     				 	<?
+					     			}
+					     			?>
+					     			<td><?=$titre_crs;?></td>
+					     			<td><?=$cycle;?></td>
+					     			<td><?=$numerateur.$sur.$denominateur;?></td>
+					     			<td><?=$messages;?></td>
+					     		</tr>
+				     			<?			     		
+				     		}
+				     	} //for
+				     	?>
+					</tbody>
+				</table>
+		</form>
+	<?
+	} // else 
+	?>
+</div>
+<?
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+?>

@@ -1,0 +1,71 @@
+/*************************  MODIFICATIONS        ************************
+* Modifier:
+* 2012-04-19 (DS) Enlever les décimals, enlever le signe "$" au début des chiffres et l'ajouter à la fin des nombres. Aussi, ajouter un espace comme séparateur de milliers.
+* 2004-05-03(FT) Enlever le forfaitaire pour les prof.  qui ont déjà atteint 
+*       la classe "3" et l'échelon "23"  ou  la classe "4" et l'echelon "19" 
+* 99-06-21	A.D.	- Ajout de 2 caractères à l'année lors 
+*				  de l'affichage 
+*
+************************************************************************/
+   /*   
+      GAR_1_5_4_2 - RAPPORT GLOBAL SUR LES CHANGEMENTS DE SALAIRE
+      ===========================================================
+   */
+
+.name 	GAR_1_5_4_2
+.output gar_1_5_4_2.lis
+.data 	TT_T_1542
+.formfeeds
+.format  salaire, salairen (f10.) 
+.header	REPORT
+	.leftmargin 1
+	.rightmargin 132
+	.PL 61
+	.NEWPAGE
+
+
+.head	PAGE
+	.nl   	.pr "UNIVERSITÉ DU QUÉBEC À CHICOUTIMI"
+		.rt .pr "PAGE:" ,page_number(f3)
+	.nl 2 	.pr "(GAR_1_5_4)"
+		.ce .pr 
+		  "RAPPORT GLOBAL SUR LES CHANGEMENTS DE SALAIRE"
+		.RT .PR CURRENT_DATE(d"03/02/1901")
+	.nl 2
+	.pr
+		"MATRICULE   "
+		"NOM                    "
+		"PRÉNOM                 "
+		"SAL. ACTUEL       "
+		"SAL. NOUV.        "
+		"DATE EFF."
+	.nl 2
+
+.detail
+	.t 2
+	.PR
+		NO_EMP "     "
+		NOM_EMP "   "
+		PRENOM_EMP "     "
+		salaire ("ZZZ ZZN") "$        "
+		salairen ("ZZZ ZZN") "$        " 
+		$date_param
+
+/**********
+ 2004-05-03(FT) Enlever le forfaitaire ***********
+        .if code_emp != " "        .then
+    		.pr  "  (+ $1000.00 forfaitaire)"
+        .endif
+***********/
+
+	.nl 2
+
+.footer	report
+	.NEED 6
+        .nl 2
+        .PR "TOTAL DES SALAIRES ACTUELS  : "  .PR SUM(salaire)("ZZ ZZZ ZZZ ZZN")"$"
+        .nl 2
+        .PR "TOTAL DES NOUVEAUX SALAIRES : "  .PR SUM(salairen)("ZZ ZZZ ZZZ ZZN")"$"
+        .nl 2
+        .PR "NOMBRE DE PROFESSEURS : "  .PR COUNT(NO_EMP)("zzzn")
+	.noformfeeds

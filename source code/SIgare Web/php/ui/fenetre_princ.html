@@ -1,0 +1,363 @@
+<?
+//*********************************************************************************
+//*
+//*	Modifié le :    
+//*			25 septemb 2007 M.B. j'ai enlevé l'alerte javascript (sur l'heure des backups
+//*			23 janvier 2004 N.P. j'ai enlevé l'alerte javascript 
+//*			10 juillet 2003 N.P.
+//*			
+//*********************************************************************************
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+?>
+<style type="text/css">
+
+.titre_avec_image{
+	float:left;
+}
+</style>
+<?
+	
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("config/config.php");
+
+//Sélection des bases de données
+$besoinSigare=1;
+$besoinAxpchcMysql=false;
+if($is_extranet && !$prioritaire)$besoinSigareBiq = true;
+
+//titre de la page
+$titrePage = "Page d'accueil de SIGARE";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+if($is_extranet && !$prioritaire)
+{
+   $compte = 0;
+   $sql = "select count(no_emp) as compte 
+               from BIQ_AUTORISATION_PHOTO
+               where
+                     no_emp = '$matricule'";
+   $sigare_biq->executeSql($sql);
+
+   if($sigare_biq->recordSuivant())
+   {
+      $compte = $sigare_biq->Record["compte"];
+   }
+}
+
+// **********************************************
+// *			Affichage de la page			*
+// **********************************************
+?>
+
+
+<form name="form1" id="form1"  action="<?=$_SERVER["PHP_SELF"];?>" method="post" >
+
+<?
+
+$now   = new DateTime;
+$date_du_jour = $now->format( 'Y-m-d H:i:s' );
+
+if ($_POST["enregistrer"])
+{
+   if ($_POST["chkboxe_autorisation"] && $_POST["chkboxe_autorisation"] == 'on')
+   {
+      if (!$compte)
+      {
+         $nom_usager = stripslashes(str_replace("'","''",$_POST["nom_usager"]));
+         $date_heure = '';
+         $sql = "INSERT INTO BIQ_AUTORISATION_PHOTO 
+               (no_emp,
+                nom_prenom,
+                date_autorisation)
+               VALUES 
+               ('$matricule',
+                '$nom_usager',
+                '$date_du_jour')";
+	       $sigare_biq->executeSql($sql);
+         $compte = "1";
+      }     
+   }
+   else
+   {
+     if ($compte)
+     {
+         $sql = "delete from BIQ_AUTORISATION_PHOTO where no_emp = '$matricule'";
+  	     $sigare_biq->executeSql($sql);
+         $compte = 0;
+     }
+   }
+}
+
+if ($prioritaire) {
+	$sql  = "SELECT nom_usager FROM tmvusager  WHERE code_usager = lowercase('$matricule')";
+} else {
+	$sql = "SELECT nom_usager=concat(squeeze(prenom_emp),concat(' ',nom_emp)),code_sta_ens FROM employe  WHERE no_emp = '$matricule'";
+};
+
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$nom_usager = $sigare->Record["nom_usager"];
+  
+	if (!$prioritaire) $codeStaEns = $sigare->Record["code_sta_ens"];
+?>
+     <input type="hidden" name="nom_usager" value="<?=$nom_usager?>">
+     <UL><P ALIGN="LEFT">Bonjour <FONT size=4><? echo ucwords_custom($nom_usager) ?> , </FONT> vous pouvez:</P>
+     <UL>
+<?
+};
+
+/*** On va afficher les options disponibles ****/
+$ii=0;
+unset($sql1);
+
+if ($is_intranet)
+	$sql1 ="select m.co_categ,intitule,href,target,target_menu from categwebmenu m,tmvusgcateg t where t.code_usager = lowercase( '$matricule') and m.co_categ = t.co_categ  order by target_menu";
+
+if($is_extranet && !$prioritaire)
+	$sql1 ="select co_categ,intitule,href,target,target_menu from categwebmenu where co_categ = 'enseignant'  order by target_menu";
+
+if(isset($sql1))
+{
+   $sigare->executeSql($sql1);
+   while ($sigare->recordSuivant()) {
+      $href = $sigare->Record["href"];
+      $intitule = $sigare->Record["intitule"];
+      $target = $sigare->Record["target"];
+   //	$laPage=substr($href,0,13);
+      $matricule1=strtolower($matricule);
+      
+      if (ereg("doss_etud/verif_acces_etud",$href)) 
+      {
+      if ($matricule1 == "g031r1" or $matricule1 == "g031r2"
+         or $matricule1 == "g031r22" or $matricule1 == "g031r24"
+         or $matricule1 == "g031r3" or $matricule1 == "g031r4"
+         or $matricule1 == "g031z") 
+         {
+            ?>
+               <LI><BASEFONT SIZE="2"><? echo $intitule ?> (<A HREF="<? echo $href ?>?genre=nip" TARGET="<? echo $target ?>">NIP</A>, <A HREF="<? echo $href ?>?genre=mot" TARGET="<? echo $target ?>">Mot de passe</A>)</BASEFONT></LI>
+            <?
+                     $ii++;
+            
+         }
+      } 
+      elseif (ereg("ass_taches/officialise_prof",$href) ) 
+      {
+         if($codeStaEns == '01' || $codeStaEns == '02'
+            || $codeStaEns == '13' || $codeStaEns == '14' || $codeStaEns == '17') 
+         {
+            ?>
+               <LI><BASEFONT SIZE="2"><A HREF="<? echo $href ?>" TARGET="<? echo $target ?>"><? echo $intitule ?></A></BASEFONT></LI>
+            <?
+                     $ii++;
+         }
+      }
+      elseif (ereg("site_cours/liste_cours_plan|site_cours/espace_disque",$href) ) 
+      {
+         if(verifAcl("site_cours")) //valider l'acces au site du cours
+         {
+            ?>
+               <LI><BASEFONT SIZE="2"><A HREF="<? echo $href ?>" TARGET="<? echo $target ?>"><? echo $intitule ?></A></BASEFONT></LI>
+            <?
+                     $ii++;
+         }
+      } 
+      elseif (ereg("biq/biqw044",$href) ) 
+      {
+            if (trim(StrToUpper($matricule1)) == "G031Z" || trim(StrToUpper($matricule1)) == "G031D14")
+            {
+               ?>
+                  <LI><BASEFONT SIZE="2"><A HREF="<? echo $href ?>" TARGET="<? echo $target ?>"><? echo $intitule ?></A></BASEFONT></LI>
+               <?
+               $ii++;
+            }
+      }
+      elseif (ereg("biq/evaw000f",$href) ) 
+      {
+            if (trim(StrToUpper($matricule1)) == "G031Z" || trim(StrToUpper($matricule1)) == "G031D14")
+            {
+               ?>
+
+                  <LI><BASEFONT SIZE="2"><A HREF="<? echo $href ?>" TARGET="<? echo $target ?>"><? echo $intitule ?></A></BASEFONT></LI>
+               <?
+               $ii++;
+            }
+      }
+      else 
+      {
+         ?>
+            <LI><BASEFONT SIZE="2"><A HREF="<? echo $href ?>" TARGET="<? echo $target ?>"><? echo $intitule ?></A></BASEFONT></LI>
+         <?
+               $ii++;
+      }
+   };
+}
+
+if ($ii == 0) {
+?>
+       <LI><BASEFONT SIZE="2">Aucune fonction n'a &eacute;t&eacute d&eacute;finie pour votre cat&eacute;gorie pour le moment.</BASEFONT></LI>
+<?
+}
+?>
+
+       </UL>
+      </UL>
+<?
+if (!$prioritaire) { 
+?>
+
+<table width=100% cellspacing=10>
+   <tr>
+        <td><hr></td>
+   </tr>
+   <tr style="background-color: #CEC67B">
+       <td width="100%">
+        <center> <h1>Ouvrez votre compte « <a style="font-size: 20px;" target="_BLANK" href="http://www.uqac.ca/plagiat/index.php?page=compilatio.php">Compilatio</a> »</h1></center>
+       </td>
+   </tr>
+   <tr>
+       <td width="100%">
+         <hr>
+        <center> <h1><strong><u>AFFICHAGE PHOTO - APPRÉCIATION DES ENSEIGNEMENTS</strong></u></h1></center>
+       </td>
+   </tr>
+   <tr>
+      <td width="100%">
+         <strong>
+         <font size="4">
+             J'autorise et accepte que la photo de ma carte d’employé soit affichée en médaillon dans le questionnaire de l'appréciation des enseignements.
+         </font> 
+         </strong>
+      </td>
+   </tr>
+</table>
+<table width=100% cellspacing=10>
+   <tr>
+
+      <td width="80%">
+      <strong>
+         <font size="3">
+		        Cochez la case et cliquez sur enregistrer pour autoriser <br />
+            Décochez la case et cliquez sur enregistrer pour retirer l'autorisation
+         </font> 
+      </strong>
+     </td>
+     <td>
+        <input name="chkboxe_autorisation" type="checkbox" <?if ($compte >= "1") {?>checked<?}?>><input type="submit" value="enregistrer" id="Enregistrer"  name="enregistrer" alt="Enregistrer" /><br />
+     </td>
+   </tr>
+</table>
+
+<table width=90% cellspacing=10>
+
+   <tr>
+      <td>
+         <strong>
+           <font size="3">
+           NB:
+           </font> 
+         </strong>
+     </td>
+      <td>
+      <strong>
+         <font size="2">
+           En donnant l'autorisation, <u>c'est la photo de votre carte d'employé</u> qui sera affichée et le système 
+           ne permet pas de <u>personnaliser la photo ni de changer pour une autre photo</u>.
+         </font> 
+      </strong>
+     </td>
+   </tr>
+</table>
+
+
+<table width=90% cellspacing=10>
+    <tr>
+    <td>
+     <P>
+     <H4>Avis sur l'affichage des notes partielles ou finales :</H3>
+
+    <font size=-1>Consid&eacute;rant le caract&egrave;re confidentiel du dossier acad&eacute;mique de
+                 l'&eacute;tudiant, les enseignants ne doivent pas faire conna&icirc;tre
+                 publiquement les notations des activit&eacute;s, &agrave; moins de le faire par
+                 code (NIP de l'&eacute;tudiant) de manière &agrave; &eacute;viter l'identification des
+                 &eacute;tudiants.
+
+     <BR><BR>Re: 
+        <A target='_blank' href='<?=$c_confident;?>'>PROC&Eacute;DURE RELATIVE À LA CONFIDENTIALIT&Eacute; DU DOSSIER ÉTUDIANT</A><BR>
+        CHAPITRE : III<BR>
+        SECTION : 3.1<BR>
+        Sous-section : 3.1.0<BR>
+    </FONT>
+
+</td>
+</tr>
+</table>
+</form>
+<?	
+/*
+	//Vérification de l'heure d'affichage du message pour la copie de sécurité du serveur
+	$actuel = date("Hi");                         
+
+	$avis_min = "2030";
+	$avis_max = "2130";
+	
+	if ($actuel >= $avis_min && $actuel < $avis_max)
+	{
+		?>
+		<script language='javascript'>
+		alert("Le système ne sera pas disponible entre 21H30 et 22H30 pour la prise de copie de sécurité.");
+		</script>
+		<?
+	
+	}
+*/
+
+/*	
+	if ($login_ens == 'sigarens'){
+
+	?>
+		<script language='javascript'>
+
+		var alert_msg = 'NOUVEAU : Certains écrans ont été modifiés pour permettre l\'identification '
+						+	'des étudiants en difficulté.\n Veuillez porter attention aux écrans "Résultats d\'évaluation"'
+						+', "Éléments d\'évaluation" et "Intervalles de cotes".';
+
+			alert (alert_msg);
+		</script>
+	
+<?
+
+	}
+*/
+}
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+?>

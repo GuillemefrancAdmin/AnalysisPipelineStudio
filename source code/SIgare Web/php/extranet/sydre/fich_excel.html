@@ -1,0 +1,15 @@
+<?
+
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+?>
+
+<script language="javascript">
+document.location.href="<?=$url_app . $_REQUEST["fichier"];?>";
+</script>
+
+<?
+ob_end_flush();
+?>

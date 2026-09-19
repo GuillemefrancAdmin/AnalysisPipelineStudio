@@ -1,0 +1,757 @@
+<?
+/***********************************************************************************************************************
+
+  Système : Sigare
+
+
+  @Date: 2008/03/26
+  @author Martin Desmeules
+  @copyright Service de l'informatique UQAC 2008
+
+
+
+  Description: Permet de consulter les paramètres sous la forme d'une liste
+
+  Modifications:
+  
+  2010-04-16 S.L. On ne limite plus le nombre de trimestres à mettre dans la liste déroulante. On affiche
+  		les trimestres supérieurs au trimestre d'hiver de l'année courante moins 3. Autrement dit
+  		si on est au trimestre 20101, on affichera tous les trimestres à partir de 20071
+
+
+************************************************************************************************************************/
+
+/******************************************************************
+		Initialisation des paramètres initiaux de la page
+******************************************************************/
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+// Inclure le fichier de gestion des erreurs
+include("../include/gestion_erreur.inc");
+
+/* Inclure le fichier des fonction communes de gestion des paramètres
+	  Fonctions : 	LireCategorieUsager
+ 					ValiderDate
+					VerifierSiModif
+					isDate
+					DateNumHTML
+					DateNumBD
+					ConvertitEnDateChampHTML
+					ConvertitEnDateChampBD
+*/
+include("gererparam_commun.inc");
+
+// Inclure le fichier de gestion de la sécurité
+include("../include/securite_page.inc");
+
+//titre
+$titrePage = "Gérer les paramètres des trimestres";
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+//lien version imprimable
+$page = "";
+
+//Déclaration de variables globales pour la page
+
+
+//Déclaration de variables globales pour la page
+$table_session = array ("Hiver","Été","Automne");
+
+//Initialiser la liste déroulante contenant les 10 derniers trimestres et choisir
+if (isset($_POST['SessionCourante']))
+   $SessionCourante=$_POST['SessionCourante'];
+else
+	{
+		$sql ="select ses_fin_cour from parametres_divers";
+		$sigare->executeSql($sql);
+		if(!$sigare->recordsuivant())
+			{
+			echo "<br> <br> Problème Avec la requête afin d'aller chercher la session courante !" ;
+			die();
+			}
+		$SessionCourante = $sigare->Record["ses_fin_cour"];
+	}
+
+$sql ="select no_session, date_deb_dem, date_fin_dem,  date_deb_app, date_fin_app, date_deb_trim,
+		 date_fin_trim, date_deb_relache, date_fin_relache, date_aff_insc_reels,
+		 date_lim_horair, date_lim_taches, date_lim_superv, date_deb_ass_taches,
+		 date_pub_offre, date_pub_loc, date_lim_result_off,
+		 date_deb_ins, date_fin_ins, date_deb_ins_t, date_fin_ins_t, date_deb_ins_nouv,
+		 date_fin_ins_nouv, date_paie, date_lim_tot_du, pourc_tot_du,
+		 date_facture, date_fact_hc," //date_max_debut_contrat, date_min_fin_contrat,
+		 ."barem_contrat, tarif_encad_fdr, tarif_encad_app,date_fin_ins_inter,date_paie2,pourc_tot_du2
+		from sessions
+		where no_session = '$SessionCourante'";
+$sigare->executeSql($sql);
+if(!$sigare->recordsuivant())
+	{
+	echo "<br> <br> Problème Avec la requête afin d'aller chercher les informations du trimestre !" ;
+	die();
+	}
+
+$Tableau_Valeure['date_deb_dem'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_deb_dem"]));
+$Tableau_Valeure['date_fin_dem'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_fin_dem"]));
+$Tableau_Valeure['date_deb_app'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_deb_app"]));
+$Tableau_Valeure['date_fin_app'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_fin_app"]));
+$Tableau_Valeure['date_deb_trim'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_deb_trim"]));
+$Tableau_Valeure['date_fin_trim'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_fin_trim"]));
+$Tableau_Valeure['date_deb_relache'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_deb_relache"]));
+$Tableau_Valeure['date_fin_relache'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_fin_relache"]));
+$Tableau_Valeure['date_aff_insc_reels'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_aff_insc_reels"]));
+$Tableau_Valeure['date_lim_horair'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_lim_horair"]));
+$Tableau_Valeure['date_lim_taches'] =ConvertitEnDateLongue(DateNumBd($sigare->Record["date_lim_taches"]));
+$Tableau_Valeure['date_lim_superv'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_lim_superv"]));
+$Tableau_Valeure['date_deb_ass_taches'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_deb_ass_taches"]));
+$Tableau_Valeure['tarif_encad_fdr'] = $sigare->Record["tarif_encad_fdr"];
+$Tableau_Valeure['tarif_encad_app'] = $sigare->Record["tarif_encad_app"];
+$Tableau_Valeure['date_pub_offre'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_pub_offre"]));
+$Tableau_Valeure['date_pub_loc'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_pub_loc"]));
+$Tableau_Valeure['date_lim_result_off'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_lim_result_off"]));
+$Tableau_Valeure['date_deb_ins'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_deb_ins"]));
+$Tableau_Valeure['date_fin_ins'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_fin_ins"]));
+$Tableau_Valeure['date_deb_ins_t'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_deb_ins_t"]));
+$Tableau_Valeure['date_fin_ins_t'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_fin_ins_t"]));
+$Tableau_Valeure['date_deb_ins_nouv'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_deb_ins_nouv"]));
+$Tableau_Valeure['date_fin_ins_nouv'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_fin_ins_nouv"]));
+$Tableau_Valeure['date_paie'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_paie"]));
+$Tableau_Valeure['date_paie2'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_paie2"]));
+$Tableau_Valeure['date_lim_tot_du'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_lim_tot_du"]));
+$Tableau_Valeure['pourc_tot_du'] = $sigare->Record["pourc_tot_du"];
+$Tableau_Valeure['pourc_tot_du2'] = $sigare->Record["pourc_tot_du2"];
+$Tableau_Valeure['date_facture'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_facture"]));
+$Tableau_Valeure['date_fact_hc'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_fact_hc"]));
+//$Tableau_Valeure['date_max_debut_contrat'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_max_debut_contrat"]));
+//$Tableau_Valeure['date_min_fin_contrat'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_min_fin_contrat"]));
+$Tableau_Valeure['barem_contrat'] = $sigare->Record["barem_contrat"];
+
+$Tableau_Valeure['date_fin_ins_inter'] = ConvertitEnDateLongue(DateNumBd($sigare->Record["date_fin_ins_inter"]));
+
+
+
+
+
+//Conservation du tableau dans la session
+$_SESSION['Tableau_Valeure'] = $Tableau_Valeure;
+
+/******************************************************
+	Initilialisation de la page pour la première fois
+*******************************************************/
+if (isset($_POST["affichageinitial"]) == false)
+	{
+	//On va lire le trimestre dans le URL
+	$sNoTrimestre=$_GET['trimestre'];
+
+	//Vérifier si on est en mode consultation
+	//On vérifie avec la date de fin du trimestre et l'année courrante est différente du trimestre en modif
+	//Je veux pas que cette condition ne permette pas de modifier un trimestre que l'on serait en train de copier d'un autre
+
+	//Le mode consultaton n'est plus disponible pour le moment
+	/*/if (date("Y-m-d") > $sigare->Record["date_fin_trim"] and date("Y") > substr($sNoTrimestre,0,4))
+  		{
+  		$ModeConsultation = true;
+  		} */
+	}
+
+
+//Définir dans une constante l'adresse de la page
+define("ADRESSEPAGE", "sigare/gerer_parametres/gererparam_consulter.html");
+
+/******************************************************
+	Initilialisation de la page pour la première fois
+*******************************************************/
+
+//Déclaration de variables globales pour la page
+$table_session = array ("Hiver","Été","Automne");
+
+//Affectation du code d'identification de l'usager
+$co_idn_usager = LireCategorieUsager($_SESSION["matricule"]);
+
+
+
+if (isset($_POST["affichageinitial"]))
+	{
+	if (ValiderPage() == true)
+		{
+		SauvegarderTrimestre();
+		$MessageSauvegarde = True;
+		}
+	}
+
+/************************************************************************
+
+/***********************************************************************
+* ValiderPage
+*
+* Desc : Effectue l'ensemble des validation de la page
+************************************************************************/
+
+function ValiderPage()
+{
+
+	//Vérifie s'il y a une erreur dans la page et retourne le résultat
+	// s'il n'y a pas d'erreur ça retourne true pour indiquer qu'il
+	// n'y a pas d'erreur
+
+	return $bPageValide;
+}
+
+
+/***********************************************************************
+* fonction CreerListeDeroulanteTrimestre
+*
+* Desc : Créer la liste déroulante des trimestres les plus récents(6)
+************************************************************************/
+function CreerListeDeroulanteTrimestre($TrimestreCourant)
+{
+	global $sigare;
+	global $table_session;
+
+	$IntervalleTrimestreDebut = date('Y')-3  . 1 ;
+	
+
+	//En allant chercher les trimestre des trois dernières années
+	//je suis certain d'avoir les 10 derniers
+	
+	// On ne limitera plus le nombre de trimestres à afficher parce que le nombre de trimestres
+	// futurs peut varier 	S.L. 10-04-16
+	
+	$sql ="select s.no_session
+				from sessions s
+				where s.no_session >= $IntervalleTrimestreDebut
+				order by s.no_session DESC";
+
+	$sigare->executeSql($sql);
+//	$cmptRangee = 1;
+//	while($sigare->recordSuivant() && $cmptRangee <=10)
+	while($sigare->recordSuivant())
+		{
+		echo '<OPTION value="'.$sigare->Record["no_session"].'" ' .VerifierSiCodeChoisi($TrimestreCourant, $sigare->Record["no_session"]) . ' >' . $table_session[substr($sigare->Record["no_session"],4,1)-1] . ' '.  substr($sigare->Record["no_session"],0,4). '</OPTION>';
+//		$cmptRangee++;
+		}
+}
+
+/************************************************************************
+*************************************************************************
+
+AFFICHAGE DE LA PAGE
+
+************************************************************************
+************************************************************************/
+
+?>
+
+ <link rel="StyleSheet" type="text/css" href="<?=$url_app . "css/commun.css";?>">
+<script language="javascript">
+//variables image pour le calendrier
+var ImageURL = '<?=$url_img;?>calendar.jpg';
+var NextURL = '<?=$url_img;?>next.gif';
+var PrevURL = '<?=$url_img;?>prev.gif';
+</script>
+
+<center>
+<!-- <h2> Param&egrave;tres du trimestre <? echo $table_session[substr($SessionCourante, 4,1)-1] ." " . substr($SessionCourante, 0,4) ;?> </h2> -->
+
+</br>
+</br>
+
+<?
+
+// Ce Bloc sert à afficher les erreurs dans le haut de la page
+AfficherErreur();
+
+?>
+
+<form name="gererparamsession_consulter" action="gererparamsession_consulter.html<?= $sParametre?>"  method="post" >
+
+<table>
+	<tr>
+		<td class="titre2">
+		Quel trimestre voulez-vous consulter ?
+		</td>
+		<td>
+		<select name="SessionCourante"   maxlength=6 value="<?= $SessionCourante?>" onchange="gererparamsession_consulter.submit();" ><font color='#d61800'></font>
+		<? CreerListeDeroulanteTrimestre($SessionCourante); ?>
+		</select>
+		</td>
+	</tr>
+
+</table>
+
+
+<table cellpadding="3" cellspacing="0"   width="70%" id='tdDateDebDem' >
+		<input type="hidden" name="affichageinitial" value="1">
+
+		<! ---------------------------------------------------
+
+		PLANIFICATION
+
+		------------------------------------------------->
+		<tr>
+			<td  colspan=3 class="grandgras">
+				Planification
+			</td>
+
+		</tr>
+			<td  colspan=3 class="colgauche bg bd">
+
+			</td>
+		<tr>
+
+			<td class="libelle changementvaleure bg moyen " width = "30%">
+				 Demande de cours
+			</td>
+			<td  class="moyen changementvaleure" width = "15%">
+				 D&eacute;but
+			</td>
+			<td class="changementvaleure bd cellulevaleure">
+				<? echo $Tableau_Valeure['date_deb_dem']; ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="bg bb"><br>
+			</td>
+			<td class = "bb">
+				Fin
+			</td>
+			<td class=" bd bb cellulevaleure">
+				<? 	echo $Tableau_Valeure['date_fin_dem'];   ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg">
+				Approbation sectorielle
+			</td>
+			<td class="moyen changementvaleure">
+				D&eacute;but
+			</td>
+			<td class="changementvaleure bd cellulevaleure ">
+				<? echo $Tableau_Valeure["date_deb_app"];  ?>
+			</td>
+		</tr>
+
+		<tr class="fondbp">
+			<td class="moyengras bg bb">
+				<br>
+			</td>
+			<td class="moyen bb">
+				Fin
+			</td>
+			<td class=" bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["date_fin_app"];  ?>
+			</td>
+		</tr>
+		<tr >
+			<td class="libelle changementvaleure bg">
+				Trimestre
+			</td>
+			<td class="moyen changementvaleure">
+				D&eacute;but
+			</td>
+			<td class="changementvaleure   bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_deb_trim"];  ?>
+			</td>
+		</tr>
+
+		<tr >
+			<td class="libelle bg bb"> <br>
+
+			</td>
+			<td class="moyen bb">
+				Fin
+			</td>
+			<td class=" bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["date_fin_trim"];  ?>
+			</td>
+
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg">
+				Rel&acirc;che
+			</td>
+			<td class="moyen changementvaleure">
+				D&eacute;but
+			</td>
+			<td class="changementvaleure bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_deb_relache"];  ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle bg bb"> <br>
+
+			</td>
+			<td class="moyen bb">
+				Fin
+			</td>
+			<td class=" bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["date_fin_relache"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg" colspan=2>
+				Date d'affichage des inscrits r&eacute;els
+			</td>
+			<td class="changementvaleure bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_aff_insc_reels"];  ?>
+			</td>
+		</tr>
+		<! ---------------------------------------------------
+
+		OFFRE DE COURS GROUPE PRELIMINAIRE
+
+		------------------------------------------------->
+		<tr>
+			<td  colspan=3 class="grandgras">
+				Offre de cours-groupe préliminaire
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg" colspan=2>
+				Date limite pour l'attribution de l'horaire
+			</td>
+			<td class="changementvaleure  bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_lim_horair"];  ?>
+			</td>
+		</tr>
+
+		<! ---------------------------------------------------
+
+		OFFRE DE COURS GROUPE OFFICIELLE
+
+		------------------------------------------------->
+		<tr >
+			<td  colspan=3 class="grandgras">
+				Offre cours-groupe officielle
+			</td>
+		</tr>
+		<tr class="fondbp bb">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				Date de publication de l'offre de cours
+			</td>
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["date_pub_offre"];  ?>
+			</td>
+
+		</tr>
+		<tr>
+			<td class="cellulevaleure changementvaleure bg bb" colspan=2>
+				Date de publication des locaux
+			</td>
+			<td class="changementvaleure  bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["date_pub_loc"];  ?>
+			</td>
+		</tr>
+
+		<! ---------------------------------------------------
+
+		ASSIGNATION DES TACHES
+
+		------------------------------------------------->
+		<tr>
+			<td  colspan=3 class="grandgras">
+				Assignation des t&acirc;ches
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				Date limite de l'assignation des t&acirc;ches r&eacute;guli&egrave;res
+			</td>
+			<td class="changementvaleure  bb bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_lim_taches"];  ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				Date limite de l'assignation des supervisions
+			</td>
+			<td class="changementvaleure  bb bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_lim_superv"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg " colspan=2>
+				Date de d&eacute;but pour l'assignation de cours de d'autres d&eacute;partements
+			</td>
+			<td class="changementvaleure   bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_deb_ass_taches"];  ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				Tarif trimestriel pour les encadrements récupérés en fonds de recherche
+			</td>
+			<td class="changementvaleure  bb bd cellulevaleure">
+				<? echo $Tableau_Valeure["tarif_encad_fdr"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg " colspan=2>
+				Tarif trimestriel pour les encadrements récupérés en tâches d'appoints 
+			</td>
+			<td class="changementvaleure   bd cellulevaleure">
+				<? echo $Tableau_Valeure["tarif_encad_app"];  ?>
+			</td>
+		</tr>
+		
+		<! ---------------------------------------------------
+
+		CONTRATS
+
+		------------------------------------------------->
+
+		<tr>
+			<td  colspan=3 class="grandgras">
+				Contrats
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Montant compensatoire de base
+			</td>
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["barem_contrat"];  ?>
+			</td>
+		</tr>
+		
+		<! ---------------------------------------------------
+
+		RESULTATS OFFICIELS
+
+		------------------------------------------------->
+		<tr>
+			<td  colspan=3 class="grandgras">
+				R&eacute;sultats officiels
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg" colspan=2>
+				Date limite pour enregistrer les r&eacute;sultats par les enseignants
+			</td>
+
+			<td class="libelle   bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_lim_result_off"];  ?>
+			</td>
+		</tr>
+		<! ---------------------------------------------------
+
+		DATE DES PERIODES D'INSCRIPTION
+
+		------------------------------------------------->
+		<tr>
+			<td  colspan=3 class="grandgras ">
+				Date des p&eacute;riodes d'inscriptions
+			</td>
+		</tr>
+
+		<tr>
+			<td class="libelle changementvaleure bg " width = "30%">
+				 Normales
+			</td>
+			<td  class="moyen changementvaleure" width = "15%">
+				 D&eacute;but
+			</td>
+			<td class="changementvaleure   bd cellulevaleure">
+				<? echo$Tableau_Valeure["date_deb_ins"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="moyengras bg bb"> <br>
+
+			</td>
+			<td class="moyen bb">
+				Fin
+			</td>
+			<td class="  bd cellulevaleure bb">
+				<? echo $Tableau_Valeure["date_fin_ins"];  ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg " width = "30%">
+				 Tardives
+			</td>
+			<td  class="moyen changementvaleure" width = "15%">
+				 D&eacute;but
+			</td>
+			<td class="changementvaleure   bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_deb_ins_t"];  ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="moyengras bg bb"> <br>
+
+			</td>
+			<td class="moyen bb">
+				Fin
+			</td>
+			<td class=" bb bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_fin_ins_t"];  ?>
+			</td>
+		</tr>
+
+
+		<tr>
+			<td class="libelle changementvaleure bg" width = "30%">
+				 Des nouveaux
+			</td>
+			<td  class="moyen changementvaleure" width = "15%">
+				 D&eacute;but
+			</td>
+			<td class="changementvaleure   bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_deb_ins_nouv"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="moyengras bg bb"> <br>
+
+			</td>
+			<td class="moyen bb ">
+				Fin
+			</td>
+			<td class="bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_fin_ins_nouv"];  ?>
+			</td>
+		</tr>
+		
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg" colspan=2>
+				Date limite d'inscription des étudiants internationaux
+			</td>
+
+			<td class="libelle   bd cellulevaleure">
+				<? echo $Tableau_Valeure["date_fin_ins_inter"];  ?>
+			</td>
+		</tr>
+
+		<! ---------------------------------------------------
+
+		FINANCIERS
+
+		------------------------------------------------->
+
+		<tr>
+			<td  colspan=3 class="grandgras">
+				Financiers
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Date limite de paiement(1er vers.)
+			</td>
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["date_paie"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Date limite de paiement(2er vers.)
+			</td>
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["date_paie2"];  ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bb bg" colspan=2>
+				 Date limite de paiement(3ième vers.)
+			</td>
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["date_lim_tot_du"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Pourcentage d&ucirc; pour le premier versement
+			</td>
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["pourc_tot_du"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Pourcentage d&ucirc; pour le deuxième versement
+			</td>
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["pourc_tot_du2"];  ?>
+			</td>
+		</tr>
+		<tr class="fondbp">
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Date de la facture (campus)
+			</td>
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["date_facture"];  ?>
+			</td>
+		</tr>
+		<tr>
+			<td class="libelle changementvaleure bg bb" colspan=2>
+				 Date de la facture (hors campus) 
+			</td>
+
+			<td class="changementvaleure bd bb cellulevaleure">
+				<? echo $Tableau_Valeure["date_fact_hc"];  ?>
+			</td>
+			
+		</tr>
+
+		<tr>
+			<td class ="pasbordure" colspan =3>
+				<br><br>
+			</td>
+		</tr>
+		<tr>
+			<td class ="pasbordure">
+					<input type="button"  name="Quitter" align="left" value="Retourner au menu SIGARE" onclick="self.location.href='../fenetre_princ.html'">
+			</td class ="pasbordure">
+		</tr>
+	
+	
+
+
+</table>
+
+
+</form>
+
+<?
+//Ce bloc sert à afficher les erreurs
+AfficheChampsErreur();
+
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

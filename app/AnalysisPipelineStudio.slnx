@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="AnalysisPipelineStudio.Core/AnalysisPipelineStudio.Core.csproj" />
+  <Project Path="AnalysisPipelineStudio/AnalysisPipelineStudio.csproj" />
+</Solution>

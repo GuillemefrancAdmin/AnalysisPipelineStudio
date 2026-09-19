@@ -1,0 +1,402 @@
+<?php
+###########################################################################################
+//
+//                            *** IMPORTANT ***
+//
+//  - Patch pour utiliser session_start() et les variables sessions avec IE avec la class
+//    fpdf.
+//
+// Ajout de headers lors de l'utilisation d'internet explorer pour éviter la page blanche
+// lors de la génération du pdf. Le problème ne se pose pas avec Mozilla.
+//
+// header à ajouter :
+//   header('HTTP/1.1 200 OK');
+//   header('Status: 200 OK');
+//   header('Pragma: no-cache');
+//   header('Accept-Ranges: bytes');
+// 
+//  Guy Tremblay
+//
+###########################################################################################
+
+header('HTTP/1.1 200 OK');
+header('Status: 200 OK');
+header('Pragma: no-cache');
+header('Accept-Ranges: bytes');
+
+session_start();
+include("../config/config.php");
+
+$besoinSigare=1;
+$besoinSigareBiq=1;
+
+require_once($fonctions_eva);
+require_once($fonctions_sigare);
+
+include ($ouvre_base);
+
+// Réception des paramêtres de la requête url
+
+$decode_params = urldecode($_SERVER['QUERY_STRING']); 
+
+list($decode_params,$key) = split("!~=_",$decode_params); // Extraction de la clé pour le décodeage
+$key = base64_decode($key); //Décodage de la clé
+
+for ($i=$key; $i >= 0; $i--)
+{
+  $decode_params = base64_decode($decode_params); // Décodage des paramêtres
+}
+
+// http://www.uqac.ca? est un leurre pour que l'interpréteur php me permette de former un url
+// et de le parser en utilisant les fonction parse_url et parse_str()
+
+$url = "http://www.uqac.ca?" . $decode_params;
+$parts = parse_url($url);
+parse_str($parts['query'], $params); // parsage des paramêtres de l'URL
+
+if($params["en_session"] == session_id())
+{
+   $trimestre = $params["trm"];
+   $questionnaire = $params["tea"];
+   $cycle	= $params["cycle"];
+   $code_module	= $params["cm"];
+}
+else
+{
+   $url=$erreur_login;
+   //fermer les bases de données
+   include ($ferme_base);
+   header("Location: $url");
+   exit();
+}
+
+define ('FPDF_FONTPATH', $path_app . "font/");
+require ($fpdf);
+
+class PDF extends FPDF
+{
+
+var $widths;
+var $aligns;
+
+function SetWidths($w)
+{
+    //Tableau des largeurs de colonnes
+    $this->widths=$w;
+}
+
+function SetAligns($a)
+{
+    //Tableau des alignements de colonnes
+    $this->aligns=$a;
+}
+
+function Row($data)
+{
+   global $fill,$arret;
+
+    //Calcule la hauteur de la ligne
+    $nb=0;
+
+    for($i=0;$i<count($data);$i++)
+        $nb=max($nb,$this->NbLines($this->widths[$i],$data[$i]));
+    $h=4*$nb;
+
+// Repositionnement des entêtes de tableau pour les pages suiivantes
+
+    if ($this->PageNo() == 1 and !$arret)
+    {
+       $arret = true;
+       $this->SetXY(10.00125,59);
+    }
+
+    //Effectue un saut de page si nécessaire
+    $this->CheckPageBreak($h);
+    //Dessine les cellules
+    for($i=0;$i<count($data);$i++)
+    {
+        $w=$this->widths[$i];
+        if ($i == 0)
+        {
+           $a=isset($this->aligns[$i]) ? $this->aligns[$i] : 'L';
+        }
+        else
+        {
+           $a=isset($this->aligns[$i]) ? $this->aligns[$i] : 'R';
+        }
+
+        if ($data[$i] == "Sommaire")
+        {
+           $a=isset($this->aligns[$i]) ? $this->aligns[$i] : 'R';
+           $this->SetFont('Arial','B','9');
+        }
+        //Sauve la position courante
+        $x=$this->GetX();
+        $y=$this->GetY();
+        //Dessine le cadre
+        $this->Rect($x,$y,$w,$h,$fill);
+        //Imprime le texte
+        $this->MultiCell($w,4,$data[$i],0,$a);
+        //Repositionne à droite
+        $this->SetXY($x+$w,$y);
+    }
+    //Va à la ligne
+    $this->Ln($h);
+
+}
+
+function CheckPageBreak($h)
+{
+    //Si la hauteur h provoque un débordement, saut de page manuel
+    if($this->GetY()+$h>$this->PageBreakTrigger)
+        $this->AddPage($this->CurOrientation);
+}
+
+function NbLines($w,$txt)
+{
+    //Calcule le nombre de lignes qu'occupe un MultiCell de largeur w
+    $cw=&$this->CurrentFont['cw'];
+    if($w==0)
+        $w=$this->w-$this->rMargin-$this->x;
+    $wmax=($w-2*$this->cMargin)*1000/$this->FontSize;
+    $s=str_replace("\r",'',$txt);
+    $nb=strlen($s);
+    if($nb>0 and $s[$nb-1]=="\n")
+        $nb--;
+    $sep=-1;
+    $i=0;
+    $j=0;
+    $l=0;
+    $nl=1;
+    while($i<$nb)
+    {
+        $c=$s[$i];
+        if($c=="\n")
+        {
+            $i++;
+            $sep=-1;
+            $j=$i;
+            $l=0;
+            $nl++;
+            continue;
+        }
+        if($c==' ')
+            $sep=$i;
+        $l+=$cw[$c];
+        if($l>$wmax)
+        {
+            if($sep==-1)
+            {
+                if($i==$j)
+                    $i++;
+            }
+            else
+                $i=$sep+1;
+            $sep=-1;
+            $j=$i;
+            $l=0;
+            $nl++;
+        }
+        else
+            $i++;
+    }
+    return $nl;
+}
+
+#################################################################
+
+function EntetePage($trimestre,$questionnaire,$cycle)
+{
+    
+#   Entête de page
+    global $url_img,$pos_x,$pos_y;
+#    
+    $url_img .= "logoUqac.jpg";
+    $this->Image('../images/logoUqac.jpg',$pos_x,7,32,22);
+    $this->SetTextColor(2);
+    $this->SetXY(60,12);
+    $this->SetFont('Arial','B','12');
+    $this->Cell(87,7,"Appréciation de la qualité de l'enseignement",'0',1,'C',0);
+    $this->Cell(190,7,"Regroupement de programmes",'0',1,'C',0);
+    $this->SetXY($pos_x,30);
+    $this->SetFont('Arial','B','10');
+    $this->Cell(60,4,"Trimestre :  " . nomTrimestre($trimestre),'0',1,'L',0);
+    $this->SetX($pos_x);
+    $this->Cell(60,4,"Questionnaire :  " .  getNomQuestionnaireDerniereVersion($questionnaire),'0',1,'L',0);
+    $this->SetX($pos_x);
+    $this->Cell(60,4,"Cycle :  $cycle" ,'0',1,'L',0);
+    $this->SetXY(50,1);
+}
+
+
+function Header()
+{
+    global $pos_x,$pos_y;
+# Couleurs, épaisseur du trait et police grasse
+    $this->SetFillColor(253,251,222);
+    $this->SetTextColor(2);
+    $this->SetDrawColor(204,204,153);
+    $this->SetLineWidth(.3);
+
+# Début de l'entête
+
+     $header=array("Programmes","Nombre d'activités","Offertes au trimestre",
+                   "À être évaluées","Appréciation par activité","Taux de participation","Nombre",
+                   "Moyenne","Écart type");
+
+    $this->SetFont('Arial','B','10');
+# Variable de positionnement de l'entête du tableau
+    $pos_x = 10.00125;
+    if ($this->PageNo() == 1)
+    {
+      $pos_y = 44;
+    }
+    else
+    {
+      $pos_y = 20;
+    }
+
+    $this->SetXY($pos_x,$pos_y);
+
+    for($i=0;$i<count($header);$i++)
+    {
+        if ($i == 0)
+        {       
+           $this->MultiCell(73,15,$header[$i],1,'C',1); # Libelle regroupement de prog
+        }
+        elseif ($i == 1)
+        {
+           $this->SetXY($pos_x + 73,$pos_y);
+           $this->MultiCell(38,5,$header[$i],1,'C',1); # Libelle Nombre d'activité
+        }
+        elseif ($i == 2)
+        {
+           $this->SetXY($pos_x + 73,$pos_y + 5);
+           $this->MultiCell(21,5,$header[$i],1,'C',1); # Libelle offertes au trimestre
+        }
+        elseif ($i == 3)
+        {
+           $this->SetXY($pos_x + 94,$pos_y + 5);
+           $this->MultiCell(17,5,$header[$i],1,'C',1); # Libelle a être évalué
+        }
+        elseif ($i == 4)
+        {
+           $this->SetXY($pos_x + 111,$pos_y);
+           $this->MultiCell(46,5,$header[$i],1,'C',1); # Libelle évaluation par actv
+        }
+        elseif ($i == 5)
+        {
+           $this->SetXY($pos_x + 111,$pos_y + 5);
+           $this->MultiCell(25,5,$header[$i],1,'C',1); # Libelle taux de participation
+        }
+        elseif ($i == 6)
+        {
+           $this->SetXY($pos_x + 136,$pos_y + 5);
+           $this->MultiCell(21,10,$header[$i],1,'C',1); # Libelle Nombre
+        }
+        if ($i == 7)
+        {
+           $this->SetXY($pos_x + 157,$pos_y);
+           $this->MultiCell(18,15,$header[$i],1,'C',1); # Libelle Moyenne
+        }
+        if ($i == 8)
+        {   
+           $this->SetXY($pos_x + 175,$pos_y);    
+           $this->MultiCell(15,7.5,$header[$i],1,'C',1); # Libelle écart type
+        }
+    }
+
+}
+
+}
+
+function getLignesProgrammes($code_module, $trimestre, $cycle, $type_eval_actv)
+{
+	global $sigare_biq;
+	
+	$ret = array();
+
+  $no_questionnaire 	= getNoQuestionnaireTypeEval($trimestre, $type_eval_actv);
+	$programmes = getProgrammesModuleEVA($sigare_biq, $code_module, $trimestre,$no_questionnaire);
+
+	foreach($programmes AS $programme)
+	{
+		$courant = array();
+		$courant["nom_long_pro"] 	= $programme["nom_long_pro"];
+		$courant["code_prog"]	= $programme["code_prog"];
+		$courant["actv_offertes"] = $programme["actv_offertes"];
+		$courant["actv_commande"] = $programme["actv_commande"];
+		$courant["no_version_prog"] = $programme["no_version_prog"];
+		$courant["numerateur"] = $programme["ayant_participe"];
+		$courant["denominateur"] = $programme["nb_inscrits"];
+		$courant["moyenne"] = $programme["moyenne"];
+		$courant["ecart_type"] = $programme["ecart_type"];	
+    $ret[] = $courant;	
+	}
+
+	return $ret;
+}
+
+
+$pos_x = 10.00125;
+$pos_y =44;
+$pdf=new PDF();
+$pdf->AddPage();
+
+//Table de X lignes et 7 colonnes
+$pdf->SetWidths(array(73,21,17,25,21,18,15));
+srand(microtime()*1000000);
+
+$fill = "";
+$arret = false;
+
+
+$no_questionnaire = getNoQuestionnaireTypeEval($trimestre, $questionnaire);
+
+$pdf->EntetePage($trimestre,$no_questionnaire,$cycle);
+
+$pdf->SetFillColor(253,251,222);
+$pdf->SetTextColor(2);
+$pdf->SetDrawColor(204,204,153);
+$pdf->SetLineWidth(.3);
+
+# Restauration des couleurs et de la police
+$pdf->SetFillColor(204,204,153);
+$pdf->SetTextColor(0);
+$pdf->SetFont('Arial','','9');
+
+
+$programmes = getLignesProgrammes($code_module, $trimestre, $cycle, $questionnaire);
+
+$sommaire = array("actv_offertes" => 0, "actv_commande" => 0,
+				        "denominateur" => 0, "numerateur" => 0);
+#for($i=0;$i<20;$i++) {
+foreach($programmes AS $programme)
+{
+    $pdf->Row(array($programme["nom_long_pro"],
+                    $programme["actv_offertes"],
+                    $programme["actv_commande"],
+                    (number_format((($programme["numerateur"] / $programme["denominateur"]) * 100),2) . "%"),
+                    ($programme["numerateur"] . "/" . $programme["denominateur"]),
+                    $programme["moyenne"],
+                    $programme["ecart_type"]));
+		$sommaire["actv_offertes"] 	+= $programme["actv_offertes"];
+		$sommaire["actv_commande"] 	+= $programme["actv_commande"];
+		$sommaire["denominateur"] 	+= $programme["denominateur"];
+		$sommaire["numerateur"] 	+= $programme["numerateur"];
+    $fill=!$fill;
+}
+#}
+$SommaireModule = getSommaireModuleEVA($sigare_biq, $code_module,$trimestre,$no_questionnaire);
+
+$pdf->Row(array("Sommaire",
+                $SommaireModule["actv_offertes"],
+                $SommaireModule["actv_commande"],
+                (number_format((($SommaireModule["numerateur"] / $SommaireModule["denominateur"]) * 100),2) . "%"),
+                ($SommaireModule["numerateur"] . "/" . $SommaireModule["denominateur"]),
+                 $SommaireModule["moyenne"],
+                 $SommaireModule["ecart_type"]));
+
+include ($ferme_base);
+$pdf->Output();
+?>

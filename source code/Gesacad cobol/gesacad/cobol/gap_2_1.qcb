@@ -1,0 +1,2949 @@
+IDENTIFICATION DIVISION.
+PROGRAM-ID. gap_2_1 initial.
+*>*
+*>*******************************************************************************
+*>* Modifications :
+*>*
+*>*  2011-11-23(ST) Ajouter la condition d'accepter les caractère alphabétique
+*>*				  dans le champ no_dept de la form
+*>*  2004-09-22(FT) Ajuster la classification des c.c.
+*>*  08/02/2002(F.T.) Dans la section "WORKING-STORAGE", il y a problème avec
+*>*	les variables "pourc_tache..."
+*>*  28/03/2000(F.T.) Pour les prof. réguliers qui ont cours-groupe avec un code
+*>*	d'enseignement = "7", impossible de le modifier (#794 contrat manuel...)
+*>*
+*>*  24/11/99 (F.T.) Accepté le code d'enseignement "7" pour les prof. réguliers
+*>*	("01", "02", "13", "14", "16" et "17")
+*>*
+*>*  14/07/99 (A.D.) : Changement du format de la date.
+*>*
+*>*		Ancien format : JJ/MM/AAAA
+*>*		Nouveau format : AAAA/MM/JJ
+*>*
+*>*  08/06/99 (A.D.) : Ajout de 2 caractères à l'année
+*>*
+*>*  28/01/91 par Francine Tremblay
+*>*	   (verification dans la table ACTIVITES_CC)
+*>*		  -
+*>*
+*>*	Note: 	Il n'y a aucune m.a.j. par cette fonction pour les contrats:
+*>*		- code d'enseignement  3 ----> contrat pour les prof.
+*>*		- code d'enseignement  4 ----> contrat pour les chargés de cours
+*>*				       5       à l'exception des activités de
+*>*				       7       c.c. (table ACTIVITES.CC) autre
+*>*						que ACTSYN et PERFEC qui sont
+*>*						des contrats
+*>*
+*>*******************************************************************************
+*>*
+ENVIRONMENT DIVISION.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+## DECLARE
+## 01 no_mess pic 9999 usage comp.
+## 01  w_sta_ens.
+##    05  filler pic x(57) value
+##	"Code  enseignement incohérent avec statut enseignant :  ".
+##    05  w-code pic xx value spaces.
+##    05  filler pic xx value spaces.
+##    05  filler pic x(11) value """return""  ".
+## 01  ww_sta_ens redefines w_sta_ens pic x(70).
+## 01  DATE-N.
+##     02 DATE-A.
+##        03 DAT-AN PIC 9999.
+##     02 DATE-M.
+##        03 DAT-MS PIC 99.
+##     02 DATE-J.
+##       03 DAT-JR PIC 99.
+## 01 DATE_ECLATE.
+##      03 DATE-A PIC XXXX.
+##      03 FILLER PIC X VALUE "/".
+##      03 DATE-M PIC XX.
+##      03 FILLER PIC X VALUE "/".
+##      03 DATE-J PIC XX.
+##	01 cherche_crs pic x(9) value spaces.
+##	01 erreur pic 9 value 0.
+##	01 nblignes pic s9(9) comp value 0.
+##	01 cumul pic s9(9) comp value 0.
+##	01 deb_ligne pic s9(9) usage comp-5 value 0.
+##	01 dernlign pic s9(9) comp-5 value 0.
+##	01 fin_ligne pic s9(9) usage comp-5 value 0.
+##	01 maxlign pic s9(9) comp value 0.
+##	01 regulier pic 9 value 0.
+##	01 charge_cours pic 9 value 0.
+##	01 moncode pic xx value spaces.
+##	01 masession pic xxxxx value spaces.
+##	01 session_a_valider pic xxxxx value spaces.
+##	01 valid_ses pic 9 value 0.
+##	01 valid_dept pic 9 value 0.
+##	01 champs_modifie pic s9(9) usage comp-5 value 0.
+##	01 date_a_valider pic x(10) value spaces.
+##	01 cpt_contrat pic s9(9) usage is comp.
+##	01 cpt_exist pic s9(9) usage is comp.
+		01 resultat pic 9 usage is comp value 0.
+
+##	01 w_pourc pic 999V9999 usage is comp value 0.
+##	01 w_pourc_global pic 999V9999 usage is comp value 0.
+## 	01 w_pourc_tot pic 999V9999 usage is comp value 0.
+
+##	01 whereclause pic x(200) value spaces.
+##	01 tous_les_operateurs.
+##		03 filler pic xxx value "=  ".
+##		03 filler pic xxx value "!= ".
+##		03 filler pic xxx value "<  ".
+##		03 filler pic xxx value ">  ".
+##		03 filler pic xxx value "<= ".
+##		03 filler pic xxx value ">= ".
+## 	01 tap_operateurs redefines tous_les_operateurs.
+##  		03 taboper pic xxx occurs 6 .
+##	01 nomform pic x(12) value spaces.
+##	01 finprog pic 9 value 0.
+##	01 onfinit pic 9 value 0.
+##	01 finboucle pic 9 value 0.
+##	01 n pic s9(9) usage is comp.
+##	01 j pic s9(9) usage is comp.
+##	01 operation pic s9(9) usage is comp.
+##      01 compt pic s9(9) usage is comp-5.
+##	01 rcount pic s9(9) usage is comp.
+##	01 rcount2 pic s9(9) usage is comp.
+##	01 f_record pic s9(4) usage comp.
+##	01 statut pic s9(9) usage is comp.
+##	01 f_gesacad_id pic x(7) value "GESACAD".
+##	01 where_clause_buffer pic x(300) value spaces.
+##	01 table_emp_trouve.
+##		03 r_no_emp pic x(6) occurs 100.
+##	01 poubelle pic x(20) value spaces.
+##	01 nom_champ pic x(25).
+##	01 dern_ligne pic s9(9) usage is comp.
+##	01 operateur pic s9(9) usage is comp.
+##	01 f_code_sta_offre pic x value spaces.
+##	01 ff_no_session pic xxxxx value spaces.
+##	01 var_formes.
+##		03 f_date_form pic x(10) value spaces.
+##		03 f_dat_maj pic x(10) value spaces.
+##		03 f_no_dept pic x value spaces.
+##		03 f_desc_dept pic x(31) value spaces.
+##		03 f_no_session pic xxxxx value spaces.
+##		03 f_no_emp pic x(6) value spaces.
+##		03 f_nom_emp pic x(20) value spaces.
+##		03 f_prenom_emp pic x(20) value spaces.
+##		03 f_sigle_cours pic x(9) value spaces.
+##		03 f_grp_cours pic xxx value spaces.
+##		03 f_etat_cours pic x value spaces.
+##		03 f_code_ens pic x value spaces.
+##		03 f_ses_ant_rep pic xxxxx value spaces.
+##		03 f_code_attrib pic x value spaces.
+
+##		03 f_anc_pourc_charg PIC 999V9999 usage comp value 0.
+##		03 f_pourc_charg  pic 999V9999 usage is comp value 0.
+##		03 ff_pourc_charg  pic 999V9999 usage is comp value 0.
+##		03 f_anc_pourc_tache  pic 999V9999 usage is comp value 0.
+##		03 f_pourc_tache  pic 999V9999 usage is comp value 0.
+##		03 f_charg_donne  pic 999V9999 usage is comp value 0.
+##		03 f_tache_donne  pic 999V9999 usage is comp value 0.
+##		03 f_tache_contrat pic 999V9999 usage is comp value 0.
+
+##		03 f_code_sta_ens pic xx value spaces.
+##		03 f_anc_no_emp pic x(6) value spaces.
+##		03 f_anc_sigle_cours pic x(9) value spaces.
+##		03 f_anc_grp_cours pic xxx value spaces.
+##		03 f_anc_code_ens pic x value spaces.
+##		03 f_anc_etat_cours pic x value spaces.
+##		03 f_ind_superv pic x value spaces.
+##		03 f_ind_niveau pic x value spaces.
+
+##		03 f_nb_credits  pic 99V99 usage is comp value 0.
+##		03 f_fact_ratio_s  pic 99V9999 usage is comp value 0.
+
+##              03 f_dat_dip pic x(10) value spaces.
+##              03 f_dat_cert pic x(10) value spaces.
+##              03 f_code_dip pic x(2) value spaces.
+##              03 f_desc_dip pic x(24) value spaces.
+##              03 f_code_dom_etu pic x(4) value spaces.
+##              03 f_desc_dom_etu pic x(24) value spaces.
+##              03 f_nb_an_acc pic  xx value spaces.
+##              03 f_dip_scol_com pic x value spaces.
+##              03 ancien_no_emp pic x(8).
+##              03 f_ancien_dip pic xx.
+##              03 f_ancien_dom pic xxxx.
+
+##      01 f_code_dip_avant pic x(2).
+##      01 f_code_usager pic x(12).
+##      01 f_old_cl_ech pic x(3).
+##      01 f_new_classe pic x(1).
+##      01 f_new_classe_echelon pic x(3).
+##      01 f_classe_echelon pic x(3).
+##      01 ff_classe_echelon pic x(3).
+##      01 f_mess pic x(200).
+##      01 f_pnt pic x(20).
+
+##      01 f_pnt_min pic 9999V99 usage is comp value 0.
+##      01 f_pnt_max pic 9999V99 usage is comp value 0.
+##      01 f_nouv_classe_echelon pic x(3).
+##	01 f_pnt_trim pic x.
+##	01 ff_pnt_trim pic 9V99 usage is comp value 0.
+##	01 f_pnt_tach pic x.
+##	01 f_new_pnt_session_tache pic 999V9999 usage is comp value 0.
+##      01 f_new_pnt_session pic 999V99 usage is comp value 0.
+##      01 f_new_pnt pic 9999V99 usage is comp value 0.
+##	01 f_old_pnt_session_tache pic 999V9999 usage is comp value 0.
+##      01 f_old_pnt_session pic 999V99 usage is comp value 0.
+##      01 f_old_pnt pic 9999V99 usage is comp value 0.
+
+	01  ind_maj pic x.
+	01  ww_pourc_global pic zzz9.999.
+	01  ww_pourc_tot    pic zzz9.999.
+	01  w_old_pnt.
+	  02 w_old_p pic zzz9.99.
+	01  w_new_pnt.
+	  02 w_new_p pic zzz9.99.
+
+
+PROCEDURE DIVISION.
+
+TIMESTAMP SECTION.
+	call "SYSTEM" USING "/ln/current/bin/system/timestamp.sh gap_2_1.qcb".
+END-TIMESTAMP.
+
+
+
+00_DEBUT.
+	call 'add_gaf_2_1'.
+	call 'setfrs' using 'frs', NULL, 'previousfield', 'activate', '1'
+
+	move 0 to finprog .
+	move "GAF_2_1" to nomform.
+
+                MOVE FUNCTION CURRENT-DATE TO  DATE-N.
+		MOVE CORRESPONDING DATE-N TO DATE_ECLATE.
+		MOVE DATE_ECLATE TO F_DATE_FORM.
+
+## 	retrieve (f_code_usager=DBMSINFO("username")).
+	move date-n to f_dat_maj .
+	perform 00_execute_lecture until (finprog = 1).
+
+	exit program.
+
+
+
+
+00_EXECUTE_LECTURE.
+	move 0 to operation.
+
+	perform 40_lecture through 40_exit.
+	evaluate operation
+		when 1 perform 10_modifier_table_principale through 10_exit
+		when 2 perform 30_recherche_table_principale through 30_exit
+		when 3 perform 05_ajouter_table_principale through 05_exit.
+
+
+05_AJOUTER_TABLE_PRINCIPALE.
+
+	if f_no_session < "20183"
+	then
+##		message "** Activités avant 20183, la classification des CC/SS est affectée **"
+##		sleep 5
+	end-if.
+
+	perform 90_display_pour_ajouter thru 90_exit.
+
+05_EXIT.     EXIT.
+
+
+10_MODIFIER_TABLE_PRINCIPALE.
+
+	if f_no_session < "20183"
+	then
+##		message "** Activités avant 20183, la classification des CC/SS est affectée **"
+##		sleep 5
+	end-if.
+
+	perform 20_display_pour_modifier thru 20_exit.
+
+10_EXIT.    exit.
+
+
+
+20_DISPLAY_POUR_MODIFIER.
+	move 0 to champs_modifie.
+##	inittable nomform gat_2_1_1 fill (
+##			anc_no_emp=c6 not null with default,
+##			anc_sigle_cours=c9 not null with default,
+##			anc_grp_cours=c3 not null with default,
+## 			anc_pourc_charg=float8 ,
+## 			anc_pourc_tache=float8 ,
+##			anc_etat_cours=c1 not null with default,
+##			anc_code_ens=c1 not null with default)
+##	display nomform fill
+##	initialize (dateform=f_date_form,
+##		no_dept=f_no_dept,
+##		desc_dept=f_desc_dept,
+##		no_session=f_no_session)
+##	{	retrieve (f_sigle_cours=donne.sigle_cours,
+##			f_grp_cours=donne.grp_cours,
+##			f_etat_cours=donne.etat_cours,
+##			f_pourc_tache=donne.pourc_tache,
+##			f_code_attrib = donne.code_attrib,
+##			f_pourc_charg=donne.pourc_charg,
+##			f_code_ens=donne.code_ens,
+##			f_ses_ant_rep=donne.ses_ant_rep,
+##			f_no_emp=employe.no_emp,
+##			f_nom_emp=employe.nom_emp,
+##			f_prenom_emp=employe.prenom_emp)
+##		where
+##			donne.no_dept = f_no_dept and
+##			donne.no_session = f_no_session and
+##			donne.no_emp = employe.no_emp
+##			sort by #f_sigle_cours, #f_grp_cours, #f_no_emp
+##			{
+##				loadtable nomform gat_2_1_1
+##					(sigle_cours=f_sigle_cours,
+##					grp_cours=f_grp_cours,
+##					etat_cours=f_etat_cours,
+##					pourc_tache=f_pourc_tache,
+##					code_attrib=f_code_attrib,
+##					pourc_charg=f_pourc_charg,
+##					code_ens=f_code_ens,
+##					ses_ant_rep=f_ses_ant_rep,
+##					no_emp=f_no_emp,
+##					nom_emp=f_nom_emp,
+##					prenom_emp=f_prenom_emp,
+##					anc_no_emp=f_no_emp,
+##					anc_sigle_cours=f_sigle_cours,
+##					anc_grp_cours=f_grp_cours,
+##					anc_pourc_tache=f_pourc_tache,
+##					anc_pourc_charg=f_pourc_charg,
+##					anc_code_ens=f_code_ens,
+##					anc_etat_cours=f_etat_cours)
+##			}
+##		resume field gat_2_1_1
+		move 1 to cumul
+##	}
+
+##	activate frskey5:
+##	{
+		move 102 to no_mess.
+		call "imprime_message_cbl" using no_mess.
+##	}
+
+##	activate column gat_2_1_1 sigle_cours:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 5
+		then
+##				resume column gat_2_1_1 sigle_cours
+		end-if.
+
+##		getrow nomform gat_2_1_1 (f_sigle_cours=sigle_cours,
+##				f_anc_sigle_cours=anc_sigle_cours,
+##				f_anc_code_ens=anc_code_ens)
+
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 4
+		then
+		  if f_anc_code_ens = "3"   or
+		     f_anc_code_ens = "5"  or  f_anc_code_ens = "7"  or
+	   	     (f_anc_sigle_cours(2:6) = "PERFEC"  or
+		      f_anc_sigle_cours(2:6) = "ACTSYN")
+		  then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume column gat_2_1_1 sigle_cours
+		  else
+		    if f_anc_code_ens = "4"
+		    then
+			perform 110_cherche_dans_activites_cc thru 110_exit
+			if rcount2 = 0  or   rcount2 = 2
+			then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume column gat_2_1_1 sigle_cours
+		end-if.
+
+		perform 124_TRAIT_COURS thru 124_exit.
+
+		if f_anc_sigle_cours=f_sigle_cours then
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume next.
+
+##		inquire_equel(rcount=rowcount)
+		if rcount = 0
+		then
+			perform 110_cherche_dans_activites_cc thru 110_exit
+			if rcount2 = 0 then
+				move 90  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours)
+##				resume
+			else
+			  if rcount2 = 2
+			  then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours)
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume
+		end-if.
+
+		if f_sigle_cours = spaces then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			putrow nomform gat_2_1_1 (sigle_cours=f_anc_sigle_cours)
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume.
+
+		if f_anc_code_ens = "3"   or
+		     f_anc_code_ens = "5"  or  f_anc_code_ens = "7"  or
+	   	   (f_anc_sigle_cours(2:6) = "PERFEC"  or
+		    f_anc_sigle_cours(2:6) = "ACTSYN")
+		then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours)
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume column gat_2_1_1 sigle_cours
+		  else
+		    if f_anc_code_ens = "4"
+		    then
+			perform 110_cherche_dans_activites_cc thru 110_exit
+			if rcount2 = 0  or  rcount2 = 2
+			then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours)
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume column gat_2_1_1 sigle_cours
+		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume next.
+##	}
+
+##	activate column gat_2_1_1 grp_cours:
+##	{
+##		getrow nomform gat_2_1_1 (f_grp_cours=grp_cours,
+##				f_anc_grp_cours=anc_grp_cours)
+
+		if f_grp_cours = spaces then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			putrow nomform gat_2_1_1 (grp_cours=f_anc_grp_cours)
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume.
+
+##		retrieve (rcount=count (groupe_cours.grp_cours
+##			where
+##			groupe_cours.grp_cours=f_grp_cours))
+		if rcount = 0 then
+			move 61  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			putrow nomform gat_2_1_1 (grp_cours=f_anc_grp_cours)
+##			resume
+		end-if.
+
+		perform 122_TRAIT_OFFRE_CRS_GR thru 122_exit.
+
+		if f_anc_grp_cours=f_grp_cours  and
+		   f_anc_sigle_cours=f_sigle_cours
+		then
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume next.
+
+##		inquire_equel(rcount=rowcount)
+		if rcount not = 0
+		then
+		  if (f_ind_superv = "1"  or  = "2")
+		  then
+				move 18  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours,
+##						 grp_cours=f_anc_grp_cours)
+##				resume column gat_2_1_1 sigle_cours
+		  else
+		    if f_code_sta_offre not = "O"
+		    then
+		  	if f_code_sta_offre  = "A"
+		  	then
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_181", BY REFERENCE poubelle
+				if poubelle not = "o"  and  not = "O"
+				then
+##				   putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours,
+##						 grp_cours=f_anc_grp_cours)
+##				   resume column gat_2_1_1 sigle_cours
+				end-if
+		  	else
+				move 46  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours,
+##						 grp_cours=f_anc_grp_cours)
+##				resume column GAT_2_1_1 sigle_cours
+		end-if.
+
+		if rcount = 0 then
+			perform 110_cherche_dans_activites_cc thru 110_exit
+			if rcount2 = 0
+			then
+			   move 46  to no_mess
+			   call "imprime_message_cbl" using no_mess
+##			   sleep 3
+			   if f_no_session < "19932"
+			   then
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_150", BY REFERENCE poubelle
+				if poubelle(1:1) = "o" or "O" then
+					call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t offre_crs_gr"
+					call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+					call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##					resume column gat_2_1_1 grp_cours
+			   	end-if
+			   end-if
+##			   putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours,
+##						 grp_cours=f_anc_grp_cours)
+##			   resume column gat_2_1_1 sigle_cours
+			else
+			  if rcount2 = 2
+			  then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours,
+##						 grp_cours=f_anc_grp_cours)
+##				resume column gat_2_1_1 sigle_cours
+		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume next
+		continue.
+##	}
+
+##	activate column gat_2_1_1 no_emp:
+##	{
+##		getrow nomform gat_2_1_1 (f_no_emp=no_emp,
+##				f_anc_no_emp=anc_no_emp,
+##				f_sigle_cours=sigle_cours,
+##				f_anc_sigle_cours=anc_sigle_cours,
+##				f_grp_cours=grp_cours,
+##				f_anc_grp_cours=anc_grp_cours)
+
+		if f_no_emp = spaces
+		then
+			move 92  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		end-if.
+
+##		retrieve (f_nom_emp= employe.nom_emp,
+##			  f_code_sta_ens = employe.code_sta_ens,
+##			  f_prenom_emp=employe.prenom_emp)
+##			where
+##			  employe.no_emp= f_no_emp
+##		inquire_equel (rcount=rowcount)
+		if rcount = 0 then
+				move 55  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				resume
+		end-if.
+
+		if f_anc_no_emp=f_no_emp   and
+		   f_anc_grp_cours=f_grp_cours  and
+		   f_anc_sigle_cours=f_sigle_cours
+		then
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume next
+		end-if.
+
+		perform 110_cherche_dans_activites_cc thru 110_exit.
+
+		if f_code_sta_ens = "01" or = "02" or = "13" or = "14" or
+		    = "16" or = "17"
+		then
+		   if rcount2 > 0
+		   then
+			move 46  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			if f_anc_sigle_cours = spaces
+			then
+##				clearrow nomform gat_2_1_1
+##				resume column gat_2_1_1 sigle_cours
+			else
+##			   putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours,
+##						 grp_cours=f_anc_grp_cours,
+##						 no_emp=f_anc_no_emp)
+			   perform 123_trait_anc_nom thru 123_exit
+##			   resume column gat_2_1_1 sigle_cours
+			end-if
+		   end-if
+
+		else
+		    if rcount2 = 0  or   rcount2 = 2
+		    then
+			move 332  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			if f_anc_sigle_cours = spaces
+			then
+##				clearrow nomform gat_2_1_1
+##				resume column gat_2_1_1 sigle_cours
+			else
+##			   putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours,
+##						 grp_cours=f_anc_grp_cours,
+##						 no_emp=f_anc_no_emp)
+			   perform 123_trait_anc_nom thru 123_exit
+##			   resume column gat_2_1_1 sigle_cours
+			end-if
+		   end-if
+
+		   perform 173_charge_existe thru 173_exit
+		   if erreur not = 0
+		   then
+			move 161  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+			if f_anc_sigle_cours = spaces
+			then
+##				clearrow nomform gat_2_1_1
+##				resume column gat_2_1_1 sigle_cours
+			else
+##			   putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours,
+##						 grp_cours=f_anc_grp_cours,
+##						 no_emp=f_anc_no_emp)
+			   perform 123_trait_anc_nom thru 123_exit
+##			   resume column gat_2_1_1 sigle_cours
+		end-if.
+
+##		putrow nomform gat_2_1_1(
+##				nom_emp=f_nom_emp,
+##				prenom_emp=f_prenom_emp).
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+##		resume next.
+##	}
+
+##	activate column gat_2_1_1 code_ens:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7
+		then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume.
+
+##		getrow nomform gat_2_1_1 (f_code_ens=code_ens,
+##				f_anc_code_ens=anc_code_ens,
+##				f_no_emp=no_emp,
+##				f_anc_no_emp=anc_no_emp,
+##				f_sigle_cours=sigle_cours,
+##				f_anc_sigle_cours=anc_sigle_cours,
+##				f_grp_cours=grp_cours,
+##				f_anc_grp_cours=anc_grp_cours)
+
+		if f_sigle_cours = spaces then
+			move 118  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			putrow nomform gat_2_1_1 (code_ens=f_anc_code_ens)
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume.
+
+##/*	va chercher le statut d'enseignant le plus recent de ce professeur */
+
+		perform 22_retrieve_sta_ens thru 22_exit.
+		if ff_no_session = spaces     then
+			move 124  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			putrow nomform gat_2_1_1 (code_ens=f_anc_code_ens)
+##			resume column gat_2_1_1 code_ens.
+			move 0 to regulier charge_cours.
+
+		if f_anc_no_emp=f_no_emp   and
+		   f_anc_grp_cours=f_grp_cours  and
+		   f_anc_code_ens = f_code_ens  and
+		   f_anc_sigle_cours=f_sigle_cours
+		then
+			if (f_code_ens = "1" or = "2"  or = "5" or = "7" or
+			   = "b" or = "B" or = "c" or = "C") and
+			   (moncode = "01" or = "02" or = "13" or = "14" or
+			   = "16" or = "17")
+			then
+				move 1 to regulier
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				clearrow nomform gat_2_1_1 (code_attrib)
+##				clearrow nomform gat_2_1_1 (pourc_charg)
+##				clearrow nomform gat_2_1_1 (etat_cours)
+
+			  if (f_code_ens  = "B" or "b" OR "C" or "c" or "7")  or
+			      (f_anc_code_ens = 'B' and f_code_ens = '1')
+			  then
+##					resume next
+			  else
+##				        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##					resume column gat_2_1_1 pourc_tache
+		end-if.
+
+##		retrieve (rcount=count(enseignement.code_ens
+##		   where
+##			enseignement.code_ens= f_code_ens))
+		if rcount = 0 then
+			move 26  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_2_1_1 (code_ens)
+##			putrow nomform gat_2_1_1 (code_ens=f_anc_code_ens)
+##			resume
+			end-if.
+
+##/*	test si c'est un charge de cours */
+
+		if (f_code_ens = "4" and moncode = "05") or
+		  ((f_code_ens = "5" or f_code_ens = "7") and moncode = "18") or
+		   (f_code_ens = "5" and moncode = "20")
+		then
+
+##/*****  Vérifier si c'est un contrat de chargé de cours  *****/
+
+			perform 110_cherche_dans_activites_cc thru 110_exit
+			if rcount2 = 0  or rcount2 = 2
+			then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (code_ens)
+##				putrow nomform gat_2_1_1 (code_ens=f_anc_code_ens)
+##				resume column gat_2_1_1 code_ens
+			end-if
+
+			move 1 to charge_cours
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			clearrow nomform gat_2_1_1 (ses_ant_rep)
+##			clearrow nomform gat_2_1_1 (pourc_tache)
+			if f_no_session < "19883" then
+##					resume column gat_2_1_1 etat_cours
+			else
+##					resume column gat_2_1_1 code_attrib
+		end-if.
+
+##/* 	test si c'est un professeur regulier */
+
+##/*****  Vérifier si c'est un contrat de professeur  *****/
+
+		if f_code_ens = "3"   and
+		   (moncode = "01" or = "02" or = "13" or = "14" or
+		   = "16" or = "17")
+		then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (code_ens)
+##				putrow nomform gat_2_1_1 (code_ens=f_anc_code_ens)
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume
+
+		else
+		  if f_anc_code_ens  = "7"   and
+		     (moncode = "01" or = "02" or = "13" or = "14" or
+		      = "16" or = "17")
+		  then
+				move 794  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (code_ens)
+##				putrow nomform gat_2_1_1 (code_ens=f_anc_code_ens)
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume
+		end-if.
+
+		perform 172_tache_existe thru 172_exit
+		if erreur not = 0
+		then
+		   	move 161  to no_mess
+			call "imprime_message_cbl" using no_mess
+			if f_anc_sigle_cours = spaces
+			then
+##				clearrow nomform gat_2_1_1
+##				resume column gat_2_1_1 sigle_cours
+			else
+##			   putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours,
+##						 grp_cours=f_anc_grp_cours,
+##						 code_ens = f_anc_code_ens,
+##						 no_emp=f_anc_no_emp)
+			   perform 123_trait_anc_nom thru 123_exit
+##			   resume column gat_2_1_1 sigle_cours
+			end-if
+		end-if.
+
+		if (f_code_ens = "1" or = "2"  or = "5" or  "7"  or
+		   = "b" or = "B" or = "c" or = "C") and
+		   (moncode = "01" or = "02" or = "13" or = "14" or
+		   = "16" or = "17") then
+				move 1 to regulier
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				clearrow nomform gat_2_1_1 (code_attrib)
+##				clearrow nomform gat_2_1_1 (pourc_charg)
+##				clearrow nomform gat_2_1_1 (etat_cours)
+
+			 if (f_code_ens  = "B" or "b" OR "C" or "c" or = "7") or
+			     (f_anc_code_ens = 'B' and f_code_ens = '1')
+			 then
+##					resume next
+			 else
+##				        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##					resume column gat_2_1_1 pourc_tache
+			  end-if.
+
+##/*	message d'erreur si le code d'enseignement est incoherent avec le
+##	le code d'enseignant
+##*/
+
+	    move moncode to w-code.
+##	    prompt(ww_sta_ens,poubelle)
+##	    resume.
+##	}
+
+
+##	activate column gat_2_1_1 ses_ant_rep:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume.
+
+##/*	on demande la session anticipee ou reportee dans le  cas d'un professeur
+	regulier dont le code d'enseignement = B ou C
+##*/
+
+		if regulier = 0 and charge_cours = 0
+		then
+##			 resume column gat_2_1_1 code_ens.
+
+		if charge_cours = 1
+		then
+##			clearrow nomform gat_2_1_1 (ses_ant_rep)
+##			resume next.
+
+
+
+##/******************
+		if (regulier = 1)   and
+		   (f_code_ens not = "b" and not = "B" and not = "c" and
+		    not = "C") then
+##				        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##					clearrow nomform gat_2_1_1 (code_attrib)
+##					clearrow nomform gat_2_1_1 (pourc_charg)
+##					clearrow nomform gat_2_1_1 (etat_cours)
+##					resume column gat_2_1_1 pourc_tache.
+##********************/
+
+
+##		getrow nomform gat_2_1_1 (f_ses_ant_rep=ses_ant_rep)
+
+		if f_code_ens = 'B' or f_code_ens = 'b'   or
+		   f_code_ens = 'C'  or f_code_ens = 'c'
+		then
+		   if f_ses_ant_rep = spaces
+		   then
+			move 117  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+ 		   end-if
+ 		end-if.
+
+		if f_ses_ant_rep not = spaces
+		then
+			move f_ses_ant_rep to session_a_valider
+
+##			retrieve (f_ses_ant_rep =sessions.no_session)
+##		  	  where    sessions.no_session = session_a_valider
+##			inquire_equel (rcount=rowcount)
+			if rcount = 0
+			then
+				move 111  to no_mess
+				call "imprime_message_cbl" using no_mess
+##			        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##				resume
+ 		end-if.
+
+		if ((f_code_ens = 'B' or f_code_ens = 'b')   or
+		    (f_anc_code_ens = 'B'  and  f_code_ens = '1'))   and
+		    f_ses_ant_rep  <= f_no_session
+		then
+			move 648  to no_mess
+			call "imprime_message_cbl" using no_mess
+##		        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##			resume
+		else
+		   if  (f_code_ens = 'C'  or f_code_ens = 'c')  and
+		       f_ses_ant_rep  >= f_no_session
+		   then
+			move 649  to no_mess
+			call "imprime_message_cbl" using no_mess
+##		        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##			resume
+ 		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume column gat_2_1_1 pourc_tache.
+##	}
+
+
+
+##	activate column gat_2_1_1 code_attrib:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume.
+
+##/*	on demande le code d'attribution dans le cas d'un charge de cours seulement */
+
+		if regulier = 0 and charge_cours = 0 then
+##			 resume column gat_2_1_1 code_ens.
+
+		if regulier  = 1 then
+##			 resume column gat_2_1_1 pourc_tache.
+
+
+##		getrow nomform gat_2_1_1 (f_code_attrib = code_attrib)
+
+		if f_code_attrib = spaces then
+			move 115  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume.
+
+##		retrieve (rcount=count (attribution.code_attrib
+##		where
+##			attribution.code_attrib =f_code_attrib))
+		if rcount = 0 then
+			move 08  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_2_1_1 (code_attrib)
+##			resume
+		else
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume next
+			continue.
+##	}
+
+##	activate column gat_2_1_1 etat_cours:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume.
+
+##/*	on demande l'etat du cours dans le cas d'un charge de cours seulement */
+
+		if regulier = 0 and charge_cours = 0 then
+##			 resume column gat_2_1_1 code_ens.
+
+		if regulier  = 1 then
+##			 resume column gat_2_1_1 pourc_tache.
+
+
+##		getrow nomform gat_2_1_1 (f_etat_cours = etat_cours,
+##				f_anc_etat_cours=anc_etat_cours)
+			if f_anc_etat_cours=f_etat_cours then
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume next.
+
+			if f_etat_cours = spaces then
+				move 116  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				putrow nomform gat_2_1_1 (etat_cours=f_anc_etat_cours)
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume.
+
+##		retrieve (rcount=count (etat_du_crs.etat_cours
+##		where
+##			etat_du_crs.etat_cours=f_etat_cours))
+			if rcount = 0 then
+				move 141  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (etat_cours)
+##				resume.
+
+##		resume next.
+##	}
+
+##	activate column gat_2_1_1 pourc_charg:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		end-if.
+
+##/*	on demande le % charge seulement pour un charge de cours */
+
+		if regulier = 1 then
+##			 resume next.
+
+##		getrow nomform gat_2_1_1 (f_pourc_charg=pourc_charg,
+##					f_sigle_cours=sigle_cours,
+##					f_grp_cours=grp_cours)
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+
+		call 'inquirefrs' using 'table', nomform, NULL, 'rowno', deb_ligne
+		call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', fin_ligne
+		if deb_ligne = fin_ligne     then
+##			insertrow nomform gat_2_1_1
+		else
+		  	add 1 to deb_ligne
+##			scroll nomform gat_2_1_1 to deb_ligne
+		end-if.
+
+##              resume column gat_2_1_1 sigle_cours.
+##	}
+
+##	activate column gat_2_1_1 pourc_tache:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		end-if.
+
+##/*	on demande le % tache seulement pour le professeur regulier */
+
+		if charge_cours= 1 then
+##                  resume column gat_2_1_1 sigle_cours.
+
+##		getrow nomform gat_2_1_1 (f_pourc_tache=pourc_tache,
+##					f_no_emp = no_emp,
+##					f_sigle_cours=sigle_cours,
+##					f_grp_cours=grp_cours,
+##					f_anc_code_ens=anc_code_ens)
+
+		move f_pourc_tache to w_pourc.
+		move 0 to no_mess.
+		perform 121_trait_pourc thru 121_exit.
+		if no_mess not = 0
+		then
+			call "imprime_message_cbl" using no_mess
+##			resume
+		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+
+		call 'inquirefrs' using 'table', nomform, NULL, 'rowno', deb_ligne
+		call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', fin_ligne
+		if deb_ligne = fin_ligne     then
+##			insertrow nomform gat_2_1_1
+		else
+		  	add 1 to deb_ligne
+##			scroll nomform gat_2_1_1 to deb_ligne
+		end-if.
+
+##		resume column gat_2_1_1 sigle_cours
+##	}
+
+
+##	activate menuitem "ok"
+##	{
+		call 'inquirefrs' using 'form', nomform, NULL, 'change', champs_modifie
+		if champs_modifie = 1
+			move 23  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		else
+##			begin transaction
+				move 0 to rcount erreur
+				perform 70_decharge_les_Tablefield thru 70_exit
+				if erreur = 1
+##					scroll nomform gat_2_1_1 to f_record
+*>****
+*>**  ##					scroll nomform gat_2_1_1 to rcount
+*>*****
+					move 74  to no_mess
+					call "imprime_message_cbl" using no_mess
+##					resume
+				end-if
+				if erreur = 2
+
+##/*	la tache que l'on veut creer existe deja dans la table donne
+##	on refuse la tache et demande correction
+##*/
+##					scroll nomform gat_2_1_1 to f_record
+*>****
+*>**  ##					scroll nomform gat_2_1_1 to rcount
+*>*****
+					move 20  to no_mess
+					call "imprime_message_cbl" using no_mess
+##					resume
+				end-if
+				if erreur = 3
+##					scroll nomform gat_2_1_1 to f_record
+*>****
+*>**  ##					scroll nomform gat_2_1_1 to rcount
+*>*****
+					move 117  to no_mess
+					call "imprime_message_cbl" using no_mess
+##					resume column gat_2_1_1 ses_ant_rep
+				end-if
+
+##/*	il y a incoherence entre le code d'enseignement et le code d'enseignant
+##	on efface tout et on recommence
+##*/
+				if erreur = 4
+##					scroll nomform gat_2_1_1 to f_record
+*>****
+*>**  ##					scroll nomform gat_2_1_1 to rcount
+*>*****
+##					clearrow nomform gat_2_1_1 (ses_ant_rep)
+##					clearrow nomform gat_2_1_1 (etat_cours)
+##					clearrow nomform gat_2_1_1 (pourc_tache)
+##					clearrow nomform gat_2_1_1 (code_attrib)
+##					clearrow nomform gat_2_1_1 (pourc_charg)
+##					resume column gat_2_1_1 code_ens
+				end-if
+
+				if no_mess not = 0
+				then
+##					scroll nomform gat_2_1_1 to f_record
+*>****
+*>**  ##					scroll nomform gat_2_1_1 to rcount
+*>*****
+					call "imprime_message_cbl" using no_mess
+##					clearrow nomform gat_2_1_1 (SIGLE_COURS,
+##					   grp_cours,code_ens,no_emp,nom_emp,
+##					   prenom_emp)
+##					putrow nomform gat_2_1_1
+##						(sigle_cours=f_anc_sigle_cours,
+##						 grp_cours=f_anc_grp_cours,
+##						 code_ens = f_anc_code_ens,
+##						 no_emp=f_anc_no_emp)
+					perform 123_trait_anc_nom thru 123_exit
+##					resume column gat_2_1_1 sigle_cours
+				end-if
+		end-if.
+
+##	        end transaction.
+
+			move 76  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		enddisplay
+##	}
+
+##	activate menuitem "non"
+##	{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_151", BY REFERENCE poubelle
+		if poubelle(1:1) = "o" or "O"
+			move 129  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			enddisplay
+		else
+##			resume
+		end-if.
+##	}
+
+##	activate menuitem "enlèvtach":
+##	{
+##		getrow nomform gat_2_1_1 (f_sigle_cours=sigle_cours,
+##				f_anc_sigle_cours=anc_sigle_cours,
+##				f_anc_code_ens=anc_code_ens)
+
+		if f_anc_code_ens = "3"   or
+	   	     (f_anc_sigle_cours(2:6) = "PERFEC"  or
+		      f_anc_sigle_cours(2:6) = "ACTSYN")
+		then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume column gat_2_1_1 sigle_cours
+
+		else
+		  if f_anc_code_ens = "7"   and
+		     (moncode = "01" or = "02" or = "13" or = "14" or
+		      = "16" or = "17")
+		  then
+				move 794 to no_mess
+				call "imprime_message_cbl" using no_mess
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume column gat_2_1_1 sigle_cours
+
+		 else
+		    if f_anc_code_ens = "4"
+		    then
+			perform 110_cherche_dans_activites_cc thru 110_exit
+			if rcount2 = 0  or   rcount2 = 2
+			then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume column gat_2_1_1 sigle_cours
+		end-if.
+
+		move SPACES to  nom_champ
+		call 'inquirefrs' using 'field', nomform, NULL, 'name', nom_champ
+		if nom_champ not = "gat_2_1_1" then
+			move 68  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		else
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_159", BY REFERENCE poubelle
+			if poubelle(1:1) = "o" or "O" then
+##				deleterow nomform gat_2_1_1
+				move 131  to no_mess
+				call "imprime_message_cbl" using no_mess
+##			        resume column gat_2_1_1 sigle_cours
+			else
+##				resume.
+##	}
+
+##	activate menuitem "insèrtach":
+##	{
+		move SPACES to  nom_champ
+		call 'inquirefrs' using 'field', nomform, NULL, 'name', nom_champ
+		if nom_champ not = "gat_2_1_1" then
+			move 68  to no_mess
+			call "imprime_message_cbl" using no_mess
+		else
+			call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', dernlign
+##			insertrow nomform gat_2_1_1
+##                      resume column gat_2_1_1 sigle_cours
+		end-if.
+
+##	}
+
+##	activate menuitem "cherchecrs":
+##	{
+		move spaces to cherche_crs.
+	move SPACES to cherche_crs
+	CALL "prompt_message" USING "mes_qes_167", BY REFERENCE cherche_crs
+		if cherche_crs = spaces then
+##			resume column gat_2_1_1 sigle_cours
+		end-if.
+##		retrieve(cherche_crs=UPPERCASE (cherche_crs))
+
+##		begin transaction
+			perform 23_cherche_crs thru 23_exit
+			if (f_sigle_cours = cherche_crs) then
+##				scroll nomform gat_2_1_1 to f_record
+##				resume column gat_2_1_1 sigle_cours
+			end-if
+			move 100  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##	        end transaction.
+##	}
+
+
+##	activate menuitem "aide",frskey1:
+##	{
+		move spaces to nom_champ.
+		move SPACES to  nom_champ
+		call 'inquirefrs' using 'column', nomform, 'gat_2_1_1', 'name', nom_champ
+		if nom_champ = 'code_ens'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t enseignement"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+		if nom_champ = 'etat_cours'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t etat_du_crs"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+		if nom_champ = 'sigle_cours'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t cours"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+		if nom_champ = 'grp_cours'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t groupe_cours"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+		if nom_champ = 'code_attrib'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t attribution"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+			move 95  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		end-if.
+##	}
+##	finalize()
+
+20_EXIT.
+	EXIT.
+
+
+
+22_retrieve_sta_ens.
+	move spaces to ff_no_session.
+##	retrieve (f_code_sta_ens = a_un_sta_ens.code_sta_ens,
+##		ff_no_session = a_un_sta_ens.no_session)
+##		where
+##		a_un_sta_ens.no_emp = f_no_emp  and
+##		ff_no_session <= f_no_session
+##		sort by #ff_no_session:d
+##	{
+		move ff_no_session to masession
+		move f_code_sta_ens to moncode
+##		endretrieve
+##	}
+22_exit.
+	exit.
+
+
+
+
+23_CHERCHE_CRS.
+##		unloadtable nomform gat_2_1_1   (
+##					f_sigle_cours=sigle_cours,
+##					f_grp_cours=grp_cours,
+##					f_etat_cours=etat_cours,
+##					f_pourc_tache=pourc_tache,
+##					f_code_attrib=code_attrib,
+##					f_pourc_charg=pourc_charg,
+##					f_code_ens=code_ens,
+##					f_ses_ant_rep=ses_ant_rep,
+##					f_no_emp=no_emp,
+##					f_record=_record,
+##					statut=_state)
+##		{
+
+		if (f_sigle_cours = cherche_crs) and (statut not = 4) then
+##			abort
+##			endloop
+		end-if.
+##		}
+
+23_EXIT.
+	exit.
+
+24_retrieve_sta_ens.
+##	 retrieve(rcount=count(statut_ens.code_sta_ens
+##		     where statut_ens.code_sta_ens=moncode))
+24_exit.
+	exit.
+
+
+30_RECHERCHE_TABLE_PRINCIPALE.
+	move 1 to finboucle.
+	perform 60_balaie_emp thru 60_exit until  (finboucle = 0 )
+	move 105 to no_mess.
+	call "imprime_message_cbl" using no_mess.
+	continue.
+30_EXIT.
+	EXIT.
+
+
+
+40_LECTURE.
+	move spaces to whereclause.
+	move 0 to valid_dept valid_ses.
+##	inittable nomform gat_2_1_1 fill
+
+##	display nomform query
+
+##	initialize (dateform=f_date_form,gesacad_id=f_gesacad_id)
+
+##	activate field no_dept:
+##	{
+##		getform nomform (f_no_dept= no_dept)
+		if f_no_dept not = spaces then
+		 	if f_no_dept not numeric and f_no_dept IS NOT ALPHABETIC-UPPER then
+				move 52  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clear field no_dept
+##				resume
+			end-if
+		end-if.
+##		retrieve (f_desc_dept = departement.desc_dept)
+##			where
+##			  departement.no_dept = f_no_dept
+##		inquire_equel (rcount=rowcount)
+		if rcount = 0 then
+			move 83  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clear field no_dept
+##			resume field no_dept
+		else
+##				putform (desc_dept=f_desc_dept)
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+				move 1 to valid_dept
+##				resume next
+				continue.
+##	}
+
+##	activate field no_session:
+##	{
+##		getform nomform (f_no_session= no_session)
+		if f_no_session not = spaces then
+		 	if f_no_session not numeric then
+				move 110  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clear field no_session
+##				resume
+			end-if
+		end-if.
+		move f_no_session to session_a_valider
+##		retrieve (f_no_session = sessions.no_session)
+##			where
+##			  sessions.no_session = session_a_valider
+##			  inquire_equel (rcount=rowcount)
+			  if rcount = 0 then
+				move 111  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clear field no_session
+##				resume field no_session
+			  else
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+				move 1 to valid_ses
+##				resume menu
+				continue.
+##	}
+
+##	activate menuitem "ajouter"
+##	{
+		if valid_dept = 0 then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##			resume field no_dept.
+		if valid_ses = 0 then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume field no_session.
+		move 3 to operation
+##		enddisplay.
+##	}
+
+
+##	activate menuitem "modifier":
+##	{
+		if valid_dept = 0 then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume field no_dept.
+
+		if valid_ses = 0 then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume field no_session.
+
+		move 1 to operation
+##		enddisplay.
+##	}
+
+##	activate menuitem "rechercher":
+##	{
+		if valid_dept = 0 then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume field no_dept.
+
+		if valid_ses = 0 then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume field no_session.
+
+		move 2 to operation.
+
+##/*	string ne sert pas pour l'instant */
+
+		string "donne.no_dept =" delimited by size ,
+" """ delimited by size ,
+			f_no_dept delimited by size ,
+""" and donne.no_session = """delimited by size ,
+			f_no_session delimited by size ,
+""""delimited by size
+into whereclause.
+
+##		enddisplay
+##	}
+
+##	activate menuitem "aide",frskey1:
+##	{
+		move spaces to nom_champ.
+		move SPACES to  nom_champ
+		call 'inquirefrs' using 'field', nomform, NULL, 'name', nom_champ
+		if nom_champ = 'no_dept'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t departement"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+			move 95  to no_mess
+			call "imprime_message_cbl" using no_mess
+		end-if.
+##	}
+
+##	activate menuitem "terminer",frskey3:
+##	{
+		move 1 to finprog .
+		call "gerepile" using "depile" poubelle poubelle.
+##		enddisplay
+##	}
+##	finalize()
+
+40_EXIT.
+	EXIT.
+
+
+60_BALAIE_EMP.
+##	inittable nomform gat_2_1_1 read
+
+##	display nomform read
+
+##	initialize (dateform=f_date_form,
+##		no_dept=f_no_dept,
+##		no_session=f_no_session)
+##	{
+##		retrieve (f_sigle_cours=donne.sigle_cours,
+##			f_grp_cours=donne.grp_cours,
+##			f_etat_cours=donne.etat_cours,
+##			f_pourc_tache=donne.pourc_tache,
+##			f_code_attrib=donne.code_attrib,
+##			f_pourc_charg=donne.pourc_charg,
+##			f_code_ens=donne.code_ens,
+##			f_ses_ant_rep=donne.ses_ant_rep,
+##			f_no_emp=employe.no_emp,
+##			f_nom_emp=employe.nom_emp,
+##			f_prenom_emp=employe.prenom_emp)
+##		where
+##			donne.no_dept = f_no_dept and
+##			donne.no_session = f_no_session and
+##			donne.no_emp = employe.no_emp
+##			sort by #f_sigle_cours, #f_grp_cours, #f_no_emp
+##			{
+##				loadtable nomform gat_2_1_1
+##					(sigle_cours=f_sigle_cours,
+##					grp_cours=f_grp_cours,
+##					etat_cours=f_etat_cours,
+##					pourc_tache=f_pourc_tache,
+##					code_attrib=f_code_attrib,
+##					pourc_charg=f_pourc_charg,
+##					code_ens=f_code_ens,
+##					ses_ant_rep=f_ses_ant_rep,
+##					no_emp=f_no_emp,
+##					nom_emp=f_nom_emp,
+##					prenom_emp=f_prenom_emp)
+##			}
+##		resume column gat_2_1_1 sigle_cours
+##	}
+
+##	activate menuitem "terminer",frskey3:
+##	{
+		move 0 to finboucle .
+##		enddisplay
+##	}
+##	finalize()
+
+60_EXIT.     EXIT.
+
+
+
+70_DECHARGE_LES_TABLEFIELD.
+##	unloadtable nomform gat_2_1_1   (
+##					f_sigle_cours=sigle_cours,
+##					f_grp_cours=grp_cours,
+##					f_etat_cours=etat_cours,
+##					f_pourc_tache=pourc_tache,
+##					f_code_attrib=code_attrib,
+##					f_pourc_charg=pourc_charg,
+##					f_code_ens=code_ens,
+##					f_ses_ant_rep=ses_ant_rep,
+##					f_no_emp=no_emp,
+##					f_anc_no_emp=anc_no_emp,
+##					f_anc_sigle_cours=anc_sigle_cours,
+##					f_anc_grp_cours=anc_grp_cours,
+##					f_anc_pourc_tache=anc_pourc_tache,
+##					f_anc_pourc_charg=anc_pourc_charg,
+##					f_anc_code_ens=anc_code_ens,
+##					f_anc_etat_cours=anc_etat_cours,
+##					f_record=_record,
+##					statut=_state)
+##	{
+
+	add 1 to rcount.
+	move 0 to no_mess.
+
+##/*	quand on inserre une nouvelle ligne,le statut est 3 mais il devrait
+##	etre a 1 (append)
+##*/
+
+	if statut = 3 then
+	       	if f_anc_no_emp = spaces and
+		   f_anc_sigle_cours = spaces and
+		   f_anc_grp_cours = spaces and
+		   f_anc_code_ens = spaces and
+		   f_anc_etat_cours = spaces then
+			move 1 to statut.
+
+##/*	quand le statut est 3 (replace) et que le no d'employe a ete modifie,
+##	il faut revalider le code d'enseignement de ce nouvel employe
+##*/
+
+	if statut = 3 and f_anc_no_emp not = f_no_emp   then
+		perform 22_retrieve_sta_ens thru 22_exit
+		perform 76_revalide_code_ens thru 76_exit
+		if erreur = 4 then
+##			abort
+##			endloop
+			continue.
+
+	if statut = 1 then
+	    perform 22_retrieve_sta_ens thru 22_exit
+	    perform 76_revalide_code_ens thru 76_exit
+		if (f_sigle_cours = spaces) or (f_grp_cours = spaces) or
+			(f_no_emp = spaces) or (f_code_ens = spaces) or
+			(f_pourc_tache = 0.0 and regulier = 1) or
+			(f_code_attrib = spaces and charge_cours = 1 and
+			 f_no_session > "19882") or
+			(f_pourc_charg = 0.0 and charge_cours = 1 and f_etat_cours = "1") or
+			(f_etat_cours = spaces and charge_cours =1)
+			then
+				move 1 to erreur
+##				abort
+##				endloop
+		end-if
+
+		if f_code_sta_ens = "01" or = "02" or = "13" or = "14" or
+			      = "16" or = "17"
+		then
+			perform 172_tache_existe thru 172_exit
+		else
+			perform 173_charge_existe thru 173_exit
+		end-if
+		if erreur not = 0
+		then
+##			abort
+##			endloop
+		end-if
+
+		if ((f_code_ens = 'B' or f_code_ens = 'C')   or
+		    (f_anc_code_ens = 'B'  and  f_code_ens = '1'))   and
+		    f_ses_ant_rep  = '   '
+		then
+				move 3 to erreur
+##				abort
+##				endloop
+		end-if
+
+##		append to donne(
+##			no_dept=f_no_dept,
+##			no_session=f_no_session,
+##			sigle_cours=f_sigle_cours,
+##			grp_cours=f_grp_cours,
+##			etat_cours=f_etat_cours,
+##			pourc_tache=f_pourc_tache,
+##			code_attrib=f_code_attrib,
+##			pourc_charg=f_pourc_charg,
+##			code_ens=f_code_ens,
+##			ses_ant_rep=f_ses_ant_rep,
+##			no_emp=f_no_emp,
+##			no_cont = '')
+
+*>**Mettre à jour la table CLASSIFICATION_CC **
+		if (f_code_sta_ens = "05" or = "06" or = "18" or = "21" )
+		   AND (f_code_ens = '4' OR '9')
+		then
+			MOVE "A" TO IND_MAJ
+			move  f_pourc_charg to ff_pourc_charg
+			perform 175_MODIFER_CLASSIFICATION THRU 175_EXIT
+		END-IF
+	end-if.
+
+	if statut = 3 then
+		if f_anc_no_emp not = f_no_emp   or
+		   f_anc_grp_cours not = f_grp_cours   or
+		   f_anc_sigle_cours not = f_sigle_cours
+		then
+		  perform 22_retrieve_sta_ens thru 22_exit
+		  if f_code_sta_ens = "01" or = "02" or = "13" or = "14" or
+			      = "16" or = "17"
+		  then
+			perform 172_tache_existe thru 172_exit
+		  else
+			perform 173_charge_existe thru 173_exit
+		  end-if
+		  if erreur not = 0
+		  then
+##				abort
+##				endloop
+		  end-if
+		end-if
+
+		if ((f_code_ens = 'B' or f_code_ens = 'C')   or
+		    (f_anc_code_ens = 'B'  and  f_code_ens = '1'))   and
+		    f_ses_ant_rep  = '   '
+		then
+				move 3 to erreur
+##				abort
+##				endloop
+		end-if
+
+		move f_pourc_tache to w_pourc
+		move 0 to no_mess
+		perform 121_trait_pourc thru 121_exit
+		if no_mess not = 0
+		then
+##				abort
+##				endloop
+		end-if
+
+##		replace  donne(
+##			no_dept=f_no_dept,
+##			no_session=f_no_session,
+##			sigle_cours=f_sigle_cours,
+##			grp_cours=f_grp_cours,
+##			etat_cours=f_etat_cours,
+##			pourc_tache=f_pourc_tache,
+##			code_attrib=f_code_attrib,
+##			pourc_charg=f_pourc_charg,
+##			code_ens=f_code_ens,
+##			ses_ant_rep=f_ses_ant_rep,
+##			no_emp=f_no_emp)
+##		where
+##			donne.no_dept=f_no_dept and
+##			donne.no_session=f_no_session and
+##			donne.no_emp=f_anc_no_emp and
+##			donne.sigle_cours=f_anc_sigle_cours and
+##			donne.grp_cours=f_anc_grp_cours and
+##			donne.code_ens=f_anc_code_ens and
+##			donne.etat_cours=f_anc_etat_cours
+
+*>**Mettre à jour la table CLASSIFICATION_CC **
+		if (f_code_sta_ens = "05" or = "06" or = "18" or = "21" )
+		   AND (f_code_ens = '4' OR '9')
+			and (f_pourc_charg not = f_anc_pourc_charg )
+		then
+			MOVE "M" TO IND_MAJ
+			move  f_pourc_charg to ff_pourc_charg
+			perform 175_MODIFER_CLASSIFICATION THRU 175_EXIT
+
+		END-IF
+	end-if.
+
+	if statut = 4 then
+		perform 22_retrieve_sta_ens thru 22_exit
+*>**Mettre à jour la table CLASSIFICATION_CC **
+		if (f_code_sta_ens = "05" or = "06" or = "18" or = "21" )
+		   AND (f_anc_code_ens = '4' OR '9')
+		then
+			MOVE "E" TO IND_MAJ
+			move  f_anc_pourc_charg to ff_pourc_charg
+			perform 175_MODIFER_CLASSIFICATION THRU 175_EXIT
+		END-IF
+
+##		delete donne
+##		where
+##			donne.no_dept=f_no_dept and
+##			donne.no_session=f_no_session and
+##			donne.no_emp=f_anc_no_emp and
+##			donne.sigle_cours=f_anc_sigle_cours and
+##			donne.grp_cours=f_anc_grp_cours and
+##			donne.code_ens=f_anc_code_ens and
+##			donne.etat_cours=f_anc_etat_cours
+	end-if.
+##	}
+
+70_EXIT.     exit.
+
+
+76_revalide_code_ens.
+	move 0 to regulier charge_cours erreur
+	if (f_code_ens = "4" and moncode = "05") or
+	   (f_code_ens = "5" and moncode = "18") or
+	   (f_code_ens = "5" and moncode = "20") then
+		move 1 to charge_cours.
+
+	if (f_code_ens = "1" or = "2" or = "3" or = "5"  or "7"  or
+			= "b" or = "B" or = "c" or = "C") and
+	     (moncode = "01" or = "02" or = "13" or = "14" or
+	      = "16" or = "17") then
+		move 1 to regulier.
+
+	if regulier = 0 and charge_cours = 0 then
+	    move moncode to w-code
+	    move 4 to erreur
+##	    prompt(ww_sta_ens,poubelle)
+	else
+	    continue.
+76_EXIT.     EXIT.
+
+
+80_RIEN.     CONTINUE.
+
+
+
+90_DISPLAY_POUR_AJOUTER.
+	move 0 to champs_modifie .
+##	inittable nomform gat_2_1_1 fill
+##	display nomform fill
+##	initialize (dateform=f_date_form,
+##		no_dept=f_no_dept,
+##		desc_dept=f_desc_dept,
+##		no_session=f_no_session)
+##	{
+##		resume field gat_2_1_1
+##	}
+
+##	activate frskey5:
+##	{
+			move 102  to no_mess
+			call "imprime_message_cbl" using no_mess
+##	}
+
+##	activate column gat_2_1_1 sigle_cours:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 5
+		then
+##				resume column gat_2_1_1 sigle_cours
+		end-if.
+
+##		getrow nomform gat_2_1_1 (f_sigle_cours=sigle_cours)
+
+		if f_sigle_cours = spaces
+		then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume.
+
+		perform 124_TRAIT_COURS thru 124_exit.
+##		inquire_equel(rcount=rowcount)
+		if rcount = 0
+		then
+			perform 110_cherche_dans_activites_cc thru 110_exit
+			if rcount2 = 0 then
+				move 90  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (sigle_cours)
+##				resume
+			else
+			  if rcount2 = 2
+			  then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (sigle_cours)
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume
+		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume next
+		continue.
+##	}
+
+##	activate column gat_2_1_1 grp_cours:
+##	{
+##		getrow nomform gat_2_1_1 (f_grp_cours=grp_cours)
+
+		if f_grp_cours = spaces then
+			move 22  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume.
+
+##		retrieve (rcount=count (groupe_cours.grp_cours
+##			where
+##			groupe_cours.grp_cours=f_grp_cours))
+		if rcount = 0 then
+			move 61  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_2_1_1 (grp_cours)
+##			resume.
+
+	 	perform 122_TRAIT_OFFRE_CRS_GR thru 122_exit.
+##		inquire_equel(rcount=rowcount)
+		if rcount not = 0
+		then
+		  if (f_ind_superv = "1"  or  = "2")
+		  then
+				move 18  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (grp_cours)
+##				clearrow nomform gat_2_1_1 (sigle_cours)
+##				resume column gat_2_1_1 sigle_cours
+		  else
+		    if f_code_sta_offre not = "O"
+		    then
+		  	if f_code_sta_offre  = "A"
+		  	then
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_181", BY REFERENCE poubelle
+				if poubelle not = "o"  and  not = "O"
+				then
+##				   clearrow nomform gat_2_1_1 (grp_cours)
+##				   clearrow nomform gat_2_1_1 (sigle_cours)
+##				   resume column gat_2_1_1 sigle_cours
+				end-if
+		  	else
+				move 46  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (grp_cours)
+##				clearrow nomform gat_2_1_1 (sigle_cours)
+##				resume column GAT_2_1_1 sigle_cours
+		end-if.
+
+		if rcount = 0 then
+			perform 110_cherche_dans_activites_cc thru 110_exit
+			if rcount2 = 0
+			then
+		 		move 46  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				sleep 3
+			   if f_no_session < "19932"
+			   then
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_150", BY REFERENCE poubelle
+				if poubelle(1:1) = "o" or "O" then
+					call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t offre_crs_gr"
+					call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+					call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##					resume column gat_2_1_1 grp_cours
+			   	end-if
+			   end-if
+##			   clearrow nomform gat_2_1_1 (grp_cours)
+##			   clearrow nomform gat_2_1_1 (sigle_cours)
+##			   resume column gat_2_1_1 sigle_cours
+			else
+			  if rcount2 = 2
+			  then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (grp_cours)
+##				clearrow nomform gat_2_1_1 (sigle_cours)
+##				resume column gat_2_1_1 sigle_cours
+		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume next
+		continue.
+##	}
+
+##	activate column gat_2_1_1 no_emp:
+##	{
+##		getrow nomform gat_2_1_1 (f_no_emp=no_emp)
+
+		if f_no_emp = spaces
+		then
+			move 92  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		end-if.
+
+##		retrieve (f_nom_emp= employe.nom_emp,
+##			  f_code_sta_ens = employe.code_sta_ens,
+##			  f_prenom_emp=employe.prenom_emp)
+##			where
+##			  employe.no_emp= f_no_emp
+##		inquire_equel (rcount=rowcount)
+		if rcount = 0 then
+			move 55  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_2_1_1 (no_emp)
+##			resume
+		end-if.
+
+		perform 110_cherche_dans_activites_cc thru 110_exit.
+
+		if f_code_sta_ens = "01" or = "02" or = "13" or = "14" or
+		    = "16" or = "17"
+		then
+		   if rcount2 > 0
+		   then
+			move 46  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_2_1_1
+##			resume column gat_2_1_1 sigle_cours
+		   end-if
+
+		else
+		   if rcount2 = 0  or   rcount2 = 2
+		   then
+			move 332  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_2_1_1
+##			resume column gat_2_1_1 sigle_cours
+		   end-if
+
+		   perform 173_charge_existe thru 173_exit
+		   if erreur not = 0
+		   then
+			move 161  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_2_1_1
+##			resume column gat_2_1_1 sigle_cours
+		end-if.
+
+##		putrow nomform gat_2_1_1(
+##				nom_emp=f_nom_emp,
+##				prenom_emp=f_prenom_emp)
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume next.
+##	}
+
+##	activate column gat_2_1_1 code_ens:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume.
+
+##		getrow nomform gat_2_1_1 (f_code_ens=code_ens)
+
+		if f_sigle_cours = spaces then
+			move 118  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume.
+
+##		retrieve (rcount=count(enseignement.code_ens
+##			where
+##			enseignement.code_ens= f_code_ens))
+
+		if rcount = 0 then
+			move 26  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_2_1_1 (code_ens)
+##			resume
+		end-if.
+
+##/*	va chercher le statut d'enseignant le plus recent de ce professeur */
+
+	        perform 22_retrieve_sta_ens thru 22_exit.
+		if masession > f_no_session then
+			move 106  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume column gat_2_1_1 sigle_cours.
+			move 0 to regulier charge_cours.
+
+##/*	test si c'est un charge de cours */
+
+		if (f_code_ens = "4" and moncode = "05") or
+		  ((f_code_ens = "5" or f_code_ens = "7") and moncode = "18") or
+		   (f_code_ens = "5" and moncode = "20")
+		then
+
+##/*****  Vérifier si c'est un contrat de chargé de cours  *****/
+
+			perform 110_cherche_dans_activites_cc thru 110_exit
+			if rcount2 = 0  or rcount2 = 2
+			then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (code_ens)
+##				resume column gat_2_1_1 code_ens
+			end-if
+
+			move 1 to charge_cours
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			clearrow nomform gat_2_1_1 (ses_ant_rep)
+##			clearrow nomform gat_2_1_1 (pourc_tache)
+
+			if f_no_session < "19883" then
+##				resume column gat_2_1_1 etat_cours
+			else
+##				resume column gat_2_1_1 code_attrib
+		end-if.
+
+##/*	  test si c'est un professeur regulier */
+
+##/*****  Vérifier si c'est un contrat de professeur *****/
+
+		if f_code_ens = "3"   and
+		   (moncode = "01" or = "02" or = "13" or = "14" or
+		    = "16" or = "17")
+		then
+				move 332  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume column gat_2_1_1 sigle_cours
+
+		else
+		  if f_anc_code_ens = "7"   and
+		    (moncode = "01" or = "02" or = "13" or = "14" or
+		     = "16" or = "17")
+		 then
+				move 794 to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume column gat_2_1_1 sigle_cours
+		end-if.
+
+		  perform 172_tache_existe thru 172_exit
+		  if erreur not = 0
+		  then
+			move 161  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_2_1_1
+##			resume column gat_2_1_1 sigle_cours
+		  end-if.
+
+		if (f_code_ens = "1" or = "2" or = "3" or = "5" or = "7" or
+		   = "b" or = "B" or = "c" or = "C") and
+		   (moncode = "01" or = "02" or = "13" or = "14" or
+		   = "16" or = "17") then
+				move 1 to regulier
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				clearrow nomform gat_2_1_1 (code_attrib)
+##				clearrow nomform gat_2_1_1 (pourc_charg)
+##				clearrow nomform gat_2_1_1 (etat_cours)
+
+			  if (f_code_ens  = "B" or "b" OR "C" or "c" or = "7")
+			  then
+##					resume next
+			  else
+##				        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##					resume column gat_2_1_1 pourc_tache
+		end-if.
+
+##/*	message d'erreur si le code d'enseignement est incoherent avec le
+##	le code d'enseignant
+##*/
+
+	    move moncode to w-code.
+##	    prompt(ww_sta_ens,poubelle)
+*>*##          clearrow nomform gat_2_1_1 (code_ens)
+##	    resume.
+
+##	}
+
+
+##	activate column gat_2_1_1 ses_ant_rep:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume.
+
+##/*	on demande la session anticipee ou reportee dans le  cas d'un professeur
+	regulier dont le code d'enseignement = B ou C
+##*/
+
+		if regulier = 0 and charge_cours = 0 then
+##			 resume column gat_2_1_1 code_ens.
+
+		if (regulier = 1) and
+		   (f_code_ens not = "b" and not = "B" and not = "c" and
+		    not = "C" and not = "7")
+		then
+##			clearrow nomform gat_2_1_1 (ses_ant_rep)
+##			clearrow nomform gat_2_1_1 (code_attrib)
+##			clearrow nomform gat_2_1_1 (pourc_charg)
+##			clearrow nomform gat_2_1_1 (etat_cours)
+##			resume column gat_2_1_1 pourc_tache.
+
+		if charge_cours = 1
+		then
+##		        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##			resume next.
+
+##		getrow nomform gat_2_1_1 (f_ses_ant_rep=ses_ant_rep)
+
+		if f_ses_ant_rep = spaces
+		then
+			move 117  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		end-if.
+
+		move f_ses_ant_rep to session_a_valider.
+##		retrieve (f_ses_ant_rep = sessions.no_session)
+##		   where  sessions.no_session = session_a_valider
+##		inquire_equel (rcount=rowcount)
+		if rcount = 0
+		then
+			move 111  to no_mess
+			call "imprime_message_cbl" using no_mess
+##		        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##			resume
+		end-if.
+
+		if (f_code_ens = 'B' or f_code_ens = 'b')  and
+		    f_ses_ant_rep  <= f_no_session
+		then
+			move 648  to no_mess
+			call "imprime_message_cbl" using no_mess
+##		        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##			resume
+		else
+		   if  (f_code_ens = 'C'  or f_code_ens = 'c')  and
+		       f_ses_ant_rep  >= f_no_session
+		   then
+			move 649  to no_mess
+			call "imprime_message_cbl" using no_mess
+##		        clearrow nomform gat_2_1_1 (ses_ant_rep)
+##			resume
+ 		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume column gat_2_1_1 pourc_tache.
+##	}
+
+
+
+##	activate column gat_2_1_1 code_attrib:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume.
+
+##/*	on demande le code d'attribution dans le cas d'un charge de cours seulement */
+
+		if regulier = 0 and charge_cours = 0 then
+##			 resume column gat_2_1_1 code_ens.
+
+		if regulier  = 1 then
+##			 resume column gat_2_1_1 pourc_tache.
+
+
+##		getrow nomform gat_2_1_1 (f_code_attrib = code_attrib)
+
+		if f_code_attrib = spaces then
+			move 115  to no_mess
+			call "imprime_message_cbl" using no_mess
+			call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##			resume.
+
+##		retrieve (rcount=count (attribution.code_attrib
+##		where
+##			attribution.code_attrib =f_code_attrib))
+		if rcount = 0 then
+			move 08  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			clearrow nomform gat_2_1_1 (code_attrib)
+##			resume
+		else
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume next
+				continue.
+##	}
+
+##	activate column gat_2_1_1 etat_cours:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume.
+
+##/*	on demande l'etat du cours dans le cas d'un charge de cours seulement */
+
+		if regulier = 0 and charge_cours = 0 then
+##			 resume column gat_2_1_1 code_ens.
+
+		if regulier  = 1 then
+##			 resume column gat_2_1_1 pourc_tache.
+
+
+##		getrow nomform gat_2_1_1 (f_etat_cours = etat_cours)
+
+		if f_etat_cours = spaces then
+				move 116  to no_mess
+				call "imprime_message_cbl" using no_mess
+				call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##				resume.
+
+##		retrieve (rcount=count (etat_du_crs.etat_cours
+##		where
+##			etat_du_crs.etat_cours=f_etat_cours))
+			if rcount = 0 then
+				move 141  to no_mess
+				call "imprime_message_cbl" using no_mess
+##				clearrow nomform gat_2_1_1 (etat_cours)
+##				resume.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'
+##		resume next.
+##	}
+
+##	activate column gat_2_1_1 pourc_charg:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		end-if.
+
+##/*	on demande le % charge seulement pour un charge de cours */
+
+		if regulier = 1 then
+##			 resume next.
+
+##		getrow nomform gat_2_1_1 (f_pourc_charg=pourc_charg,
+##					f_sigle_cours=sigle_cours,
+##					f_grp_cours=grp_cours)
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+
+		call 'inquirefrs' using 'table', nomform, NULL, 'rowno', deb_ligne
+		call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', fin_ligne
+		if deb_ligne = fin_ligne     then
+##			insertrow nomform gat_2_1_1
+		else
+		  	add 1 to deb_ligne
+##			scroll nomform gat_2_1_1 to deb_ligne
+		end-if.
+
+##              resume column gat_2_1_1 sigle_cours.
+##	}
+
+##	activate column gat_2_1_1 pourc_tache:
+##	{
+		call 'inquirefrs' using 'frs', NULL, NULL, 'command', compt
+		if compt = 6 or = 7  then
+			move 53  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		end-if.
+
+##/*	on demande le % tache seulement pour le professeur regulier */
+
+		if charge_cours= 1 then
+##                  resume column gat_2_1_1 sigle_cours.
+
+##		getrow nomform gat_2_1_1 (f_pourc_tache=pourc_tache,
+##					f_no_emp = no_emp,
+##					f_sigle_cours=sigle_cours,
+##					f_grp_cours=grp_cours,
+##					f_code_ens=code_ens)
+
+		move f_pourc_tache to w_pourc.
+		move f_code_ens to f_anc_code_ens.
+		move 0 to no_mess.
+
+		perform 121_trait_pourc thru 121_exit.
+		if no_mess not = 0
+		then
+			call "imprime_message_cbl" using no_mess
+##			resume
+		end-if.
+
+		call 'setfrs' using 'form', nomform, NULL, 'change', '0'.
+
+		call 'inquirefrs' using 'table', nomform, NULL, 'rowno', deb_ligne
+		call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', fin_ligne
+		if deb_ligne = fin_ligne     then
+##			insertrow nomform gat_2_1_1
+		else
+		  	add 1 to deb_ligne
+##			scroll nomform gat_2_1_1 to deb_ligne
+		end-if.
+
+##              resume column gat_2_1_1 sigle_cours.
+##	}
+
+
+##	activate menuitem "ok"
+##	{
+		call 'inquirefrs' using 'form', nomform, NULL, 'change', champs_modifie
+		if champs_modifie = 1
+			move 23  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		else
+##			begin transaction
+				move 0 to rcount erreur
+				perform 100_decharge_les_Tablefield thru 100_exit
+				if erreur = 1
+##					scroll nomform gat_2_1_1 to rcount
+					move 74  to no_mess
+					call "imprime_message_cbl" using no_mess
+##					resume
+				end-if
+
+##/*	la tache que l'on veut creer existe deja dans la table donne
+##	on refuse la tache et demande correction
+##*/
+				if erreur = 2
+##					scroll nomform gat_2_1_1 to rcount
+					move 20  to no_mess
+					call "imprime_message_cbl" using no_mess
+##					resume
+				end-if
+				if erreur = 3
+##					scroll nomform gat_2_1_1 to rcount
+					move 117  to no_mess
+					call "imprime_message_cbl" using no_mess
+##					resume column gat_2_1_1 ses_ant_rep
+				end-if
+
+##/*	il y a incoherence entre le code d'enseignement et le code d'enseignant
+##	on efface tout et on recommence
+##*/
+
+				if erreur = 4
+##					scroll nomform gat_2_1_1 to rcount
+##					clearrow nomform gat_2_1_1 (ses_ant_rep)
+##					clearrow nomform gat_2_1_1 (etat_cours)
+##					clearrow nomform gat_2_1_1 (pourc_tache)
+##					clearrow nomform gat_2_1_1 (code_attrib)
+##					clearrow nomform gat_2_1_1 (pourc_charg)
+##					resume column gat_2_1_1 code_ens
+				end-if
+		end-if.
+##		end transaction.
+
+			move 06  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+##		enddisplay
+##	}
+
+##	activate menuitem "non"
+##	{
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_151", BY REFERENCE poubelle
+		if poubelle(1:1) = "o" or "O"
+			move 129  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			enddisplay
+		else
+##			resume
+		end-if.
+##	}
+
+##	activate menuitem "enlèvtach":
+##	{
+		move SPACES to  nom_champ
+		call 'inquirefrs' using 'field', nomform, NULL, 'name', nom_champ
+		if nom_champ not = "gat_2_1_1" then
+			move 68  to no_mess
+			call "imprime_message_cbl" using no_mess
+##			resume
+		else
+	move SPACES to poubelle
+	CALL "prompt_message" USING "mes_qes_159", BY REFERENCE poubelle
+			if poubelle(1:1) = "o" or "O" then
+##				deleterow nomform gat_2_1_1
+				move 131  to no_mess
+				call "imprime_message_cbl" using no_mess
+##			        resume column gat_2_1_1 sigle_cours
+			else
+##				resume.
+
+##	}
+
+##	activate menuitem "insèrtach":
+##	{
+		move SPACES to  nom_champ
+		call 'inquirefrs' using 'field', nomform, NULL, 'name', nom_champ
+		if nom_champ not = "gat_2_1_1" then
+			move 68  to no_mess
+			call "imprime_message_cbl" using no_mess
+		else
+			call 'inquirefrs' using 'table', nomform, NULL, 'lastrow', dernlign
+##			insertrow nomform gat_2_1_1
+##                      resume column gat_2_1_1 sigle_cours
+		end-if.
+##	}
+
+
+##	activate menuitem "aide",frskey1:
+##	{
+		move spaces to nom_champ.
+		move SPACES to  nom_champ
+		call 'inquirefrs' using 'column', nomform, 'gat_2_1_1', 'name', nom_champ
+		if nom_champ = 'code_ens'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t enseignement"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+		if nom_champ = 'etat_cours'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t etat_du_crs"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+		if nom_champ = 'sigle_cours'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t cours"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+		if nom_champ = 'grp_cours'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t groupe_cours"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+		if nom_champ = 'code_attrib'
+			call "SYSTEM" USING "/ln/current/bin/startup/callapp.sh qbf -mretrieve -t attribution"
+			call "SYSTEM" USING "/ln/__ENV__/sources/refreshdisplay.sh"
+		else
+			move 95  to no_mess
+			call "imprime_message_cbl" using no_mess
+
+		end-if.
+##	}
+##	finalize()
+
+90_EXIT.
+	EXIT.
+
+100_DECHARGE_LES_TABLEFIELD.
+##	unloadtable nomform gat_2_1_1   (
+##					f_sigle_cours=sigle_cours,
+##					f_grp_cours=grp_cours,
+##					f_etat_cours=etat_cours,
+##					f_pourc_tache=pourc_tache,
+##					f_code_attrib=code_attrib,
+##					f_pourc_charg=pourc_charg,
+##					f_code_ens=code_ens,
+##					f_ses_ant_rep=ses_ant_rep,
+##					f_no_emp=no_emp,
+##					statut=_state)
+##	{
+
+	add 1 to rcount.
+	if statut = 1 or  = 3
+	    perform 22_retrieve_sta_ens thru 22_exit
+	    perform 76_revalide_code_ens thru 76_exit
+		if (f_sigle_cours = spaces) or (f_grp_cours = spaces) or
+			(f_no_emp = spaces) or (f_code_ens = spaces) or
+			(f_pourc_tache = 0.0 and regulier = 1) or
+			(f_code_attrib = spaces and charge_cours = 1 and
+			 f_no_session > "19882") or
+			(f_pourc_charg = 0.0 and charge_cours = 1 and f_etat_cours = "1") or
+			(f_etat_cours = spaces and charge_cours = 1)
+			then
+				move 1 to erreur
+##				abort
+##				endloop
+		end-if
+
+		if ((f_code_ens = 'B' or f_code_ens = 'C')   or
+		    (f_anc_code_ens = 'B'  and  f_code_ens = '1'))   and
+		    f_ses_ant_rep  = '   '
+		then
+				move 3 to erreur
+##				abort
+##				endloop
+		end-if
+
+		if f_code_sta_ens = "01" or = "02" or = "13" or = "14" or
+			      = "16" or = "17"
+		then
+			perform 172_tache_existe thru 172_exit
+		else
+			perform 173_charge_existe thru 173_exit
+		end-if
+		if erreur not = 0
+		then
+##			abort
+##			endloop
+		end-if
+
+##		append to donne(
+##			no_dept=f_no_dept,
+##			no_session=f_no_session,
+##			sigle_cours=f_sigle_cours,
+##			grp_cours=f_grp_cours,
+##			etat_cours=f_etat_cours,
+##			pourc_tache=f_pourc_tache,
+##			code_attrib=f_code_attrib,
+##			pourc_charg=f_pourc_charg,
+##			code_ens=f_code_ens,
+##			ses_ant_rep=f_ses_ant_rep,
+##			no_emp=f_no_emp,
+##			no_cont = '')
+
+*>**Mettre à jour la table CLASSIFICATION_CC **
+		if (f_code_sta_ens = "05" or = "06" or = "18" or = "21" )
+		   AND (f_code_ens = '4' OR '9')
+		then
+			MOVE "A" TO IND_MAJ
+			move  f_pourc_charg to ff_pourc_charg
+			perform 175_MODIFER_CLASSIFICATION THRU 175_EXIT
+		END-IF
+	end-if.
+##	}
+100_EXIT.     exit.
+
+
+110_CHERCHE_DANS_ACTIVITES_CC.
+	move spaces to f_pnt_trim  f_pnt_tach .
+##	retrieve(f_sigle_cours=activites_cc.sigle_act_cc,
+##		 f_pnt_trim = activites_cc.point_ses,
+##		 f_pnt_tach = activites_cc.point_tach)
+##	   where
+##		activites_cc.no_dept = f_no_dept   and
+##		activites_cc.sigle_act_cc = f_sigle_cours
+
+##	inquire_equel(rcount2=rowcount)
+	if rcount2 = 1  and
+	   (f_sigle_cours(2:6) = "PERFEC"  or   f_sigle_cours(2:6) = "ACTSYN")
+	then
+		move 2 to rcount2
+	end-if.
+110_EXIT.     EXIT.
+
+
+120_VERIF_SIG_GRP_EMP.
+##	retrieve(f_sigle_cours=activites_cc.sigle_act_cc)
+##	   where
+##		activites_cc.no_dept = f_no_dept   and
+##		activites_cc.sigle_act_cc = f_sigle_cours
+
+##	inquire_equel(rcount2=rowcount)
+	if rcount2 = 1  and
+	   (f_sigle_cours(2:6) = "PERFEC"  or   f_sigle_cours(2:6) = "ACTSYN")
+	then
+		move 2 to rcount2
+	end-if.
+120_EXIT.     EXIT.
+
+
+121_TRAIT_POURC.
+	move 0 to rcount
+	perform 110_cherche_dans_activites_cc thru 110_exit
+	if rcount2  = 1   then
+		go to 121_exit
+	end-if
+	if f_pourc_tache = 0.0 and f_fact_ratio_s = 0.0  and
+	   f_ind_niveau not = "B" and f_ind_niveau not = "C"  and
+	   f_ind_niveau not = "N"
+	then
+			move 22 to no_mess
+			go to 121_exit
+	end-if.
+
+##	retrieve (f_tache_donne = sum(donne.pourc_tache
+##		where
+##			donne.sigle_cours = f_sigle_cours and
+##			donne.grp_cours = f_grp_cours and
+##			donne.no_session = f_no_session  and
+##			(donne.etat_cours = "1"  or  donne.etat_cours = " ") and
+##			(donne.no_emp != f_no_emp or
+##	  (donne.no_emp = f_no_emp  and donne.code_ens != f_anc_code_ens)) ))
+
+##	retrieve (f_charg_donne = sum(donne.pourc_charg
+##		where
+##			donne.sigle_cours = f_sigle_cours and
+##			donne.grp_cours = f_grp_cours and
+##			donne.no_session = f_no_session  and
+##			(donne.etat_cours = "1"  or  donne.etat_cours = " ") and
+##			(donne.no_emp != f_no_emp or
+##	  (donne.no_emp = f_no_emp  and donne.code_ens != f_anc_code_ens)) ))
+
+##	retrieve (f_tache_contrat = sum(contrat.pourc_tache
+##		where
+##			contrat.sigle_cours = f_sigle_cours and
+##			contrat.grp_cours = f_grp_cours and
+##			contrat.no_session = f_no_session  and
+##			(contrat.phase = "P" or contrat.phase = "V")  and
+##		   (contrat.etat_cours = "1"  or contrat.etat_cours = " ") ))
+
+##	retrieve(w_pourc_global=view_get_limite_valeur_cours.limitevaleur)
+##	where view_get_limite_valeur_cours.sigle_cours = f_sigle_cours
+
+	compute w_pourc_tot =
+	 	     w_pourc + f_tache_donne + f_charg_donne + f_tache_contrat .
+	move w_pourc_global to ww_pourc_global.
+	move w_pourc_tot  to ww_pourc_tot.
+
+	if ww_pourc_tot  >  ww_pourc_global
+	then
+			move 4 to no_mess
+	end-if.
+121_EXIT.     EXIT.
+
+
+
+122_TRAIT_OFFRE_CRS_GR.
+##	retrieve (f_ind_superv=OFFRE_CRS_GR.ind_superv,
+##		  f_ind_niveau = OFFRE_CRS_GR.ind_niveau,
+##		  f_fact_ratio_s = OFFRE_CRS_GR.fact_ratio_s,
+##		  f_code_sta_offre=OFFRE_CRS_GR.code_sta_offre)
+##		where
+##			offre_crs_gr.no_session=f_no_session and
+##			offre_crs_gr.sigle_cours=f_sigle_cours and
+##			offre_crs_gr.grp_cours=f_grp_cours
+122_EXIT.     EXIT.
+
+
+123_TRAIT_ANC_NOM.
+##		retrieve (f_nom_emp= employe.nom_emp,
+##			  f_prenom_emp=employe.prenom_emp)
+##			where
+##			  employe.no_emp= f_anc_no_emp
+##		putrow nomform gat_2_1_1(nom_emp=f_nom_emp,
+##					 prenom_emp=f_prenom_emp).
+123_EXIT.     EXIT.
+
+
+124_TRAIT_COURS.
+		move 0.0 to f_nb_credits.
+##		retrieve (f_sigle_cours = cours.sigle_cours,
+##			  f_nb_credits = cours.nb_credits)
+##		  where   cours.no_dept = f_no_dept  and
+##		   	  cours.sigle_cours = f_sigle_cours.
+124_EXIT.     EXIT.
+
+
+172_TACHE_EXISTE.
+	move 0 to erreur.
+##	retrieve (rcount2=count(donne.sigle_cours
+##		where
+##			donne.no_session=f_no_session and
+##			donne.no_emp=f_no_emp  and
+##			donne.sigle_cours=f_sigle_cours and
+##			donne.grp_cours=f_grp_cours and
+##			donne.code_ens=f_code_ens))
+	if rcount2  > 0
+	then
+		move 2 to erreur
+	end-if.
+172_EXIT.   EXIT.
+
+
+173_CHARGE_EXISTE.
+	move 0 to erreur.
+##	retrieve (rcount2=count(donne.sigle_cours
+##		where
+##			donne.no_session=f_no_session and
+##			donne.no_emp=f_no_emp  and
+##			donne.sigle_cours=f_sigle_cours and
+##			donne.grp_cours=f_grp_cours))
+	if rcount2  > 0
+	then
+		move 2 to erreur
+	end-if.
+173_EXIT.   EXIT.
+
+
+175_MODIFER_CLASSIFICATION.
+
+	if f_no_session >= "20183"
+	then
+		go to 175_exit
+	end-if.
+
+	move 0 to cpt_contrat.
+	move  0.00 to f_new_pnt f_old_pnt .
+	move  0.00 to ff_pnt_trim  f_new_pnt_session  f_new_pnt_session_tache.
+	move  0.00 to f_old_pnt_session  f_old_pnt_session_tache.
+	move spaces to f_pnt_trim f_pnt_tach f_old_cl_ech f_new_classe_echelon.
+
+	perform 110_cherche_dans_activites_cc thru 110_exit.
+	if rcount2 = 1   then
+	   if f_pnt_trim  not = "N"   then
+		perform 176_cherche_contrat thru 176_exit
+		if cpt_contrat < 0 or = 0 then
+			move  1.00 to ff_pnt_trim
+		else
+			move 0 to cpt_contrat
+		end-if
+	   end-if
+
+	   if f_pnt_tach  = "N"   then
+		move  0.00 to ff_pourc_charg
+	   end-if
+
+	else
+##	      	message "** Aucun pointage de modifier **"
+##	      	sleep 2
+	      	go to 175_exit
+	end-if.
+
+	move 0 to f_old_pnt cpt_exist.
+##      retrieve (f_old_cl_ech = classification_cc_archive.classe_echelon,
+##		  f_old_pnt_session_tache = classification_cc_archive.pnt_session_tache,
+##                f_old_pnt_session = classification_cc_archive.pnt_session,
+##                f_old_pnt = classification_cc_archive.pnt)
+##                 where
+##                 classification_cc_archive.no_emp = f_no_emp.
+##	inquire_equel(cpt_exist =rowcount).
+
+        move spaces to f_code_dip .
+##	retrieve (f_code_dip=possede.code_dip )
+##              where
+##                      possede.no_emp=f_no_emp and
+##                      possede.dat_cert != ''
+##                      sort by #f_code_dip:a
+	perform 80_RIEN.
+
+	if ind_maj = 'E' and f_old_cl_ech = ' ' and cpt_exist = 0  then
+            move spaces to f_mess
+	    move f_old_pnt to w_old_p
+	    string "**Ancien échelon: " delimited by size,
+                f_old_cl_ech delimited by size,
+" ** pointage: """ delimited by size,
+                w_old_p delimited by size
+""" ** AUCUNE MODIFICATION **" delimited by size
+		into f_mess
+##	    message f_mess
+##	    sleep 3
+		go to 175_exit
+	end-if.
+
+        if f_old_cl_ech = ' ' and cpt_exist = 0
+        then
+	   if f_code_dip(1:1)  not = '3'  or f_code_dip(1:1) not = '4'   then
+		move 'B01' to ff_classe_echelon
+
+	   else
+		if  f_code_dip(1:1) = '3'   then
+			move 'M01' to ff_classe_echelon
+	   	else
+			move 'D01' to ff_classe_echelon
+		end-if
+	   end-if
+
+	   move ff_classe_echelon to f_new_classe_echelon
+	   compute f_new_pnt = ff_pourc_charg + ff_pnt_trim
+##         append to classification_cc_archive(
+##                      no_emp=f_no_emp,
+##                      classe_echelon = ff_classe_echelon ,
+##                      pnt_session_tache = ff_pourc_charg,
+##                      pnt_session = ff_pnt_trim ,
+##                      pnt = ff_pourc_charg + ff_pnt_trim,
+##			date_maj=f_dat_maj ,code_usager=f_code_usager)
+
+            move spaces to f_mess
+	   move f_old_pnt to w_old_p
+	   move f_new_pnt to w_new_p
+
+	    string "**Anc. échel.: " delimited by size,
+                f_old_cl_ech delimited by size,
+" /pointage: """ delimited by size,
+                w_old_p delimited by size
+""" **Nouv. échel.: " delimited by size,
+                f_new_classe_echelon delimited by size,
+" /pointage: """ delimited by size,
+                w_new_p delimited by size
+""" " delimited by size
+into f_mess
+##	    message f_mess
+##	    sleep 3
+
+	    go to 175_exit
+	end-if.
+
+	if ind_maj = 'E'
+	then
+		move f_old_cl_ech to f_new_classe_echelon
+		subtract ff_pourc_charg from f_old_pnt_session_tache
+			giving f_new_pnt_session_tache
+
+		if cpt_contrat = 0 and ff_pnt_trim = 1.00   then
+			subtract ff_pnt_trim from f_old_pnt_session
+				giving f_new_pnt_session
+		else
+			move f_old_pnt_session to f_new_pnt_session
+		end-if
+	end-if.
+
+	if ind_maj not = 'E'
+	then
+	    move f_old_cl_ech to f_new_classe_echelon
+
+            if f_anc_pourc_charg not = ff_pourc_charg   then
+              if (f_anc_pourc_charg = 0.000 and ff_pourc_charg > 0.000)  then
+                compute f_new_pnt_session_tache =
+                        ff_pourc_charg + f_old_pnt_session_tache
+              else
+                subtract f_anc_pourc_charg from f_old_pnt_session_tache
+                        giving f_new_pnt_session_tache
+                compute f_new_pnt_session_tache =
+                        ff_pourc_charg + f_new_pnt_session_tache
+              end-if
+            end-if
+
+	    if cpt_contrat = 0 and ff_pnt_trim = 1.00   then
+		compute f_new_pnt_session = ff_pnt_trim + f_old_pnt_session
+	    else
+		compute f_new_pnt_session = f_old_pnt_session
+	    end-if
+	end-if.
+
+	compute f_new_pnt = f_new_pnt_session + f_new_pnt_session_tache .
+	PERFORM 177_NEW_CLASSE_ECHELON THRU 177_EXIT.
+
+##	replace classification_cc_archive(classe_echelon=f_new_classe_echelon,
+##			pnt_session_tache = f_new_pnt_session_tache ,
+##			pnt_session = f_new_pnt_session,
+##			pnt = f_new_pnt,
+##			date_maj=f_dat_maj ,code_usager=f_code_usager)
+##              where
+##                      classification_cc_archive.no_emp = f_no_emp.
+
+	move spaces to f_mess
+	move f_old_pnt to w_old_p
+	move f_new_pnt to w_new_p.
+
+	    string "**Anc. échel.: " delimited by size,
+                f_old_cl_ech delimited by size,
+" /pointage: """ delimited by size,
+                w_old_p delimited by size
+""" **Nouv. échel.: " delimited by size,
+                f_new_classe_echelon delimited by size,
+" /pointage: """ delimited by size,
+                w_new_p delimited by size
+""" " delimited by size
+into f_mess .
+##	    message f_mess
+##	    sleep 3
+175_EXIT.   EXIT.
+
+
+176_CHERCHE_CONTRAT.
+##	retrieve (cpt_contrat =count(contrat.sigle_cours
+##		   where  contrat.no_emp = f_no_emp  and
+##			 contrat.no_session = f_no_session and
+##			 contrat.sigle_cours  != f_sigle_cours and
+##			 (cours.sigle_cours = contrat.sigle_cours)
+##		 ))
+	perform 80_RIEN.
+
+	if cpt_contrat > 0  then
+		go to 176_exit
+	end-if.
+
+##	retrieve (cpt_contrat =count(contrat.sigle_cours
+##		   where  contrat.no_emp = f_no_emp  and
+##			 contrat.no_session = f_no_session and
+##			 contrat.sigle_cours != f_sigle_cours and
+##			 (activites_cc.sigle_act_cc = contrat.sigle_cours
+##			      and activites_cc.point_ses != 'N')
+##		 ))
+
+	if cpt_contrat > 0  then
+		go to 176_exit
+	end-if.
+
+##	   retrieve (cpt_contrat =count(contrat.sigle_cours
+##		   where  contrat.no_emp = f_no_emp  and
+##			 contrat.no_session = f_no_session and
+##			 contrat.sigle_cours != f_sigle_cours and
+##			 (activites_ss.sigle_act_ss = contrat.sigle_cours
+##			      and activites_ss.point_ses != 'N')
+##		 ))
+176_EXIT.   EXIT.
+
+
+177_NEW_CLASSE_ECHELON.
+	move spaces to f_nouv_classe_echelon.
+##      retrieve (f_nouv_classe_echelon = salaire_cc.classe_echelon)
+##       where  salaire_cc.no_session = f_no_session
+##	  and left(salaire_cc.classe_echelon,1) = left(f_new_classe_echelon,1)
+##	  and (f_new_pnt >= salaire_cc.pnt_min )
+##	  and (f_new_pnt <= salaire_cc.pnt_max ) .
+
+	if f_nouv_classe_echelon  not = '   ' and
+	   f_nouv_classe_echelon  not = f_new_classe_echelon
+	then
+		move f_nouv_classe_echelon to f_new_classe_echelon
+	end-if.
+177_EXIT.   EXIT.
+
+

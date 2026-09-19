@@ -1,0 +1,292 @@
+<?
+/***********************************************************************************
+
+	Cette page permet de faire la récupération des encadrements, i.e. utiliser
+	des encadrements de mémoire comme tâche normale, d'appoint ou fonds de recherche.
+	Les encadrements de source 2 peuvent être récupérés en tâche normale ou appoint
+	alors que ceux de source 3 peuvent être récupérés en tâche normale ou fonds
+	de recherche. La récupération peut être partielle ou complète.
+	
+	Auteur: S.L.
+	
+	modifié le: 
+	
+	23-07-03  N.P. standardisation
+	03-02-04  S.L. Modification de l'affichage pour ne présenter qu'une ligne par
+					encadrement au lieu de 2 et ains éliminer les problèmes
+					de mises à jour (récupérations simultanées)
+	01-11-04  S.L. Bug dû au float sur le champ pourc_tache
+	13-03-06  S.L. Bug dans la façon de traiter les récupérations non officialisées
+					dans d'autres trimestres que celui dans lequel on récupère.
+	08-06-06  S.L. Bug dans la façon de compter le nombre de lignes à traiter.
+	03-03-09  S.L. Ajout des récupération en fonds de développement.
+			
+***********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//titre et lien de la page
+$titrePage="Entrée des encadrements de mémoires";
+
+//Page imprimable
+$pageAImprimer=false;
+
+// Inclure le header
+include($header);
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+//fonction javascript*************************************************
+?>
+<script>
+function valideForme(nbEnc) {
+
+   for (var i = 0; i<nbEnc; i++){
+	indice=13*i;
+	if (document.Form1.elements[indice+11].value != '' ) {
+		if (document.Form1.elements[indice+11].value  > document.Form1.elements[indice+5].value) {
+			alert("Pourcentage de récupération invalide sur la ligne "+(i+1));
+			return false;
+		};
+	}
+   }
+
+   document.Form1.action="validerecupencadrem.html";
+   document.Form1.submit();
+   fenetreAttente();
+}
+</script>
+
+<?
+/*	On vérifie si c'est un usager privilégié	*/
+
+if(substr(strtolower($_SESSION["matricule"]),0,5) == 'g031g' or
+	 substr(strtolower($_SESSION["matricule"]),0,5) == 'g031z')
+	 $peutToutFaire=true;
+else $peutToutFaire=false;
+
+/*	On va chercher le nom du prof.	*/
+$sql = "select no_emp,nom_emp,prenom_emp from employe  
+	where no_emp = '". $_REQUEST["select8"]."'";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant() ) {
+	$noEmp = $sigare->Record["no_emp"];
+	$nomEmp = $sigare->Record["nom_emp"];
+	$prenomEmp = $sigare->Record["prenom_emp"];
+};
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16); 
+$t1 = "tt_t_1" . $maintenant;
+
+/* 	On va créer une table contenant tous les encadrements restant */ 
+$sql = "declare global temporary table session.$t1 as 
+	select e.*,no_session_recup='     ',float4(0.0) as pourc_recup,flag_off=' ',code_ens=' '
+	 from encadrement_restant e 
+	 where e.no_emp = '". $_REQUEST["select8"]."'
+	 and no_session <= '".$_REQUEST["session"]."'
+	 on commit preserve rows
+     	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On ajoute la session de récupération, le pourcentage de récupération à la table */
+$sql = "update session.$t1 t1 from entree_encadrement e
+	set no_session_recup=e.no_session_recup,
+	pourc_recup=e.pourc_recup,flag_off=e.flag_off,code_ens=e.code_ens
+	where t1.no_emp = e.no_emp and
+	t1.cdperm = e.cdperm and
+	t1.nom_etud = e.nom_etud and
+	t1.prenom_etud = e.prenom_etud and
+	t1.code_prog = e.code_prog and
+	t1.code_encadrement = e.code_encadrement and
+	decimal(t1.pourc_tache,5,3) = decimal(e.pourc_tache,5,3) and
+	t1.type_encadrement = e.type_encadrement and
+	t1.no_session = e.no_session and 
+	t1.source = e.source and e.flag_off = '0'";
+$sigare->executeSql($sql);
+
+
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+
+$trimestre=$saisons[strpos($sequence,substr($_REQUEST["session"],4,5))]. " " . substr($_REQUEST["session"],0,4);
+echo "     <p align=center><B>".$trimestre . "</B></p><BR><BR>\n";
+echo "     <p align=left><B>Encadrements de m&eacute;moires</B> de $noEmp $prenomEmp $nomEmp</p><BR>\n";
+?>
+     <FORM NAME="Form1" ACTION="validerecupencadrem.html" METHOD="POST" >
+	<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+	  <TR>
+	    <TH ALIGN="CENTER">Code Perm.</TH>
+	    <TH ALIGN="CENTER">Nom</TH>
+	    <TH ALIGN="CENTER">Pr&eacute;nom</TH>
+	    <TH ALIGN="CENTER">Prog.</TH>
+	    <TH ALIGN="CENTER">Encadrement</TH>
+	    <TH ALIGN="CENTER">%</TH>
+	    <TH ALIGN="CENTER">Type</TH>
+	    <TH ALIGN="CENTER">Src</TH>
+	    <TH ALIGN="CENTER">Trim.</TH>
+	    <TH ALIGN="CENTER">T&acirc;che</TH>
+	    <TH ALIGN="CENTER">% r&eacute;cup.</TH>
+	    <TH ALIGN="CENTER">Statut</TH>
+	  </TR>
+<?
+
+/*	On crée un tableau contenant les codes d'encadrement */
+$sql = "select * from code_encadrement order by code_encadrement";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$tableEnc[$sigare->Record["code_encadrement"]]=$sigare->Record["desc_code_encadre"];
+}
+/*	On crée un tableau contenant les types d'encadrement */
+$sql = "select * from type_encadrement order by type_encadrement";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$tableType[$sigare->Record["type_encadrement"]]=$sigare->Record["desc_type_encadre"];
+}
+$tableEns=array('1'=>'normale','3'=>'appoint','R'=>'Fonds recherche','7'=>'Fonds Développement');
+$tableStatut=array(' '=>'non utilisé','0'=>'Non officialisé','2'=>'officiel');
+
+/*	On lit la table créée auparavant et on affiche les encadrements restant
+
+	Les variables du formulaire se nomment enc[indice][1 à 13]		*/
+	
+$sql = "select * from session.$t1 order by no_session,nom_etud,prenom_etud,
+	type_encadrement,pourc_tache";
+$sigare->executeSql($sql);
+$nbEncad=0;
+//$occAvant="";
+while ($sigare->recordSuivant()) {
+	$cdperm = trim($sigare->Record["cdperm"]);
+	$nomEtud = $sigare->Record["nom_etud"];
+	$prenomEtud = $sigare->Record["prenom_etud"];
+	$codeProg = $sigare->Record["code_prog"];
+	$codeEncadrement = $sigare->Record["code_encadrement"];
+	$pourcTache = number_format($sigare->Record["pourc_tache"],3);
+	$typeEncadrement = $sigare->Record["type_encadrement"];
+	$source = $sigare->Record["source"];
+	$noSession = $sigare->Record["no_session"];
+	$noSessionRecup = $sigare->Record["no_session_recup"];
+	$pourcRecup = number_format($sigare->Record["pourc_recup"],3);
+	$flagOff = $sigare->Record["flag_off"];
+	$codeEns = $sigare->Record["code_ens"];
+
+	if ($noSessionRecup != $_REQUEST["session"] and $noSessionRecup != '     ') $flagBonTrim=false; else $flagBonTrim = true;
+	echo '
+	  <TR>
+	    <TD>'.(($cdperm != '')?$cdperm:"&nbsp;").'</TD>'.
+		(($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][1]" value="'.$cdperm.'">':'').		
+	    '<TD>'.$nomEtud.'</TD>'.
+		(($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][2]" value="'.$nomEtud.'">':'').
+	    '<TD>'.$prenomEtud.'</TD>'.
+		(($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][3]" value="'.$prenomEtud.'">':'').
+	    '<TD>'.$codeProg.'</TD>'.
+		(($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][4]" value="'.$codeProg.'">':'').
+	    '<TD>'.$tableEnc[$codeEncadrement].'</TD>'.
+		(($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][5]" value="'.$codeEncadrement.'">':'').
+	    '<TD>'.$pourcTache.'</TD>'.
+		(($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][6]" value='.$pourcTache.'>':'').
+	    '<TD>'.$tableType[$typeEncadrement].'</TD>'.
+		(($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][7]" value="'.$typeEncadrement.'">':'').
+	    '<TD>'.$source.'</TD>'.
+		(($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][8]" value="'.$source.'">':'').
+	    '<TD>'.$noSession.'</TD>'.
+		(($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][9]" value="'.$noSession.'">':'');
+
+	if ($flagBonTrim){	
+		if ($source == '2') 
+			echo '
+		    <TD><select name="enc['.$nbEncad.'][10]">
+				<option value="1" '.(($codeEns=="1")?"selected":"").'>normale
+				<option value="3" '.(($codeEns=="3")?"selected":"").'>appoint
+				<option value="7" '.(($codeEns=="7")?"selected":"").'>payée en donation
+				<option value="V" '.(($codeEns=="V")?"selected":"").'>Correction Banque
+				<option value="L" '.(($codeEns=="L")?"selected":"").'>Clause 23.15
+			</select></TD>';
+		elseif ($source == '3')
+		    if ($peutToutFaire)
+				echo '
+		    <TD><select name="enc['.$nbEncad.'][10]">
+				<option value="1" '.(($codeEns=="1")?"selected":"").'>normale
+				<option value="R" '.(($codeEns=="R")?"selected":"").'>Fonds recherche
+				<option value="7" '.(($codeEns=="7")?"selected":"").'>payée en donation
+				<option value="V" '.(($codeEns=="V")?"selected":"").'>Correction Banque
+				<option value="L" '.(($codeEns=="L")?"selected":"").'>Clause 23.15
+			</select></TD>';
+		    else
+		        echo '
+		    <TD>normale</TD><input type=hidden name="enc['.$nbEncad.'][10]" value="1">';
+	} else 
+		echo '<TD>'.$tableEns[$codeEns].'('.$noSessionRecup.')</TD>'	;
+	echo (($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][11]" value="'.$_REQUEST["session"].'">':'').
+	    (($flagBonTrim)?'<TD><input name="enc['.$nbEncad.'][12]" value="'.(($pourcRecup != 0.0)?$pourcRecup:"").'" size=5 ></TD>':
+	    '<TD>'.$pourcRecup.'</TD>').
+	    '<TD>'.$tableStatut[$flagOff].'</TD>'.
+		(($flagBonTrim)?'<input type=hidden name="enc['.$nbEncad.'][13]" value="'.$flagOff.'">':'').
+	  '</TR>
+	  ';
+	if ($flagBonTrim) $nbEncad++;
+}
+echo '
+	  <TR>
+	</table>';
+
+
+echo '   
+     <INPUT TYPE="hidden" NAME="session1" VALUE="'.$_REQUEST["session"].'" >
+     <INPUT TYPE="hidden" NAME="noDept1" VALUE="'.$_REQUEST["noDept"].'" >
+     <INPUT TYPE="hidden" NAME="noEmp" VALUE="'.$_REQUEST["select8"].'" >
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="CENTER" WIDTH="50%">
+	     <INPUT TYPE="BUTTON" NAME="Submit1" VALUE="Enregistrer" ONCLICK="valideForme('.$nbEncad.');">
+	     <BR><b>Important! Ne cliquez qu\'une fois pour enregistrer vos modifications.</b></TD>
+	  </TR>
+	</TABLE>
+     </form>
+	<TABLE BORDER="0" WIDTH="100%" ALIGN="CENTER">
+	  <TR>
+	    <TD ALIGN="CENTER" >
+	     <A href="entree_taches.html?noDept='.$_REQUEST["noDept"].'&session='.$_REQUEST["session"].'">Retour</A></TD>
+	  </TR>
+	</TABLE>
+	';
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+?>

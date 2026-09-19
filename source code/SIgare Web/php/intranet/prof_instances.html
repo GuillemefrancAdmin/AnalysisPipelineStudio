@@ -1,0 +1,268 @@
+<?php
+/******************************************************************************
+
+	Cette page permet d'afficher la liste des professeurs pouvant voter pour la 
+	désignation de membres aux instances de l¹Université du Québec.
+	
+	Auteur: S.L. 
+		06-03-07
+	
+	modifié le:
+
+    15-08-05 M.L. Bug de date ingres
+	11-04-07 S.L. Bug dans la vérification du trimestre passé en paramètre
+	29-02-08 S.L. Bug pour les dégagements
+	09-11-10 S.L. On ne sélectionne plus les code_sta_ens = '16' (prêts de service)
+						  
+		
+******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("./config/config.php");
+
+//classe AD
+include($c_ldap);
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//titre et lien de la page
+$titrePage="Liste des professeurs pouvant voter pour la 
+	désignation de membres aux instances de l¹Université du Québec";
+
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16);
+//lien version imprimable
+$page = "ass_taches/prof_instances.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?php
+include($header);
+?>¬<?php
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+$nomFich='Fichiers/'.$_SESSION["xyc"].$maintenant.'profs_votants.xls';
+/*	Ouverture du fichier */
+if(!$fich= fopen($path_app.$nomFich,"w")) {
+	$url=$erreur_fichier;
+	include ($ferme_base);
+	header("Location: $url");
+	exit;
+}
+
+
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+
+/*	On va chercher la session d'affichage de l'horaire */
+$sql = "SELECT session_aff_hor  FROM parametres_divers";
+$sigare->executeSql($sql);
+while ($sigare->recordSuivant()) {
+	$sessionAffichage= $sigare->Record["session_aff_hor"];
+};
+
+/*	Si aucune session n'a été fournie en paramètre, ce sera la session d'affichage
+courante 	*/
+if (strtolower($_REQUEST["session"]) != "trimestre") { /* on a reçu une session en paramètre */
+	$sessionParam = $_REQUEST["session"];
+} else {	
+	$sessionParam = $sessionAffichage;
+};
+
+if (substr($sessionAffichage,-1) == '1') {
+	$sessionTest = $sessionAffichage - 8;
+} else {
+	$sessionTest = $sessionAffichage - 1;
+};	          
+?>
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l'enseignement
+         le <B><? echo $momentCreOffre ?></B>			
+     </FONT>
+    </TD>
+  </TR>
+</TABLE>
+°<FORM name="Form6" action="prof_instances.html" method=post onsubmit="fenetreAttente();">
+<TABLE BORDER="0" WIDTH="100%">
+  <TR>
+    <TD ALIGN="CENTER" WIDTH="100%">
+     <SELECT NAME="session" onchange="this.form.submit()">
+       <OPTION value="TRIMESTRE">TRIMESTRE
+
+<?php     
+$sessionSelect = (string) (((int) $sessionAffichage) - 100);
+
+$sql = "SELECT distinct no_session  FROM offre_crs_gr 
+	where code_sta_offre in ('O') and no_session >= '$sessionSelect' 
+	order by no_session desc";
+
+$i = 0;
+$sigare->executeSql($sql);
+
+while ($sigare->recordSuivant() ){
+	$no_session = $sigare->Record["no_session"];
+  	 echo "      <OPTION value=\"$no_session\" ".(($no_session == $sessionParam)?"selected":"") .">" . $saisons[strpos($sequence,substr($no_session,4,5))] . " " . substr($no_session, 0,4) . "\n";
+	$i++;
+};
+?>
+      </OPTION>
+     </SELECT>
+    </TD>
+    </TR>
+    </TABLE>
+<?php
+
+$dateDepart = array("1" => "0430","2" => "0831","3"=>"1231");
+//echo "<p align=center>".((ereg('MSIE',$HTTP_USER_AGENT))?"<FONT SIZE = 5>":"").
+echo "<p align=center><FONT SIZE = 4>Liste des professeurs pouvant voter sur la désignation de membres aux instances de l'Université du Québec
+     <br><a href=\"".$url_app.$nomFich."\">Fichier</a></font></p>\n";;
+echo  '
+<TABLE BORDER="2" WIDTH="100%" CELLPADDING="5">
+  <TR>
+    <TH ALIGN="CENTER">Adresse de courrier électronique</TH>
+    <TH ALIGN="CENTER">Nom </TH>
+    <TH ALIGN="CENTER">Prénom </TH>
+  </TR>';
+
+$ind = 0;
+ 	
+//connection au serveur ActiveDirectory
+$ad = new ClassAD($conf["ad"]["domain"],$conf["ad"]["container"]);
+	
+if(!$ad->connexion($conf["ad"]["user"],$conf["ad"]["pwd"])) //echec connexion
+{	
+	$ad->deconnexion();
+	include($ferme_base);
+	exit;
+}
+
+$attribut = array("samaccountname","sn","givenname","mail");
+
+$filtreRech="(|";
+$debut = true;
+
+/*	Les professeurs sélectionnés:
+
+	Cadres: 			NON		code_degage in (310','311','312',360')
+	Congé sans solde:	NON 	code_degage = 900
+	Perfectionnement:	OUI		code_degage = 700
+	Congé de maladie:	OUI		code_degage = 950
+	CSST:				OUI		Le seul actuellement: Paul Lussier
+	Démission (litige): NON		dat_depart = ' '
+	Prêt de service:	OUI (sauf ceux provenant des commissions scolaires)
+								code_sta_ens = '16' and adr_emp_1 not like '%C.S%' and 
+								adr_emp_1 not like '%SCOL%'
+	Retraité:			NON		dat_depart != ' ' and dat_depart < la fin du trimestre)
+	Professeurs à t.p.: OUI		code_sta_ens in ('01','02','13','14','15','17') and 	
+								(dat_depart = ' ' ou (dat_depart != ' ' and dat_depart > la fin du trimestre))
+*/
+
+$sql = "select no_emp,nom_emp,prenom_emp,uid
+			from employe 
+			where code_sta_ens in ('01','02','13','14','15','17') 
+			and (dat_depart = ' ' or (dat_depart != ' ' and dat_depart > '".$dateDepart[substr($sessionParam,4,1)].substr($sessionParam,2,2)."')) 
+			and no_emp not in (select no_emp from est_degage where
+			no_session = '$sessionParam' and code_degage in ('310','311','312','360','900')
+			) and uid != ' '
+			order by nom_emp,prenom_emp";
+
+$sigare->executeSql($sql);
+while ($sigare->RecordSuivant()) {
+	$filtreRech .= "(samaccountname=" . strtolower(trim($sigare->Record["uid"])).")";
+	
+}
+
+$filtreRech .= ")";
+
+$information = $ad->findByFilter("", $filtreRech, $attribut);
+
+
+for ($i=0; $i< count($information); $i++) {
+	
+		
+			$indice=utf8_decode($information[$i]["samaccountname"][0]);		
+			$tableDon[$indice]["courrier"]=$information[$i]["mail"][0];
+			$tableDon[$indice]["uid"]=$information[$i]["samaccountname"][0];
+			/*echo "<script type='text/javascript'>alert('$tableDon[$indice]["UID"]');</script>";*/
+			$tableDon[$indice]["nomemp"]=utf8_decode($information[$i]["sn"][0]);
+			$tableDon[$indice]["prenomemp"]=utf8_decode($information[$i]["givenname"][0]);
+			$tableDon[$indice]["prenomnom"]=utf8_decode($information[$i]["givenname"][0])." ".utf8_decode($information[$i]["sn"][0]);
+		
+}		
+
+ksort($tableDon);
+reset($tableDon);
+
+foreach ($tableDon as $cle => $valeur1) {
+	foreach ($valeur1 as $cle2 => $valeur) {	
+		$$cle2=$valeur;
+	
+	}
+	echo '
+	      <TR>
+	        <TD>'.((trim($courrier)!='')?$courrier:"&nbsp;").'</TD>
+	        <TD>'.$nomemp.'</TD>
+	        <TD>'.$prenomemp.'</TD>
+	      </TR>';
+	$rec=((trim($courrier)!='')?"$courrier	":"	")."$nomemp	$prenomemp\n";
+	fwrite($fich,$rec);
+};
+fclose($fich);
+
+//deconnexion ActiveDirectory				
+$ad->deconnexion();
+?>     
+     
+</TABLE>
+<?php
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

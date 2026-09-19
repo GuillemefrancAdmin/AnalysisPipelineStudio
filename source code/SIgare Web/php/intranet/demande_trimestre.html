@@ -1,0 +1,241 @@
+<?
+/***********************************************************************************************************************
+	Cette page est utilisée pour l'analyse de la banque d'anticipations et 
+	la banque d'encadrement des professeurs. Elle permet de demander un trimestre
+	d'été qui servira à déterminer pour quelle année académique on veut faire
+	l'analyse. De plus, elle fera l'appel de la page d'analyse voulue selon
+	le paramètre reçu:
+		analyse = enc -> État de la banque d'encadrements
+		analyse = ant -> État de la banque d'anticipations
+		analyse = pcc -> Profil des chargés de cours
+		analyse = rta -> Rapport sur les tâches d'enseignement
+		analyse = s31 -> Statistiques sur les professeurs pour le rectorat (Dans ce cas-ci on demande
+							une année.
+		analyse = rtf -> Rapport sur les activités d'enseignement pour le service des ressources financières
+		analyse = spc -> Répartition de la charge d'enseignement pour une année
+		analyse = antsrf -> État de la banque d'anticipation pour le service des ressources financières ** ne sert plus **
+		analyse = encsrf -> État de la banque d'encadrement pour le service des ressources financières ** ne sert plus **
+		analyse = app -> Liste des tâches d'appoint hors-banque par département et trimestre.
+		analyse = chant1 -> Plan d'embauche (chantier 1)
+	
+	Auteur: S.L.	24-11-04
+	
+	Modifications:
+	
+	24-01-06 S.L. Ajout de l'appel à la page profil_charge_cc si analyse=pcc
+	20-02-06 S.L. Ajout de l'appel à la page rapport_taches_ens si analyse=rta
+	13-07-06 S.L. Ajout de l'appel à la page stat_profs_31_mai si analyse = s31
+	25-04-08 S.L. Pour la stat sur les profs pour le rectorat, on demande une date au lieu d'une année.
+	11-03-09 S.L. Ajout de l'initialisation de variables sessions pour l'option RTF (rapport sur les tâches
+					d'enseignement pour les finances
+	27-05-09 S.L. Ajout de l'option SPC ( Obtenir la répartition de la charge d'enseignement pour une année)
+	17-06-09 S.L. Ajout de l'option antsrf (État de la banque d'anticipation pour le service des ressources financières)
+	15-07-09 S.L. Ajout de l'option encsrf (État de la banque d'encadrement pour le service des ressources financières)
+	22-07-09 S.L. Enlever les deux options antsrf et encsrf parce que traités maintenant dans param_banque.html
+	23-07-09 S.L. Ajout de l'option app pour la liste des tâches d'appoint hors-banque par département et trimestre 	
+	13-02-11 S.L. Ajout de l'option chant1 pour le plan d'embauche (chantier 1)
+	
+************************************************************************************************************************/
+?>
+<HTML>
+<HEAD>
+	<TITLE><? echo $titrePage ?></TITLE>
+	
+	<LINK REL="StyleSheet" TYPE="text/css" HREF="<? echo $fic_css ?>">
+
+</HEAD>
+
+<?
+session_start();
+$_SESSION["affiche_tab1"]="";
+$_SESSION["affiche_tab2"]="";
+$_SESSION["affiche_tout"]="";
+
+if ($_GET["analyse"]=='s31') 
+	$laQuestion='Date pour laquelle vous désirez la statistique (JJ/MM/AAAA) (Ex. 31/05/2008)?';
+else 
+	$laQuestion="Trimestre d\'été de l\'année à analyser?";
+?>
+<BODY BGCOLOR="#FDFBDE" leftmargin=0 rightmargin=0 topmargin=0  onUnload="fermeFenetre();" onload="demande_trimestre('<?=$laQuestion?>','<? echo $_GET["analyse"]?>');"> 
+
+<SCRIPT>
+var fenetreAtt = null;
+var fenetreAtt_closed = false;
+
+function fenetreAttente() {
+   x = 170;
+   y = 45;
+   
+   if (screen) {
+   	y = (screen.availHeight - 200)/2;
+   	x = (screen.availWidth - 200)/2;
+   }
+   param = 'scrollbars=no,toolbar=no,resizable=no,menubar=no,status=no,width=200,height=200,screenX='+x+',screenY='+y+',top='+y+',left='+x;
+   fenetreAtt = window.open('<?=$attend;?>','Attente',param);
+   if (fenetreAtt_closed) {
+        fenetreAtt_closed = false;
+    }
+};
+
+function fermeFenetre() {
+ if (fenetreAtt != null) {
+        if (!fenetreAtt_closed) {
+            fenetreAtt_closed = true;
+            fenetreAtt.close();
+        }
+    }
+}
+/**
+ * Validation d'une date - courtoisie de SmartWebby.com (http://www.smartwebby.com/dhtml/)
+	La date doit être sous le format YYYY/MM/JJ	
+	Adaptée par Serge Lambert 22-04-08.
+ */ 
+
+var dtCh= "/";
+var minYear=1900;
+var maxYear=2100;
+
+function isInteger(s){
+	var i;
+    for (i = 0; i < s.length; i++){   
+        // Vérifie que le caractère courant est un nombre.
+        var c = s.charAt(i);
+        if (((c < "0") || (c > "9"))) return false;
+    }
+    // tous les caractères sont des nombres.
+    return true;
+}
+
+function stripCharsInBag(s, bag){
+	var i;
+    var returnString = "";
+    // On visite la chaîne caractère par caractère.
+    // Si le caractère n'est pas dans bag, on cumule dans returnString.
+    for (i = 0; i < s.length; i++){   
+        var c = s.charAt(i);
+        if (bag.indexOf(c) == -1) returnString += c;
+    }
+    return returnString;
+}
+
+function daysInFebruary (year){
+	// Février a 29 jours dans les années divisibles par 4,
+    // à l'exception des années de centenaire qui ne sont pas divisible aussi par 400.
+    return (((year % 4 == 0) && ( (!(year % 100 == 0)) || (year % 400 == 0))) ? 29 : 28 );
+}
+function DaysArray(n) {
+	for (var i = 1; i <= n; i++) {
+		this[i] = 31
+		if (i==4 || i==6 || i==9 || i==11) {this[i] = 30}
+		if (i==2) {this[i] = 29}
+   } 
+   return this
+}
+
+function isDate(dtStr){
+	var daysInMonth = DaysArray(12)
+	var pos1=dtStr.indexOf(dtCh)
+	var pos2=dtStr.indexOf(dtCh,pos1+1)
+	var strDay=dtStr.substring(0,pos1)
+	var strMonth=dtStr.substring(pos1+1,pos2)
+	var strYear=dtStr.substring(pos2+1)
+	strYr=strYear
+	if (strDay.charAt(0)=="0" && strDay.length>1) strDay=strDay.substring(1)
+	if (strMonth.charAt(0)=="0" && strMonth.length>1) strMonth=strMonth.substring(1)
+	for (var i = 1; i <= 3; i++) {
+		if (strYr.charAt(0)=="0" && strYr.length>1) strYr=strYr.substring(1)
+	}
+	month=parseInt(strMonth)
+	day=parseInt(strDay)
+	year=parseInt(strYr)
+	if (pos1==-1 || pos2==-1){
+		alert("La date doit être dans le format : jj/mm/yyyy")
+		return false
+	}
+	if (strMonth.length<1 || month<1 || month>12){
+		alert("S.v.p. entrez un mois valide.")
+		return false
+	}
+	if (strDay.length<1 || day<1 || day>31 || (month==2 && day>daysInFebruary(year)) || day > daysInMonth[month]){
+		alert("S.v.p. entrez un jour valide.")
+		return false
+	}
+	if (strYear.length != 4 || year==0 || year<minYear || year>maxYear){
+		alert("S.v.p. entrez une année à 4 chiffres entre "+minYear+" and "+maxYear)
+		return false
+	}
+	if (dtStr.indexOf(dtCh,pos2+1)!=-1 || isInteger(stripCharsInBag(dtStr, dtCh))==false){
+		alert("S.v.p. entrez un date valide.")
+		return false
+	}
+return true;
+}
+
+
+function demande_trimestre(question,option) {
+	session=prompt(question);
+	if (session == null){
+			document.history.back();
+	  	
+	} else {
+		if (session != ''){
+			if (option == 's31')
+			{
+				if (isDate(session)==false){
+					document.Form99.action='demande_trimestre.html?analyse=s31';
+					document.Form99.submit();
+				} else {
+					document.Form99.sessionEte.value=session;
+			 		document.Form99.action='analyses/stat_profs_31_mai.html';
+				 	document.Form99.submit();
+				 	fenetreAttente();
+				}		 		
+			} else {
+				if (!isNaN(session) && session > 19992 && session < 20992 
+					&& session.substring(4,5) == '2') 
+				{
+					document.Form99.sessionEte.value=session;
+/*					if (option == 'enc')
+				 		document.Form99.action='analyses/etat_banque_encr.html';
+					else */
+					if (option == 'pcc')
+				 		document.Form99.action='analyses/profil_charge_cc.html';
+					else if (option == 'spc')
+				 		document.Form99.action='analyses/stat_prof_cc.html';
+					else if (option == 'rta')
+				 		document.Form99.action='analyses/rapport_taches_ens.html';
+					else if (option == 'rtf')
+				 		document.Form99.action='analyses/rapport_taches_ens_finances.html';
+					else if (option == 'chant1')
+				 		document.Form99.action='analyses/plan_embauche_chantier1.html';
+					else if (option == 'app')
+				 		document.Form99.action='analyses/appoint_hors_banque.html';
+/*				 	else if (option == 'ant')
+				 		document.Form99.action='analyses/etat_banque_ant.html';
+				 	else if (option == 'antsrf') 
+				 		document.Form99.action='analyses/etat_banque_ant.html?typeant=SRF';		 	
+				 	else if (option == 'encsrf') 
+				 		document.Form99.action='analyses/etat_banque_encr.html?typeenc=SRF';
+*/
+				 	document.Form99.submit();
+				 	fenetreAttente();		 		
+				} else {
+			 		alert ("trimestre d'été invalide");
+			 		document.Form99.action='demande_trimestre.html?analyse='+option;
+					document.Form99.submit();
+			 	}
+			}
+		} else {
+			document.Form99.action='demande_trimestre.html?analyse='+option;
+			document.Form99.submit();	
+		}
+	
+	}
+}
+</script>
+<FORM method="POST" name="Form99" action="analyses/profil_charge_cc.html">
+<INPUT type="hidden" name="sessionEte" value="">
+<INPUT type="hidden" name="type" value="tab1">
+</FORM>
+</body>
+</html>

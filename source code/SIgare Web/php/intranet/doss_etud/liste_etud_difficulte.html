@@ -1,0 +1,428 @@
+<?
+/*******************************************************************************
+	
+	Cette page permet d'afficher les étudiant en difficulté
+	dans un programme ou un module.
+	
+	Elle est appelée par la page voir_cheminement.html
+	
+	Auteur: Nicolas Proulx - décembre 2003
+	
+	Modifications:
+	
+	25-01-05 S.L. 	Utilisation d'overlib pour identifier les hyperliens sur le code
+					permanent, la base d'admission et le nom du programm.
+	20-09-05 S.L.	Pas de AXPCHC
+	28-02-08 S.L.	La cote R change de table.
+					
+*******************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+include ($verif_imp);	//vérifie si la page est une version imprimable et l'affiche
+
+//Sélection des bases de données
+$besoinAxpchcMysql=false;
+$besoinSigare=1;
+
+//lien version imprimable
+$page = "doss_etud/liste_etud_difficulte.html?version=imp&vide=" . $maintenant;
+
+//Page imprimable
+$pageAImprimer=true;
+
+// Inclure le header
+?>°<?
+include($header);
+?>¬<?
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+// ******************************************************
+// *			fonctions JavaScript			*
+// ******************************************************
+?>
+
+<SCRIPT language='javascript'>
+
+var fenetre_com; 
+
+function alerte(mess)
+{
+	re=/¯/gi;
+	mess=mess.replace(re,"\'");
+	alert(mess);
+}
+
+function ouvrir_fenetre(lien,w,h) 
+{
+	if  (fenetre_com && !fenetre_com.closed)
+		fenetre_com.close();
+	
+	fenetre_com = window.open( lien ,'fenetre','menubar=yes,resizable=yes,scrollbars=yes,width='+ w +',height='+ h)
+    if (fenetre_com != null)
+    	fenetre_com.focus();
+    
+	return true;
+}
+</SCRIPT>
+
+<?
+
+// ******************************************************
+// *			Affichage de la page			*
+// ******************************************************
+
+if (isset($_REQUEST["version"]))$version=$_REQUEST["version"];
+if (isset($_REQUEST["ordre"]))$ordre=$_REQUEST["ordre"];
+
+// On va chercher le trimestre de l'affichage horaire (trimestre courant)
+
+$sql="select session_aff_hor from parametres_divers";
+$sigare->executeSql($sql);
+
+while ($sigare->recordSuivant()) {
+	$sessionAffHor = $sigare->Record["session_aff_hor"];
+};		
+
+$saisons = Array("HIVER","ÉTÉ","AUTOMNE");
+$sequence = "123";
+
+// On détermine le trimestre d'affichage  ****/
+
+if ((!isset($_REQUEST["session"])) or ($_REQUEST["session"]=="TRIMESTRE")) 
+	$session = $sessionAffHor;
+else 
+	$session = $_REQUEST["session"];
+
+// On détermine la limite inférieure des trimestres à mettre dans le selectList des trimestres
+$sess = substr($session,-1,1);
+
+if ($sess == '1')
+     	$sessionSelect = (string) (((int) $session) - 8);
+else
+     	$sessionSelect = (string) (((int) $session) - 1);
+
+
+// On va chercher le nom du programme s'il y a lieu
+if ($codeProg != 'TOUS')
+     $sql = " select nom_long_pro from programme where  code_prog  = '$codeProg'";
+else
+     $sql = " select nom_long_pro=nom_long_module from modules where  code_module  = '$module'";     	
+
+$sigare->executeSql($sql);
+     	
+while ($sigare->recordSuivant()) {
+     	$nomLongPro = $sigare->Record["nom_long_pro"];
+};
+
+?>
+<TABLE BORDER="0" WIDTH="100%" COLS="1">
+  <TR VALIGN="MIDDLE">
+    <TD ALIGN="CENTER" VALIGN="MIDDLE"  WIDTH="100%">
+    	     <FONT size=3>Extrait du syst&egrave;me int&eacute;gr&eacute; de gestion des activit&eacute;s <br>relatives &agrave; l'enseignement
+ 	le <B><?=$aujourdhui;?></B>			
+     </FONT>
+    </TD>
+  </TR>
+</TABLE>
+
+<P>LISTE DES ÉTUDIANTS EN DIFFICULTÉ AU <?=(($codeProg=="TOUS")?"MODULE":"PROGRAMME")?>: <BR><B><?=$nomLongPro?></B>
+<br>AU TRIMESTRE D'<?=($saisons[strpos($sequence,substr($session,4,5))])?>&nbsp;<?=substr($session,0,4)?></P>
+
+<form name="form1" method="POST" action="liste_etud_difficulte.html?codeProg=<?=$codeProg?>&module=<?=$module?>">
+°<table width="100%">
+  <tr>
+    <td width="50%" align=right valign='center'>Trimestre</td>
+    <td width="50%" align=left>
+	
+	<?
+	$compteur = 1;
+	
+	$sql = "SELECT distinct no_session  FROM offre_crs_gr where no_session >= '" .$sessionSelect. "' order by no_session desc";
+	$sigare->executeSql($sql);
+	
+	while ($sigare->recordSuivant()) {
+		
+		if ($compteur == 1)
+			echo "<SELECT NAME='session' onchange='document.form1.submit()'>";
+		
+		$noSession = $sigare->Record["no_session"];
+					
+		echo "<OPTION value='".$noSession."' ";
+		echo (($noSession == $session) ? "selected" : "").">";
+		echo ($saisons[strpos($sequence,substr($noSession,4,5))]) . " " . substr($noSession,0,4)."</OPTION>";
+		
+		$compteur++;
+	};
+	
+	if ($compteur > 1)
+		echo 	"</SELECT>";
+	
+	?>
+	<br>
+    </td>
+  </tr>
+ </table>¬
+</form>
+<?
+
+$nb_occ = 0;
+
+srand((double)microtime()*1000000); 
+$maintenant=substr(uniqid(rand()),-16);
+	     	
+$t1 = "tt_t_1" . $maintenant;
+$desc_delai='                         ';
+$desc_delai.=$desc_delai.$desc_delai.$desc_delai;
+$nom_dip=$desc_delai;
+$cond1=(($codeProg=='TOUS')?"and a.code_prog = p.code_prog and p.code_module_p = '$module'":"and a.code_prog = '$codeProg'");
+$nom_long_pro = $nom_dip . $desc_delai;
+
+// On crée une table contenant l'information relative aux étudiants en difficulté
+$sql = "declare global temporary table session.$t1 as
+	select
+	  d.cdperm, nom=concat(squeeze(e.nom_etud),concat(' ',squeeze(e.prenom_etud))),
+	  e.tel_res_etud, a.no_session, a.code_dip_pre, d.sigle_cours,
+	  d.grp_cours, d.moyenne_a_date,
+	  e.cdperm_meq,p.nom_long_pro,a.code_prog,
+	  float4(0) as cote_r, nom_dip='$nom_dip',date_dern_avis = '            ',
+	  money(0.00) as seuil
+	from dre_en_difficulte d LEFT JOIN est_admis a ON d.cdperm = a.cdperm,
+	  etudiant e, programme p, est_inscrit i
+	where d.cdperm = e.cdperm
+	  and a.code_prog = p.code_prog
+	  and a.cdperm = i.cdperm
+	  and i.no_session = '$session'
+	  and i.sigle_cours = d.sigle_cours
+	  and i.grp_cours = d.grp_cours
+	  and i.sta_ins in ('N','A')
+	  and i.resultat_crs != 'Y'
+	  and a.code_prog = i.code_prog
+	  and a.ind_etat_prog = 'I'
+	  and a.no_version_prog = p.no_version_prog 
+	  and d.no_session ='$session'
+	  and ((ind_syst='O' and (ind_ens=' ' or ind_ens='O')) or (ind_syst='N' and ind_ens='O')) 
+	  $cond1	
+	on commit preserve rows
+	with norecovery";
+	
+$sigare->executeSql($sql);
+
+// On ajoute le programme
+//$sql = "update session.$t1 t from est_inscrit e, programme p set code_prog = e.code_prog, nom_long_pro = p.nom_long_pro ".
+// 	"where t.cdperm = e.cdperm and e.no_session = '$session' and t.sigle_cours = e.sigle_cours ".
+// 	"and t.grp_cours = e.grp_cours ".
+// 	"and e.code_prog = p.code_prog ";
+//$sigare->executeSql($sql); 
+
+$sql = "update session.$t1 t from socrate_crc_prog r set cote_r = r.srt072 where 
+	    t.cdperm_meq = r.une100 and r.oec004 = 'Tous'";
+$sigare->executeSql($sql);     	
+$sigare->executeSql($sql); 
+
+// On va chercher le nom du diplôme
+$sql = "update session.$t1 t from diplome_presente d set nom_dip = d.nom_dip where 
+     	t.code_dip_pre = d.code_dip_pre";
+$sigare->executeSql($sql); 
+
+// On va chercher la date du dernier avis
+$sql = "update session.$t1 t from comment_modules d set date_dern_avis = d.date_dern_avis where 
+     	t.cdperm = d.cdperm";
+$sigare->executeSql($sql); 
+
+// On va chercher le seuil
+$sql = "update session.$t1 t from dre_param_actv d set seuil = d.seuil where 
+     	d.no_session = '$session'
+	and t.sigle_cours = d.sigle_cours
+	and t.grp_cours = d.grp_cours";
+$sigare->executeSql($sql); 
+
+// On définit l'ordre de tri
+switch ($ordre) {
+	case "base": 
+     		$ordre2 = "code_dip_pre, cdperm";
+		break;
+	case "trim": 
+     		$ordre2 = "no_session, cdperm";
+		break;
+	case "cours": 
+     		$ordre2 = "sigle_cours,grp_cours, cdperm";
+		break;
+	case "avis": 
+     		$ordre2 = "date_dern_avis, cdperm";
+		break;
+	case "prog": 
+     		$ordre2 = "code_prog, cdperm";
+		break;
+        default:
+        	$ordre2 = "cdperm";
+        	break;
+};
+
+$sql = "select * from session.$t1 order by $ordre2";
+
+$sigare->executeSql($sql);
+ 
+$nb_occ = 0;
+
+//récupération des données
+while ($sigare->recordSuivant()) {
+	
+ 	$tel = $sigare->Record["tel_res_etud"];
+ 	$etudiants[$nb_occ]["nomDip"] = addslashes(trim($sigare->Record["nom_dip"]));
+ 	$etudiants[$nb_occ]["nomProg"] = addslashes(trim($sigare->Record["nom_long_pro"]));
+ 	$etudiants[$nb_occ]["cdperm"] = trim($sigare->Record["cdperm"]);
+     	$etudiants[$nb_occ]["nom"] = trim($sigare->Record["nom"]);
+	$etudiants[$nb_occ]["base_admis"] = $sigare->Record["code_dip_pre"];
+	$etudiants[$nb_occ]["trim_admis"] = $sigare->Record["no_session"];
+	$etudiants[$nb_occ]["cours"] = $sigare->Record["sigle_cours"];
+	$etudiants[$nb_occ]["groupe"] = $sigare->Record["grp_cours"];
+	$etudiants[$nb_occ]["moyenne_a_date"] = $sigare->Record["moyenne_a_date"];
+	$etudiants[$nb_occ]["coteR"] = number_format($sigare->Record["cote_r"],2);
+	$etudiants[$nb_occ]["code_prog"] = $sigare->Record["code_prog"];
+	$etudiants[$nb_occ]["date_dern_avis"] = trim($sigare->Record["date_dern_avis"]);
+	$etudiants[$nb_occ]["seuil"] = trim($sigare->Record["seuil"]);
+	
+	//formatage de chaine
+	if (trim($tel) != "") $etudiants[$nb_occ]["tel"] = substr($tel,0,3)."-".substr($tel,3,3)."-".substr($tel,-4);
+	
+	$nb_occ++;
+}
+
+//entete de tableau
+if ($nb_occ > 0)
+{
+	?>
+	<TABLE BORDER=2 width="100%">
+ 	  <TR>
+	    <TH title='Code Permanent'>°<a href="liste_etud_difficulte.html?session=<?=$session?>&codeProg=<?=$codeProg?>&ordre=cdperm&module=<?=$module?>">¬CODE PERM.°</a>¬</TH>
+	    <TH>NOM</TH>
+	    <TH>TÉLÉPHONE</TH>
+	    <TH title="Base d'admission">°<a href="liste_etud_difficulte.html?session=<?=$session?>&codeProg=<?=$codeProg?>&ordre=base&module=<?=$module?>">¬BASE<br>ADM.°</a>¬</TH>
+	    <TH title="Trimestre d'admission">°<a href="liste_etud_difficulte.html?session=<?=$session?>&codeProg=<?=$codeProg?>&ordre=trim&module=<?=$module?>">¬TRIM.<br>ADM.°</a>¬</TH>
+	    <TH title="Programme auquel l'étudiant est inscrit">°<a href="liste_etud_difficulte.html?session=<?=$session?>&codeProg=<?=$codeProg?>&ordre=prog&module=<?=$module?>">¬PROG.°</a>¬</TH>
+	    <TH>COTE<br>R</TH>
+	    <TH>°<a href="liste_etud_difficulte.html?session=<?=$session?>&codeProg=<?=$codeProg?>&ordre=cours&module=<?=$module?>">¬COURS°</a>¬</TH>
+	    <TH>SEUIL</TH>
+	    <TH title="Moyenne à date de l'étudiant qui est en difficulté">MOY.À<br>DATE</TH>
+	    <!--<TH title='Moyenne maximale obtenue dans ce cours'>MOY.<br>MAX</TH>-->
+	    <TH title='Moyenne générale du groupe à date'>MOY.<br>GÉN</TH>
+	    <TH title='Écart-type du groupe'>ÉCART-<br>TYPE</TH>
+	    <TH title="Nombre d'étudiants en difficulté">NB. DIFF.</TH>
+	    <TH title="Nombre d'inscrits au cours">NB. INSC.</TH>
+	    <TH title="Date du dernier avertissement fait à l'étudiant">°<a href="liste_etud_difficulte.html?session=<?=$session?>&codeProg=<?=$codeProg?>&ordre=avis&module=<?=$module?>">¬DERNIER<br>AVIS°</a>¬</TH>
+	    <TH title='Commentaire du module'>COMM.</TH>
+	  </TR>
+<?	
+	//affichage des étudiants en difficulté
+	foreach($etudiants as $x=>$attribut)
+	{	
+		unset($moyenne);
+		unset($somme);
+		unset($moy_max);
+		unset($moy_gen);
+		
+		$nb_diff = 0;
+		$nb_inscrit = 0;
+		
+		$sql = "select moyenne_a_date,ind_syst,ind_ens from dre_en_difficulte " . 
+		       "where no_session ='$session' ".
+		       "and sigle_cours = '$attribut[cours]' ".
+		       "and grp_cours = '$attribut[groupe]' ";
+			
+		$sigare->executeSql($sql);
+	     	
+		while ($sigare->recordSuivant()){
+			$moyenne[] = $sigare->Record["moyenne_a_date"];
+			
+			$ind_syst = $sigare->Record["ind_syst"];
+			$ind_ens = $sigare->Record["ind_ens"];
+			
+			if((($ind_syst == 'O' and ($ind_ens == ' ' or $ind_ens == 'O')) or ($ind_syst == 'N' and $ind_ens == 'O')))
+				$nb_diff++;
+				
+			$nb_inscrit++;
+		};
+		
+		//$moy_max = max($moyenne);
+		$moy_gen = round(array_sum($moyenne) / count($moyenne),2);
+		
+		foreach ($moyenne as $valeur) {
+			$somme = $somme + pow(($valeur - $moy_gen),2);
+		}
+			
+		$ecart_type = round(sqrt($somme / (count($moyenne) - 1 )),2); 
+		
+		$icone_comm = 'commentaires.gif';
+		
+		if (trim($attribut["date_dern_avis"]) == "") 
+			$icone_comm = 'pas_commentaires.gif';
+		
+		$_SESSION["co_categ"] = "vision_etud";
+		?>	
+		  <TR>
+		    <TD ALIGN="LEFT" valign="top"><?=$attribut["cdperm"]?></TD>
+		    <TD ALIGN="LEFT" valign="top" nowrap><?=$attribut["nom"]?></TD>
+		    <TD ALIGN="CENTER" valign="top"><?=((trim($attribut["tel"]) == "")?"&nbsp;":$attribut["tel"])?></TD>
+		    <TD ALIGN="center" valign="top"><?=((trim($attribut["base_admis"]) == "")?"&nbsp;":"°<a href=\"#\" onmouseover=\"return overlib('".$attribut["nomDip"]."');\" onmouseout=\"return nd();\">¬" . $attribut["base_admis"] . "°</a>¬")?></TD>
+		    <TD ALIGN="center" valign="top"><?=((trim($attribut["trim_admis"]) == "")?"&nbsp;":$attribut["trim_admis"])?></TD>
+		    <TD ALIGN="center" valign="top"><?=((trim($attribut["code_prog"]) == "")?"&nbsp;":"°<a href=\"#\" onmouseover=\"return overlib('".$attribut["nomProg"]."');\" onmouseout=\"return nd();\">¬" . $attribut["code_prog"] . "°</a>¬")?></TD>
+		    <TD ALIGN="center" valign="top"><?=(($attribut["coteR"] == 0)?"&nbsp;":$attribut["coteR"])?></TD>
+		    <TD ALIGN="center" valign="top"><!--°<a href="#" onClick="ouvrir_fenetre('drew004.html?type=module&cdperm=<?=trim($attribut["cdperm"])?>&sigle=<?=trim($attribut["cours"])?>&groupe=<?=trim($attribut["groupe"])?>&session1=<?=trim($session)?>&order=<?=$ordre?>&typeListe=etudiant',750,400)">¬--><?=((trim($attribut["cours"]) == "")?"&nbsp;":$attribut["cours"] . "-" . $attribut[groupe])?><!--°</a>¬--></TD>
+		    <TD ALIGN="center" valign="top"><?=((trim($attribut["seuil"]) == "")?"&nbsp;":$attribut["seuil"]. "%")?></TD>
+		    <TD ALIGN="center" valign="top"><?=((trim($attribut["moyenne_a_date"]) == "")?"&nbsp;":$attribut["moyenne_a_date"] . "%")?></TD>
+		    <!--<TD ALIGN="center" valign="top"><?=((trim($moy_max) == "")?"&nbsp;":$moy_max . "%")?></TD>-->
+		    <TD ALIGN="center" valign="top"><?=((trim($moy_gen) == "")?"&nbsp;":$moy_gen . "%")?></TD>
+		    <TD ALIGN="center" valign="top"><?=((trim($ecart_type) == "")?"&nbsp;":$ecart_type)?></TD>
+		    <TD ALIGN="center" valign="top"><?=((trim($nb_diff) == "")?"&nbsp;":$nb_diff)?></TD>
+		    <TD ALIGN="center" valign="top"><?=((trim($nb_inscrit) == "")?"&nbsp;":$nb_inscrit)?></TD>
+		    <TD ALIGN="center" valign="top"><?=((trim($attribut["date_dern_avis"]) == "")?"&nbsp;":$attribut["date_dern_avis"])?></TD>
+		    <TD ALIGN="center" valign="top">°<a href="javascript:void(0);" onClick="ouvrir_fenetre('<?=$url_app?>sydre/drew009.html?cdperm=<?=$attribut["cdperm"]?>&type=module&module=<?=$module?>&codeProg=<?=$codeProg?>&session=<?=$session?>&order=<?=$ordre?>',500,250)">¬<IMG name="commentaire[]" SRC="<?=$url_app?>images/<?=$icone_comm?>" °alt="Cliquez ici pour modifier le commentaire adressé à <?=$attribut[nom]?>"¬ HEIGHT=18 WIDTH=15 BORDER=0>°</a>¬</TD>
+		  </TR>
+		<?	
+	};
+	echo "</table>";
+	echo "<p>Nombre d'occurences: " . $nb_occ;
+}
+else
+	echo "<p align=center> Aucune occurence trouvée"; 
+
+
+// **********************************************************************
+// *			Fin de l'affichage de la page			*
+// **********************************************************************
+
+//fermer les bases de données
+include ($ferme_base);
+
+//On prépare la variable sessions chaineParam pour l'impression ultérieure de la page
+$chaineParam = ob_get_contents() ;
+$chaineParam = eregi_replace("°([^¬]*)¬","",$chaineParam);
+unset($_SESSION["chaineParam"]);
+$_SESSION["chaineParam"] = $chaineParam;
+
+// Pied de page
+include ($footer);
+
+//inclure les fichiers importants apres le footer
+include($fin_page);
+
+// Impression de l'output
+ob_end_flush();
+
+?>

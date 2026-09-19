@@ -1,0 +1,225 @@
+<?
+/**********************************************************************************
+
+	Cette page permet d'enregistrer les encadrements entrés
+	par la page entree_encadre_mem.html
+
+	Auteur: S.L.
+
+	modifié le: 
+	
+	23-07-03 N.P. standardisation
+	08-04-04 S.L. Ajustements au mail envoyé au professeur
+	26-10-05 S.L. Le courrier n'était pas envoyé au prof. mais à moi :-(
+	26-10-05 S.L. Donner la possibilité d'entrer les encadrements de mémoire aux
+			 	  trimestres d'offres de cours préliminaires aussi.
+	12-07-06 S.L. Ajustement pour traiter les ' dans les noms d'étudiants.
+	02-02-07 S.L. Bug dans le delete dans encadrement_restant
+	25-04-08 S.L. Modification au message à envoyer au professeur dans le cas de récupération 
+					d'encadrement.
+	06-03-09 S.L. Changement de la lettre envoyée au professeur.
+        24-08-12 A.D. Modification du contenu du courriel envoyé au professeur.
+	
+**********************************************************************************/
+
+// ******************************************************************
+// *		Initialisation des paramètres initiaux de la page		*
+// ******************************************************************
+
+// Header à ajouter en début de page
+ob_start();
+
+// Inclure le fichier de configuration
+include("../config/config.php");
+
+//classe de connexion ad
+include($c_ldap);
+
+//inclure les fichiers importants avant le header
+include($request_var); 	//récupération des variables de session
+
+//Sélection des bases de données
+$besoinAxpchc=false;
+$besoinSigare=1;
+
+//Page imprimable
+$pageAImprimer=false;
+
+//inclure les fichiers importants apres le header
+include ($debut_page);
+
+//inclure le menu
+include($c_menu);
+
+/*********************************************************************
+			Affichage de la page
+**********************************************************************/
+
+//élimination des doublons
+$EncadrementSansDoublon = array_map("unserialize", array_unique(array_map("serialize", $_POST["hor"])));
+
+if (isset($_POST["hor"])) 
+{
+	$_SESSION["SavedEncadrement"] = 
+	"<fieldset><legend><font color='red'>Détail de la sauvegarde d'encadrement</font></legend>
+	Les encadrements suivants ont été enregistrés (toute différence avec ce qui a été saisi est le résultat de l'élimination d'un doublon) :<br>
+	<table BORDER='2' CELLPADDING='5'>
+  <TR>
+  	<TH ALIGN='CENTER'>Matricule</TH>
+    <TH ALIGN='CENTER'>Code Perm.</TH>
+    <TH ALIGN='CENTER'>Nom</TH>
+    <TH ALIGN='CENTER'>Pr&eacute;nom</TH>
+    <TH ALIGN='CENTER'>PROG.</TH>
+    <TH ALIGN='CENTER'>Encadrement</TH>
+    <TH ALIGN='CENTER'>%</TH>
+    <TH ALIGN='CENTER'>Type</TH>
+    <TH ALIGN='CENTER'>Source</TH>
+    <TH ALIGN='CENTER'>Trimestre</TH>
+  </TR>";
+  
+	while(list($cle,$valeur)=each($EncadrementSansDoublon)) 
+	{
+		if ($valeur[1] != '' or $valeur[2] != '') 
+		{
+			$_SESSION["SavedEncadrement"] .=
+			"<TR>
+				<TD>".$_POST["noEmp"]."</TD>
+		    <TD>".strtoupper($valeur[1])."</TD>
+		    <TD>".$valeur[2]."</TD>
+		    <TD>".$valeur[3]."</TD>
+		    <TD>".$valeur[4]."</TD>
+		    <TD>".$valeur[5]."</TD>
+		    <TD>".$valeur[6]."</TD>
+		    <TD>".$valeur[7]."</TD>
+		    <TD>".$valeur[8]."</TD>
+		    <TD>".$valeur[9]."</TD>
+		  </TR>";
+		}
+	}
+	$_SESSION["SavedEncadrement"] .="</table></fieldset>";
+}
+
+$sigare->autoCommit(false);
+srand((double)microtime()*1000000);
+$maintenant=substr(uniqid(rand()),-16);
+$t1="tt_t_1$maintenant";
+
+/*	On met dans une table, les encadrements de ce trimestre qui n'ont pas été
+	récupérés et qui ne sont pas en voie de l'être */
+$sql = "declare global temporary table session.$t1 as
+	select * from encadrement_histo t1
+	where no_session = '".$_POST["session_enc"]."'
+	  and no_emp = '".$_POST["noEmp"]."' and exists (
+	  select e.* from encadrement_restant e
+	where t1.no_emp = e.no_emp and t1.cdperm = e.cdperm and
+	t1.nom_etud=e.nom_etud and t1.prenom_etud = e.prenom_etud
+	and t1.code_prog = e.code_prog and t1.code_encadrement = e.code_encadrement
+	and t1.pourc_tache = e.pourc_tache and t1.type_encadrement =
+	e.type_encadrement and t1.source = e.source and t1.no_session = e.no_session)
+	and not exists (
+	select ee.* from entree_encadrement ee
+	where t1.no_emp = ee.no_emp and t1.cdperm = ee.cdperm and
+	t1.nom_etud=ee.nom_etud and t1.prenom_etud = ee.prenom_etud
+	and t1.code_prog = ee.code_prog and t1.code_encadrement = ee.code_encadrement
+	and t1.pourc_tache = ee.pourc_tache and t1.type_encadrement =
+	ee.type_encadrement and t1.source = ee.source and t1.no_session = ee.no_session)
+	on commit preserve rows
+	with norecovery";
+$sigare->executeSql($sql);
+
+/*	On enlève de l'historique ceux que l'on a mis dans la table $t1 */
+$sql = "delete from encadrement_histo t1
+	where exists (
+	  select e.* from session.$t1 e
+	where t1.no_emp = e.no_emp and t1.cdperm = e.cdperm and
+	t1.nom_etud=e.nom_etud and t1.prenom_etud = e.prenom_etud
+	and t1.code_prog = e.code_prog and t1.code_encadrement = e.code_encadrement
+	and t1.pourc_tache = e.pourc_tache and t1.type_encadrement =
+	e.type_encadrement and t1.source = e.source and t1.no_session = e.no_session)";
+$sigare->executeSql($sql);
+
+
+/*	On enlève de ENCADREMENT_RESTANT ceux que l'on a mis dans $t1 */
+$sql = "delete from encadrement_restant t1
+	where exists (
+	  select e.* from session.$t1 e
+	where t1.no_emp = e.no_emp and t1.cdperm = e.cdperm and
+	t1.nom_etud=e.nom_etud and t1.prenom_etud = e.prenom_etud
+	and t1.code_prog = e.code_prog and t1.code_encadrement = e.code_encadrement
+	and t1.pourc_tache = e.pourc_tache and t1.type_encadrement =
+	e.type_encadrement and t1.source = e.source and t1.no_session = e.no_session)";
+$sigare->executeSql($sql);
+
+	/*	On insère les encadrements dans ENCADREMENT_HISTO et ENCADREMENT_RESTANT	*/
+	if (isset($_POST["hor"])) 
+	{
+		while(list($cle,$valeur)=each($_POST["hor"])) 
+		{
+			if ($valeur[1] != '' or $valeur[2] != '') 
+			{
+				$valeur[2]=str_replace("'","''",stripslashes($valeur[2]));
+				$valeur[3]=str_replace("'","''",stripslashes($valeur[3]));
+				$sql = "insert into encadrement_restant
+					(no_emp,cdperm,nom_etud,prenom_etud,code_prog,code_encadrement,pourc_tache,
+					type_encadrement,source,no_session)
+					 values ('".$_POST["noEmp"]."','".strtoupper($valeur[1])."','".$valeur[2]."','".$valeur[3]."','".$valeur[4].
+					 "','".$valeur[5]."',".(float)$valeur[6].",'".$valeur[7]."','".$valeur[8]."','".$valeur[9]."')";
+					 $sigare->executeSql($sql);
+			
+				$sql = "insert into encadrement_histo
+					(no_emp,cdperm,nom_etud,prenom_etud,code_prog,code_encadrement,pourc_tache,
+					type_encadrement,source,no_session)
+					 values ('".$_POST["noEmp"]."','".strtoupper($valeur[1])."','".$valeur[2]."','".$valeur[3]."','".$valeur[4].
+					 "','".$valeur[5]."',".(float)$valeur[6].",'".$valeur[7]."','".$valeur[8]."','".$valeur[9]."')";
+				$sigare->executeSql($sql);
+			}
+		}
+	}
+
+$sigare->commit();
+
+//Envoi d'un courriel à l'enseignant en question
+// ancien message : $message="Madame,\nMonsieur,\n\nConformément aux dispositions de la convention collective des professeurs, le vice-rectorat à l'enseignement et à la recherche a procédé à la reconnaissance et à l'entrée de la tâche d'encadrement que vous avez effectuée. Votre réserve de crédits d'enseignement de source 3 a été mise à jour et vous pouvez la consulter via votre fiche personnelle sur l'intranet de l'UQAC.\n\nVous pouvez utiliser cette réserve de crédits d'enseignement de source 3 en l'affectant à votre tâche normale, en transférant le montant équivalent dans un fonds de recherche ou en le versant à la campagne majeure de développement. Pour transférer des montants dans un fonds de recherche, veuillez compléter le formulaire « Utilisation de crédits de direction de mémoire ou de thèse » disponible auprès de la secrétaire de votre département et nous le faire parvenir par courrier interne.\n\nEspérant le tout conforme à vos attentes, je demeure à votre disposition pour toute information supplémentaire.\n\n\nNathalie Tremblay\nAffaires professorales et départementales\nVice-rectorat à l'enseignement et à la recherche";
+// ancien message : $message="Madame,\nMonsieur,\n\nConformément aux dispositions de la convention collective des professeurs, le Décanat aux affaires départementales a procédé à la reconnaissance et à l'entrée de la tâche d'encadrement que vous avez effectuée. Votre réserve de crédits d'enseignement de source 3 a été mise à jour et vous pouvez la consulter via votre fiche personnelle sur l'intranet de l'UQAC.\n\nVous pouvez utiliser cette réserve de crédits d'enseignement de source 3 en l'affectant à votre tâche normale, en transférant le montant équivalent dans un fonds de recherche ou en le versant à la campagne majeure de développement. Pour transférer des montants dans un fonds de recherche, veuillez compléter le formulaire « Utilisation de crédits de direction de mémoire ou de thèse » disponible auprès de la secrétaire de votre département et nous le faire parvenir par courrier interne.\n\nEspérant le tout conforme à vos attentes, je demeure à votre disposition pour toute information supplémentaire.\n\n\Nathalie Tremblay\nConseillère aux affaires professorales et départementales\nDécanat des affaires départementales";
+$message="Madame,\nMonsieur,\n\nConformément aux dispositions de la convention collective des professeurs, le Décanat aux affaires départementales a procédé à la reconnaissance et à l'entrée de la tâche d'encadrement que vous avez effectuée. Votre réserve de crédits d'enseignement de source 3 a été mise à jour et vous pouvez la consulter via votre fiche personnelle sur l'intranet de l'UQAC.\n\nVous pouvez utiliser cette réserve de crédits d'enseignement de source 3 en l'affectant à votre tâche normale, en transférant le montant équivalent dans un fonds de recherche ou en le versant à la campagne majeure de développement. Pour transférer des montants dans un fonds de recherche, veuillez compléter le formulaire « Utilisation de crédits de direction de mémoire ou de thèse ».\n\nSi vous avez des questions, n’hésitez pas à nous contacter.\n\n\Le Décanat des affaires départementales";
+//connection au serveur ActiveDirectory
+$ad = new ClassAD($conf["ad"]["domain"],$conf["ad"]["container"]);
+	
+if(!$ad->connexion($conf["ad"]["user"],$conf["ad"]["pwd"])) //connexion echec
+{
+	$ad->deconnexion();
+	include($ferme_base);
+	exit;
+}
+
+$attribut = array("mail");
+
+//récupérer matricule
+$sql="select uid from employe where no_emp = '".$_POST["noEmp"]."'";
+$sigare->executeSql($sql);
+
+if($sigare->RecordSuivant())
+	$uid = $sigare->Record["uid"];
+
+//rechercher dans AD
+$filtreRech = "(samaccountname=" . $uid.")";
+
+$information = $ad->findByFilter("", $filtreRech, $attribut);	
+$email=$information[0]["mail"][0];
+
+//deconnexion ActiveDirectory		
+$ad->deconnexion();
+
+mail("$email","Reconnaissance de votre travail d'encadrement",$message);
+
+$adresse = "entree_taches.html?noDept=".$_REQUEST["noDept1"]."&session=".$_POST["session1"];
+include ($ferme_base);
+header("Location: $adresse");
+
+// ******************************************************
+// *			Fin de l'affichage de la page			*
+// ******************************************************
+
+// Impression de l'output
+ob_end_flush();
+?>
