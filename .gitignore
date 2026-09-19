@@ -6,3 +6,7 @@
 # Visual Studio / Rider
 .vs/
 .idea/
+
+# Machine-local app settings (endpoint/model/worker/GPU tuning) --
+# bootstrapped with sensible defaults on first run, not meant to be shared.
+.analysis-state/app-config.json

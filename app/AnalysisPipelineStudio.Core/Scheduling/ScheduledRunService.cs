@@ -29,10 +29,19 @@ public sealed class ScheduledRunService
         _exePath = exePath;
     }
 
+    /// <summary>
+    /// TaskService.GetFolder() on a missing path is unreliable in the
+    /// underlying library (Microsoft.Win32.TaskScheduler): confirmed by
+    /// direct testing to sometimes throw NullReferenceException and other
+    /// times return a TaskFolder wrapper whose calls only fail later (also
+    /// with a raw NullReferenceException, on RegisterTaskDefinition).
+    /// Enumerating RootFolder.SubFolders avoids that exception-based lookup
+    /// entirely and was verified reliable across repeated create/reuse.
+    /// </summary>
     private static TaskFolder GetOrCreateFolder(TaskService ts)
     {
-        try { return ts.GetFolder("\\" + FolderName); }
-        catch { return ts.RootFolder.CreateFolder(FolderName); }
+        var existing = ts.RootFolder.SubFolders.FirstOrDefault(f => f.Name == FolderName);
+        return existing ?? ts.RootFolder.CreateFolder(FolderName);
     }
 
     public string Create(ScheduledRunSpec spec)
