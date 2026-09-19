@@ -339,17 +339,25 @@ public sealed class WorkflowAssistantService
 
     private static string BuildSystemPrompt(string context) => SystemPromptTemplate.Replace("__CONTEXT__", context);
 
-    private static readonly Regex ActionBlockRegex = new(@"```action\s*(\{.*?\})\s*```", RegexOptions.Singleline);
+    // The "action" language tag is a hint, not something every model reliably
+    // reproduces -- confirmed live against llama3.2:1b, which twice replied
+    // with a plain ``` fence instead of ```action despite the system prompt's
+    // instruction. Matching the tag as optional (and taking the LAST fenced
+    // block in the reply, in case earlier ones are unrelated examples) avoids
+    // silently dropping an otherwise well-formed action.
+    private static readonly Regex ActionBlockRegex = new(@"```(?:action)?\s*(\{.*?\})\s*```", RegexOptions.Singleline);
 
     private static ChatbotActionRequest? TryParseAction(string reply)
     {
-        var match = ActionBlockRegex.Match(reply);
-        if (!match.Success) return null;
+        var matches = ActionBlockRegex.Matches(reply);
+        if (matches.Count == 0) return null;
+        var match = matches[^1];
         try
         {
             using var doc = JsonDocument.Parse(match.Groups[1].Value);
             var root = doc.RootElement;
-            var kind = Enum.Parse<ChatbotActionKind>(root.GetProperty("kind").GetString()!);
+            if (!root.TryGetProperty("kind", out var kindProp) || kindProp.ValueKind != JsonValueKind.String) return null;
+            if (!Enum.TryParse<ChatbotActionKind>(kindProp.GetString(), out var kind)) return null;
             var workflowId = root.TryGetProperty("workflowId", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : null;
             var parameters = new Dictionary<string, string>();
             if (root.TryGetProperty("parameters", out var p) && p.ValueKind == JsonValueKind.Object)
@@ -363,7 +371,14 @@ public sealed class WorkflowAssistantService
         }
     }
 
-    private static string StripActionBlock(string reply) => ActionBlockRegex.Replace(reply, "").TrimEnd();
+    /// <summary>Removes only the LAST fenced block (the one TryParseAction actually used), so an earlier, unrelated fenced example in the same reply is left intact for the operator to read.</summary>
+    private static string StripActionBlock(string reply)
+    {
+        var matches = ActionBlockRegex.Matches(reply);
+        if (matches.Count == 0) return reply;
+        var last = matches[^1];
+        return (reply[..last.Index] + reply[(last.Index + last.Length)..]).TrimEnd();
+    }
 
     private static string DescribeAction(ChatbotActionRequest a) =>
         $"{a.Kind}" + (a.WorkflowId is null ? "" : $" on '{a.WorkflowId}'") + (a.Parameters.Count == 0 ? "" : $" ({string.Join(", ", a.Parameters.Select(kv => $"{kv.Key}={kv.Value}"))})");
