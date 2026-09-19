@@ -56,7 +56,7 @@ public partial class DashboardViewModel : ObservableObject
         _watcher.Created += (_, _) => ScheduleRefresh();
         _watcher.Renamed += (_, _) => ScheduleRefresh();
 
-        await RefreshAsync().ConfigureAwait(false);
+        await RefreshAsync();
     }
 
     private void ScheduleRefresh() => System.Windows.Application.Current?.Dispatcher.Invoke(() => { _debounceTimer.Stop(); _debounceTimer.Start(); });
@@ -64,7 +64,7 @@ public partial class DashboardViewModel : ObservableObject
     public async Task RefreshAsync()
     {
         if (WorkflowId is null) return;
-        var manifest = await _host.Store.ReadManifestAsync(WorkflowId).ConfigureAwait(false);
+        var manifest = await _host.Store.ReadManifestAsync(WorkflowId);
         RunStatus = _host.RunController.GetHandle(WorkflowId)?.Status ?? RunStatus.Idle;
 
         Files.Clear(); BlockedFiles.Clear();
@@ -92,7 +92,7 @@ public partial class DashboardViewModel : ObservableObject
         if (Directory.Exists(dir))
             foreach (var file in Directory.GetFiles(dir, "*-checkpoint.json").OrderByDescending(f => f).Take(50))
             {
-                var cp = await Core.Json.JsonDefaults.ReadAsync<CheckpointRecord>(file).ConfigureAwait(false);
+                var cp = await Core.Json.JsonDefaults.ReadAsync<CheckpointRecord>(file);
                 if (cp is not null) Checkpoints.Add(cp);
             }
 
@@ -113,37 +113,37 @@ public partial class DashboardViewModel : ObservableObject
     private async Task StartAsync()
     {
         if (WorkflowId is null) return;
-        var workflows = await _host.Catalog.ListAsync().ConfigureAwait(false);
+        var workflows = await _host.Catalog.ListAsync();
         var workflow = workflows.First(w => w.Id == WorkflowId);
-        var manifest = await _editor.LoadManifestAsync(WorkflowId).ConfigureAwait(false);
-        await new QueueDiscoveryService(_host.Paths).RescanAsync(WorkflowId, workflow, manifest).ConfigureAwait(false);
+        var manifest = await _editor.LoadManifestAsync(WorkflowId);
+        await new QueueDiscoveryService(_host.Paths).RescanAsync(WorkflowId, workflow, manifest);
         _host.RunController.Start(WorkflowId, workflow, manifest);
-        await RefreshAsync().ConfigureAwait(false);
+        await RefreshAsync();
     }
 
     [RelayCommand]
-    private async Task PauseAsync() { if (WorkflowId is not null) { await _host.RunController.PauseAsync(WorkflowId).ConfigureAwait(false); await RefreshAsync().ConfigureAwait(false); } }
+    private async Task PauseAsync() { if (WorkflowId is not null) { await _host.RunController.PauseAsync(WorkflowId); await RefreshAsync(); } }
 
     [RelayCommand]
-    private async Task ResumeAsync() { if (WorkflowId is not null) { _host.RunController.Resume(WorkflowId); await RefreshAsync().ConfigureAwait(false); } }
+    private async Task ResumeAsync() { if (WorkflowId is not null) { _host.RunController.Resume(WorkflowId); await RefreshAsync(); } }
 
     [RelayCommand]
-    private async Task StopAsync() { if (WorkflowId is not null) { await _host.RunController.StopAsync(WorkflowId).ConfigureAwait(false); await RefreshAsync().ConfigureAwait(false); } }
+    private async Task StopAsync() { if (WorkflowId is not null) { await _host.RunController.StopAsync(WorkflowId); await RefreshAsync(); } }
 
     [RelayCommand]
     private async Task ResetFileAsync(QueueFileEntry? entry)
     {
         if (WorkflowId is null || entry is null) return;
-        await _host.RunController.ResetSingleFileAsync(WorkflowId, entry).ConfigureAwait(false);
-        await RefreshAsync().ConfigureAwait(false);
+        await _host.RunController.ResetSingleFileAsync(WorkflowId, entry);
+        await RefreshAsync();
     }
 
     [RelayCommand]
     private async Task ResetQueueAsync()
     {
         if (WorkflowId is null) return;
-        await _host.RunController.ResetQueueAsync(WorkflowId).ConfigureAwait(false);
-        await RefreshAsync().ConfigureAwait(false);
+        await _host.RunController.ResetQueueAsync(WorkflowId);
+        await RefreshAsync();
     }
 
     private void DisposeWatcher()

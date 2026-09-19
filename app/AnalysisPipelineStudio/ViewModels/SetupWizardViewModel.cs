@@ -38,7 +38,7 @@ public partial class SetupWizardViewModel : ObservableObject
         TestResultMessage = null;
         try
         {
-            TestSucceeded = await _client.TestConnectionAsync(Endpoint).ConfigureAwait(false);
+            TestSucceeded = await _client.TestConnectionAsync(Endpoint);
             TestResultMessage = TestSucceeded
                 ? $"Connected to {Endpoint}."
                 : $"Could not reach {Endpoint}. Make sure Ollama (or an OpenAI-compatible endpoint) is running there.";
@@ -57,13 +57,13 @@ public partial class SetupWizardViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveAndContinueAsync()
     {
-        if (!TestSucceeded) { await TestConnectionAsync().ConfigureAwait(false); }
+        if (!TestSucceeded) { await TestConnectionAsync(); }
         if (!TestSucceeded) return;
 
         _config.Endpoint = Endpoint;
         _config.Model = Model;
         _config.SetupCompleted = true;
-        await _configService.SaveAsync(_config).ConfigureAwait(false);
+        await _configService.SaveAsync(_config);
         _onCompleted();
     }
 }

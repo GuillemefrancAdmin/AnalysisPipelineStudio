@@ -53,10 +53,10 @@ public partial class SchemaEditorViewModel : ObservableObject
         if (id is null) return;
 
         var path = _host.Paths.SchemaJson(id);
-        RawJson = File.Exists(path) ? await File.ReadAllTextAsync(path).ConfigureAwait(false) : "{}";
+        RawJson = File.Exists(path) ? await File.ReadAllTextAsync(path) : "{}";
         _root = JsonNode.Parse(RawJson) ?? new JsonObject();
 
-        var manifest = await _editor.LoadManifestAsync(id).ConfigureAwait(false);
+        var manifest = await _editor.LoadManifestAsync(id);
         foreach (var (stage, step) in manifest.AllStepsInOrder()) AvailableStepIds.Add($"{stage.Id}.{step.Id}");
         foreach (var stage in manifest.OrderedStages()) AvailableStageIds.Add(stage.Id);
 
@@ -117,15 +117,15 @@ public partial class SchemaEditorViewModel : ObservableObject
     private async Task CreateStepFromNodeAsync(string stageId)
     {
         if (SelectedNode is null || WorkflowId is null || string.IsNullOrWhiteSpace(stageId)) return;
-        var manifest = await _editor.LoadManifestAsync(WorkflowId).ConfigureAwait(false);
+        var manifest = await _editor.LoadManifestAsync(WorkflowId);
         var stepId = SelectedNode.Name.Replace("[]", "item");
         var prompt = $"Produce the \"{SelectedNode.Name}\" field of the workflow's output schema (type: {SelectedNode.TypeText}).";
-        var result = await _editor.AddStepAsync(WorkflowId, manifest, stageId, stepId, SelectedNode.Name, prompt).ConfigureAwait(false);
+        var result = await _editor.AddStepAsync(WorkflowId, manifest, stageId, stepId, SelectedNode.Name, prompt);
         if (!result.Success) { StatusMessage = string.Join("; ", result.Errors); return; }
 
         SetMapping($"{stageId}.{stepId}");
         AvailableStepIds.Add($"{stageId}.{stepId}");
-        await SaveAsync().ConfigureAwait(false);
+        await SaveAsync();
     }
 
     [RelayCommand]
@@ -146,7 +146,7 @@ public partial class SchemaEditorViewModel : ObservableObject
         }
 
         _root = JsonNode.Parse(text);
-        var manifest = await _editor.LoadManifestAsync(WorkflowId).ConfigureAwait(false);
+        var manifest = await _editor.LoadManifestAsync(WorkflowId);
         var validIds = manifest.AllStepsInOrder().Select(t => $"{t.Stage.Id}.{t.Step.Id}").ToHashSet();
         var dangling = OutputMerger.FindDanglingMappings(_root!, validIds);
         if (dangling.Count > 0)
@@ -155,7 +155,7 @@ public partial class SchemaEditorViewModel : ObservableObject
             return;
         }
 
-        await File.WriteAllTextAsync(_host.Paths.SchemaJson(WorkflowId), text + "\n").ConfigureAwait(false);
+        await File.WriteAllTextAsync(_host.Paths.SchemaJson(WorkflowId), text + "\n");
         RawJson = text;
         BuildTree();
         RefreshUnmapped();

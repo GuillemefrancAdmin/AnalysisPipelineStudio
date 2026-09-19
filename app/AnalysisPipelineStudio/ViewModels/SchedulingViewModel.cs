@@ -35,7 +35,7 @@ public partial class SchedulingViewModel : ObservableObject
     public async Task RefreshAsync()
     {
         WorkflowIds.Clear();
-        foreach (var w in await _host.Catalog.ListAsync().ConfigureAwait(false)) WorkflowIds.Add(w.Id);
+        foreach (var w in await _host.Catalog.ListAsync()) WorkflowIds.Add(w.Id);
 
         Runs.Clear();
         try { foreach (var r in _service.List()) Runs.Add(r); }
@@ -66,7 +66,7 @@ public partial class SchedulingViewModel : ObservableObject
     {
         if (run is null) return;
         _service.Delete(run.TaskName);
-        await RefreshAsync().ConfigureAwait(false);
+        await RefreshAsync();
     }
 
     [RelayCommand]
@@ -74,6 +74,6 @@ public partial class SchedulingViewModel : ObservableObject
     {
         if (run is null) return;
         _service.SetEnabled(run.TaskName, !run.Enabled);
-        await RefreshAsync().ConfigureAwait(false);
+        await RefreshAsync();
     }
 }

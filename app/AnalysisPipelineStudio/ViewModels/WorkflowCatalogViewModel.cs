@@ -31,7 +31,7 @@ public partial class WorkflowCatalogViewModel : ObservableObject
 
     public async Task RefreshAsync()
     {
-        var list = await _host.Catalog.ListAsync().ConfigureAwait(false);
+        var list = await _host.Catalog.ListAsync();
         Workflows.Clear();
         foreach (var w in list) Workflows.Add(w);
     }
@@ -48,9 +48,9 @@ public partial class WorkflowCatalogViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(NewWorkflowId)) { StatusMessage = "Workflow id is required."; return; }
         try
         {
-            await _host.Catalog.CreateAsync(NewWorkflowId, string.IsNullOrWhiteSpace(NewWorkflowDisplayName) ? NewWorkflowId : NewWorkflowDisplayName, NewWorkflowDescription).ConfigureAwait(false);
+            await _host.Catalog.CreateAsync(NewWorkflowId, string.IsNullOrWhiteSpace(NewWorkflowDisplayName) ? NewWorkflowId : NewWorkflowDisplayName, NewWorkflowDescription);
             NewWorkflowId = ""; NewWorkflowDisplayName = ""; NewWorkflowDescription = "";
-            await RefreshAsync().ConfigureAwait(false);
+            await RefreshAsync();
         }
         catch (Exception ex) { StatusMessage = ex.Message; }
     }
@@ -62,8 +62,8 @@ public partial class WorkflowCatalogViewModel : ObservableObject
         try
         {
             var newId = $"{Selected.Id}-copy";
-            await _host.Catalog.CloneAsync(Selected.Id, newId).ConfigureAwait(false);
-            await RefreshAsync().ConfigureAwait(false);
+            await _host.Catalog.CloneAsync(Selected.Id, newId);
+            await RefreshAsync();
         }
         catch (Exception ex) { StatusMessage = ex.Message; }
     }
@@ -72,8 +72,8 @@ public partial class WorkflowCatalogViewModel : ObservableObject
     private async Task RenameAsync()
     {
         if (Selected is null) return;
-        await _host.Catalog.RenameAsync(Selected.Id, Selected.DisplayName, Selected.Description).ConfigureAwait(false);
-        await RefreshAsync().ConfigureAwait(false);
+        await _host.Catalog.RenameAsync(Selected.Id, Selected.DisplayName, Selected.Description);
+        await RefreshAsync();
     }
 
     /// <summary>Caller (the view) is expected to have already shown a confirmation dialog -- this command performs the delete unconditionally, matching WorkflowCatalog.Delete's contract (task 4.5).</summary>
@@ -83,7 +83,7 @@ public partial class WorkflowCatalogViewModel : ObservableObject
         if (Selected is null) return;
         _host.Catalog.Delete(Selected.Id, deleteRunHistory);
         Selected = null;
-        await RefreshAsync().ConfigureAwait(false);
+        await RefreshAsync();
     }
 
     [RelayCommand]
@@ -91,8 +91,8 @@ public partial class WorkflowCatalogViewModel : ObservableObject
     {
         if (Selected is null) return;
         var roots = SourceRootsText.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        await _host.Catalog.SetSourceRootsAsync(Selected.Id, roots).ConfigureAwait(false);
-        await RefreshAsync().ConfigureAwait(false);
+        await _host.Catalog.SetSourceRootsAsync(Selected.Id, roots);
+        await RefreshAsync();
     }
 
     [RelayCommand]
@@ -116,8 +116,8 @@ public partial class WorkflowCatalogViewModel : ObservableObject
             var newId = Path.GetFileNameWithoutExtension(dialog.FileName);
             try
             {
-                await _host.Catalog.ImportAsync(dialog.FileName, newId).ConfigureAwait(false);
-                await RefreshAsync().ConfigureAwait(false);
+                await _host.Catalog.ImportAsync(dialog.FileName, newId);
+                await RefreshAsync();
             }
             catch (Exception ex) { StatusMessage = ex.Message; }
         }

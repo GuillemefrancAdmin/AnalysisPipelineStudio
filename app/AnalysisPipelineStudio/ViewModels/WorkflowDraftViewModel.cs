@@ -37,8 +37,8 @@ public partial class WorkflowDraftViewModel : ObservableObject
         WorkflowId = id;
         ConflictWarning = null;
         if (id is null) { Manifest = new(); Layout = new(); IsDirty = false; return; }
-        Manifest = await _editor.LoadManifestAsync(id).ConfigureAwait(false);
-        Layout = await _editor.LoadLayoutAsync(id).ConfigureAwait(false);
+        Manifest = await _editor.LoadManifestAsync(id);
+        Layout = await _editor.LoadLayoutAsync(id);
         IsDirty = false;
     }
 
@@ -48,10 +48,10 @@ public partial class WorkflowDraftViewModel : ObservableObject
     private async Task SaveAsync()
     {
         if (WorkflowId is null) return;
-        var result = await _editor.SaveManifestAsync(WorkflowId, Manifest).ConfigureAwait(false);
+        var result = await _editor.SaveManifestAsync(WorkflowId, Manifest);
         if (!result.Success) { StatusMessage = "Save failed: " + string.Join("; ", result.Errors); return; }
-        await _editor.SaveLayoutAsync(WorkflowId, Layout).ConfigureAwait(false);
-        await EnsureSkillFilesExistAsync().ConfigureAwait(false);
+        await _editor.SaveLayoutAsync(WorkflowId, Layout);
+        await EnsureSkillFilesExistAsync();
         IsDirty = false;
         StatusMessage = "Saved.";
     }
@@ -65,12 +65,12 @@ public partial class WorkflowDraftViewModel : ObservableObject
             if (File.Exists(path)) continue;
             var doc = new Core.Skills.SkillDocument { FrontmatterName = step.Id, FrontmatterDescription = step.DisplayName, Title = step.DisplayName };
             doc.SetSection("Role", "");
-            await _editor.SaveSkillAsync(WorkflowId!, step, doc).ConfigureAwait(false);
+            await _editor.SaveSkillAsync(WorkflowId!, step, doc);
         }
     }
 
     [RelayCommand]
-    private async Task DiscardAsync() => await LoadAsync(WorkflowId).ConfigureAwait(false);
+    private async Task DiscardAsync() => await LoadAsync(WorkflowId);
 
     private void OnChatbotAction(ChatbotActionLogEntry entry)
     {

@@ -67,10 +67,10 @@ public partial class MainViewModel : ObservableObject
     {
         // The canvas reads Draft.Manifest/Layout, so it must wait for the draft
         // to finish loading before rebuilding its nodes.
-        await DraftVm.LoadAsync(value).ConfigureAwait(false);
-        await CanvasVm.OnWorkflowSelectedAsync(value).ConfigureAwait(false);
-        await DashboardVm.OnWorkflowSelectedAsync(value).ConfigureAwait(false);
-        await SchemaEditorVm.OnWorkflowSelectedAsync(value).ConfigureAwait(false);
-        await OutputBrowserVm.OnWorkflowSelectedAsync(value).ConfigureAwait(false);
+        await DraftVm.LoadAsync(value);
+        await CanvasVm.OnWorkflowSelectedAsync(value);
+        await DashboardVm.OnWorkflowSelectedAsync(value);
+        await SchemaEditorVm.OnWorkflowSelectedAsync(value);
+        await OutputBrowserVm.OnWorkflowSelectedAsync(value);
     }
 }

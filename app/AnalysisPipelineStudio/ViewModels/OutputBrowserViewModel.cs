@@ -141,7 +141,7 @@ public partial class OutputBrowserViewModel : ObservableObject
         var schemaPath = _host.Paths.SchemaJson(WorkflowId);
         if (!File.Exists(schemaPath)) return;
 
-        var schemaRoot = JsonNode.Parse(await File.ReadAllTextAsync(schemaPath).ConfigureAwait(false));
+        var schemaRoot = JsonNode.Parse(await File.ReadAllTextAsync(schemaPath));
         if (schemaRoot is null) return;
         var mappings = OutputMerger.FindMappings(schemaRoot).ToDictionary(m => m.JsonPointer.Replace("/properties/", "/"), m => $"{m.StageId}.{m.StepId}");
 

@@ -41,7 +41,7 @@ public partial class StageEditorViewModel : ObservableObject
     private async Task LoadSkillAsync(StepDefinition? step)
     {
         if (step is null || Draft.WorkflowId is null) { CurrentSkill = null; return; }
-        var doc = await _editor.LoadSkillAsync(Draft.WorkflowId, step).ConfigureAwait(false);
+        var doc = await _editor.LoadSkillAsync(Draft.WorkflowId, step);
         CurrentSkill = doc;
         RoleText = doc.GetSection("Role") ?? "";
         MissionText = doc.GetSection("Mission") ?? "";
@@ -74,7 +74,7 @@ public partial class StageEditorViewModel : ObservableObject
             doc.SetSection("Expected output", ExpectedOutputText);
             doc.SetSection("Quality rules", QualityRulesText);
         }
-        await _editor.SaveSkillAsync(Draft.WorkflowId, SelectedStep, doc).ConfigureAwait(false);
+        await _editor.SaveSkillAsync(Draft.WorkflowId, SelectedStep, doc);
         CurrentSkill = doc;
     }
 

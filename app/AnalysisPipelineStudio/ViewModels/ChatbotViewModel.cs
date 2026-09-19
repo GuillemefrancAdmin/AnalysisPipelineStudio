@@ -40,7 +40,7 @@ public partial class ChatbotViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            await _assistant.SendAsync(message, SelectedWorkflowId).ConfigureAwait(false);
+            await _assistant.SendAsync(message, SelectedWorkflowId);
             RefreshFromAssistant();
         }
         finally
@@ -53,7 +53,7 @@ public partial class ChatbotViewModel : ObservableObject
     private async Task ConfirmAsync(PendingConfirmation? pending)
     {
         if (pending is null) return;
-        await _assistant.ConfirmAsync(pending.Id).ConfigureAwait(false);
+        await _assistant.ConfirmAsync(pending.Id);
         RefreshFromAssistant();
     }
 
