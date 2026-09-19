@@ -1,0 +1,119 @@
+using System.Collections.ObjectModel;
+using AnalysisPipelineStudio.Core.Workflows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace AnalysisPipelineStudio.ViewModels;
+
+public partial class CanvasNodeViewModel : ObservableObject
+{
+    public required string NodeKey { get; init; } // stage id, or "stageId/stepId" for a step
+    public required bool IsStage { get; init; }
+    public required string StageId { get; init; }
+    public string? StepId { get; init; }
+    public required string DisplayName { get; init; }
+
+    [ObservableProperty] private double x;
+    [ObservableProperty] private double y;
+}
+
+/// <summary>
+/// Visual, node-based drawing surface for a workflow's stages/steps (spec:
+/// workflow-canvas, tasks 13.1-13.5). Structural edits delegate to
+/// StageEditorViewModel's commands so add/remove/reorder share one
+/// implementation regardless of whether the operator used the canvas or the
+/// list-based editor; this view model owns node layout and selection.
+/// </summary>
+public partial class CanvasViewModel : ObservableObject
+{
+    private readonly StageEditorViewModel _stageEditor;
+    private readonly MainViewModel _main;
+
+    public WorkflowDraftViewModel Draft { get; }
+    public ObservableCollection<CanvasNodeViewModel> Nodes { get; } = new();
+
+    [ObservableProperty] private string? statusMessage;
+
+    public CanvasViewModel(WorkflowDraftViewModel draft, StageEditorViewModel stageEditor, MainViewModel main)
+    {
+        Draft = draft;
+        _stageEditor = stageEditor;
+        _main = main;
+    }
+
+    public Task OnWorkflowSelectedAsync(string? id)
+    {
+        RebuildNodes();
+        return Task.CompletedTask;
+    }
+
+    public void RebuildNodes()
+    {
+        Nodes.Clear();
+        const double stageSpacingX = 220, stepOffsetY = 70;
+        var order = 0;
+        foreach (var stage in Draft.Manifest.OrderedStages())
+        {
+            var pos = Draft.Layout.Stages.GetValueOrDefault(stage.Id) ?? new NodePosition { X = order * stageSpacingX, Y = 80 };
+            Nodes.Add(new CanvasNodeViewModel { NodeKey = stage.Id, IsStage = true, StageId = stage.Id, DisplayName = stage.DisplayName, X = pos.X, Y = pos.Y });
+
+            foreach (var step in stage.Steps.OrderBy(s => s.Order))
+            {
+                var key = WorkflowLayout.StepKey(stage.Id, step.Id);
+                var stepPos = Draft.Layout.Steps.GetValueOrDefault(key) ?? new NodePosition { X = pos.X, Y = pos.Y + stepOffsetY };
+                Nodes.Add(new CanvasNodeViewModel { NodeKey = key, IsStage = false, StageId = stage.Id, StepId = step.Id, DisplayName = step.DisplayName, X = stepPos.X, Y = stepPos.Y });
+            }
+            order++;
+        }
+    }
+
+    /// <summary>Drag-to-reposition -- writes only to the layout draft, never manifest.json (task 13.3 / design.md Decision 14).</summary>
+    public void MoveNode(CanvasNodeViewModel node, double newX, double newY)
+    {
+        node.X = newX;
+        node.Y = newY;
+        var position = new NodePosition { X = newX, Y = newY };
+        if (node.IsStage) Draft.Layout.Stages[node.StageId] = position;
+        else Draft.Layout.Steps[node.NodeKey] = position;
+        Draft.MarkDirty();
+    }
+
+    /// <summary>Node selection opens the corresponding step's/stage's detail editor (task 13.4).</summary>
+    [RelayCommand]
+    private void SelectNode(CanvasNodeViewModel? node)
+    {
+        if (node is null) return;
+        var stage = Draft.Manifest.Stages.FirstOrDefault(s => s.Id == node.StageId);
+        _stageEditor.SelectedStage = stage;
+        if (!node.IsStage) _stageEditor.SelectedStep = stage?.Steps.FirstOrDefault(s => s.Id == node.StepId);
+        _main.Navigate("StageEditor");
+    }
+
+    [RelayCommand]
+    private void AddStageOnCanvas()
+    {
+        _stageEditor.NewStageId = $"stage-{Draft.Manifest.Stages.Count + 1}";
+        _stageEditor.AddStageCommand.Execute(null);
+        RebuildNodes();
+    }
+
+    [RelayCommand]
+    private void RemoveNode(CanvasNodeViewModel? node)
+    {
+        if (node is null) return;
+        if (node.IsStage) _stageEditor.RemoveStageCommand.Execute(Draft.Manifest.Stages.FirstOrDefault(s => s.Id == node.StageId));
+        else
+        {
+            var stage = Draft.Manifest.Stages.FirstOrDefault(s => s.Id == node.StageId);
+            _stageEditor.RemoveStepCommand.Execute(stage?.Steps.FirstOrDefault(s => s.Id == node.StepId));
+        }
+        RebuildNodes();
+    }
+
+    /// <summary>Steps run strictly in manifest order (design.md Decision 13); the data model has no edge/connection concept to wire a branch with in the first place, so this guard exists only to give a clear message if a future connection-drawing UI attempts it (task 13.5).</summary>
+    public bool TryWireStepToStep(string fromStepKey, string toStepKey)
+    {
+        StatusMessage = "Branching isn't supported in this version -- steps within a stage always run in a single sequence.";
+        return false;
+    }
+}

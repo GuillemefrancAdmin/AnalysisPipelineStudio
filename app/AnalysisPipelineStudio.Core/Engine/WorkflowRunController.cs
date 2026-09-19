@@ -51,6 +51,10 @@ public sealed class WorkflowRunController
 
     public WorkflowRunHandle? GetHandle(string workflowId) => _runs.GetValueOrDefault(workflowId);
 
+    /// <summary>Awaits every worker of a run to finish (queue exhausted, stopped, or errored) -- used by the headless launch mode to know when to exit (task 16.1).</summary>
+    public Task WaitForCompletionAsync(string workflowId) =>
+        _runs.TryGetValue(workflowId, out var handle) ? Task.WhenAll(handle.Workers) : Task.CompletedTask;
+
     public WorkflowRunHandle Start(string workflowId, WorkflowDefinition workflow, WorkflowManifest manifest)
     {
         if (_runs.TryGetValue(workflowId, out var existing) && existing.Status is RunStatus.Running or RunStatus.Paused)

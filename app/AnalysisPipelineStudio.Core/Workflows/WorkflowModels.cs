@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace AnalysisPipelineStudio.Core.Workflows;
 
 /// <summary>Per-step/stage/workflow override of run configuration. Any field left null falls through to the next level in the resolution chain (see ModelResolver).</summary>
@@ -39,13 +41,16 @@ public sealed class StageDefinition
     public string DisplayName { get; set; } = "";
     public int Order { get; set; }
     public ModelOverrides Overrides { get; set; } = new();
-    public List<StepDefinition> Steps { get; set; } = new();
+
+    /// <summary>ObservableCollection (not List) so WPF's stage/canvas editors see live Add/Remove/reorder without an explicit rebind (design.md Decision 16).</summary>
+    public ObservableCollection<StepDefinition> Steps { get; set; } = new();
 }
 
 /// <summary>workflows/&lt;workflow-id&gt;/manifest.json.</summary>
 public sealed class WorkflowManifest
 {
-    public List<StageDefinition> Stages { get; set; } = new();
+    /// <summary>ObservableCollection (not List) so WPF's stage/canvas editors see live Add/Remove/reorder without an explicit rebind (design.md Decision 16).</summary>
+    public ObservableCollection<StageDefinition> Stages { get; set; } = new();
 
     public IEnumerable<StageDefinition> OrderedStages() => Stages.OrderBy(s => s.Order);
 

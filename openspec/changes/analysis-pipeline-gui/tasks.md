@@ -28,30 +28,30 @@
 
 ## 4. Workflow management (spec: workflow-management)
 
-- [ ] 4.1 Build the workflow catalog view listing every `workflows/<workflow-id>/` directory with its display name, description, and source root(s)
-- [ ] 4.2 Implement create-workflow (scaffold a new `workflows/<workflow-id>/` with empty `workflow.json`/`manifest.json`/`layout.json`/`skills/`/`schema.json`)
-- [ ] 4.3 Implement clone-workflow (copy an existing workflow's `manifest.json`, `skills/`, `schema.json`, `layout.json` into a new workflow id)
-- [ ] 4.4 Implement rename/edit-metadata for a workflow's display name and description
-- [ ] 4.5 Implement delete-workflow with a confirmation step warning about loss of the workflow's definition and, if present, its `.analysis-state/<workflow-id>/` run history
-- [ ] 4.6 Implement source-root configuration UI (add/remove/edit a workflow's source root list in `workflow.json`)
-- [ ] 4.7 Implement active-workflow selection, propagated to the dashboard, canvas, stage editor, output schema editor, output browser, and chatbot
-- [ ] 4.8 Implement workflow export (package `workflow.json`, `manifest.json`, `skills/`, `schema.json`, `layout.json` into a single portable file, excluding `.analysis-state/<workflow-id>/`)
-- [ ] 4.9 Implement workflow import (unpack an exported file into a new `workflows/<workflow-id>/` and add it to the catalog)
-- [ ] 4.10 Implement the in-memory draft model for the selected workflow (canvas/editor edits held in memory, not written to disk until saved)
-- [ ] 4.11 Implement an unsaved-changes indicator, explicit save (writes `manifest.json`/`layout.json`/`schema.json`/step `SKILL.md` files), and discard (reverts to last-saved on-disk content)
-- [ ] 4.12 Implement conflict detection: warn the operator if the chatbot writes to a workflow that currently has unsaved draft changes open
+- [x] 4.1 Build the workflow catalog view listing every `workflows/<workflow-id>/` directory with its display name, description, and source root(s)
+- [x] 4.2 Implement create-workflow (scaffold a new `workflows/<workflow-id>/` with empty `workflow.json`/`manifest.json`/`layout.json`/`skills/`/`schema.json`)
+- [x] 4.3 Implement clone-workflow (copy an existing workflow's `manifest.json`, `skills/`, `schema.json`, `layout.json` into a new workflow id)
+- [x] 4.4 Implement rename/edit-metadata for a workflow's display name and description
+- [x] 4.5 Implement delete-workflow with a confirmation step warning about loss of the workflow's definition and, if present, its `.analysis-state/<workflow-id>/` run history
+- [x] 4.6 Implement source-root configuration UI (add/remove/edit a workflow's source root list in `workflow.json`)
+- [x] 4.7 Implement active-workflow selection, propagated to the dashboard, canvas, stage editor, output schema editor, output browser, and chatbot
+- [x] 4.8 Implement workflow export (package `workflow.json`, `manifest.json`, `skills/`, `schema.json`, `layout.json` into a single portable file, excluding `.analysis-state/<workflow-id>/`)
+- [x] 4.9 Implement workflow import (unpack an exported file into a new `workflows/<workflow-id>/` and add it to the catalog)
+- [x] 4.10 Implement the in-memory draft model for the selected workflow (canvas/editor edits held in memory, not written to disk until saved)
+- [x] 4.11 Implement an unsaved-changes indicator, explicit save (writes `manifest.json`/`layout.json`/`schema.json`/step `SKILL.md` files), and discard (reverts to last-saved on-disk content)
+- [x] 4.12 Implement conflict detection: warn the operator if the chatbot writes to a workflow that currently has unsaved draft changes open
 
 ## 5. First-run LLM setup wizard (spec: workflow-assistant)
 
-- [ ] 5.1 Detect missing/failing LLM configuration in `.analysis-state/app-config.json` on launch and route to a mandatory setup wizard before workflow management, the dashboard, editor, canvas, or output browser become reachable
-- [ ] 5.2 Build wizard UI: endpoint URL, model name, and a "test connection" action
-- [ ] 5.3 Implement connection validation (live test call to the Ollama-compatible endpoint) with clear success/failure feedback, including the URL/error attempted on failure
-- [ ] 5.4 On successful test, persist the connection to `.analysis-state/app-config.json` and unlock the rest of the app
-- [ ] 5.5 Expose the same wizard from Settings so the operator can change the LLM connection later
+- [x] 5.1 Detect missing/failing LLM configuration in `.analysis-state/app-config.json` on launch and route to a mandatory setup wizard before workflow management, the dashboard, editor, canvas, or output browser become reachable
+- [x] 5.2 Build wizard UI: endpoint URL, model name, and a "test connection" action
+- [x] 5.3 Implement connection validation (live test call to the Ollama-compatible endpoint) with clear success/failure feedback, including the URL/error attempted on failure
+- [x] 5.4 On successful test, persist the connection to `.analysis-state/app-config.json` and unlock the rest of the app
+- [x] 5.5 Expose the same wizard from Settings so the operator can change the LLM connection later
 
 ## 6. Workflow assistant chatbot (spec: workflow-assistant)
 
-- [ ] 6.1 Build a persistent chatbot panel available from workflow management, the dashboard, the canvas, and the stage definition editor, backed by the LLM configured in `app-config.json`
+- [x] 6.1 Build a persistent chatbot panel available from workflow management, the dashboard, the canvas, and the stage definition editor, backed by the LLM configured in `app-config.json`
 - [x] 6.2 Give the chatbot read access to the workflow catalog (`workflows/**`), the selected workflow's `manifest.json`, step `SKILL.md` contents, `schema.json` (with node-to-step mappings), `layout.json`, `app-config.json` settings, and current run state across workflows to ground its answers and actions
 - [x] 6.3 Implement drafting an entirely new workflow from a natural-language description (stages, steps, prompts, schema, suggested source root), creating it in the workflow catalog
 - [x] 6.4 Implement direct-write actions for low-risk changes (step prompt edits, reorder stages/steps, add stage/step, per-step/per-stage/per-workflow model/temperature/timeout overrides, schema edits, create/clone workflow, start/pause/resume) routed through the same save/validation path as the structured editors — applied immediately, no confirmation step
@@ -98,61 +98,61 @@
 
 ## 11. Dashboard UI (spec: pipeline-dashboard)
 
-- [ ] 11.1 Build the workflow switcher, showing all workflows and which currently have an active run
-- [ ] 11.2 Build queue/file status view (path, status, last completed stage, current step if mid-stage, last updated) for the selected workflow, bound to a `FileSystemWatcher`-driven live view model
-- [ ] 11.3 Build checkpoint/progress history view with per-checkpoint drill-down, scoped to the selected workflow
-- [ ] 11.4 Build token usage and ETA panel (per-file, run-total, remaining-queue estimate) for the selected workflow
-- [ ] 11.5 Wire start/pause/resume/stop/reset buttons to the engine for the selected workflow, reflecting its current run state
-- [ ] 11.6 Build blocked/failed files list with inline retry/reset actions, scoped to the selected workflow
-- [ ] 11.7 Debounce `FileSystemWatcher` events feeding the dashboard, watching only the selected workflow plus any others currently running, to avoid UI-thread flooding during full-queue runs
-- [ ] 11.8 Show scheduled-run history (from workflow-scheduling, section 16) in the same views as manually started runs
+- [x] 11.1 Build the workflow switcher, showing all workflows and which currently have an active run
+- [x] 11.2 Build queue/file status view (path, status, last completed stage, current step if mid-stage, last updated) for the selected workflow, bound to a `FileSystemWatcher`-driven live view model
+- [x] 11.3 Build checkpoint/progress history view with per-checkpoint drill-down, scoped to the selected workflow
+- [x] 11.4 Build token usage and ETA panel (per-file, run-total, remaining-queue estimate) for the selected workflow
+- [x] 11.5 Wire start/pause/resume/stop/reset buttons to the engine for the selected workflow, reflecting its current run state
+- [x] 11.6 Build blocked/failed files list with inline retry/reset actions, scoped to the selected workflow
+- [x] 11.7 Debounce `FileSystemWatcher` events feeding the dashboard, watching only the selected workflow plus any others currently running, to avoid UI-thread flooding during full-queue runs
+- [x] 11.8 Show scheduled-run history (from workflow-scheduling, section 16) in the same views as manually started runs
 
 ## 12. Stage and step definition editor (spec: stage-definition-editor)
 
-- [ ] 12.1 Build ordered stage/step list view sourced from the selected workflow's `manifest.json`
-- [ ] 12.2 Implement reorder (drag/move) of stages, and of steps within a stage, with manifest persistence
-- [ ] 12.3 Implement add-stage and add-step (create new `workflows/<workflow-id>/skills/<stage-id>/<step-id>/SKILL.md` + manifest entry) and remove-stage/remove-step (with confirmation warning about existing completed state)
-- [ ] 12.4 Implement `SKILL.md` section parser (Role/Mission/Inputs/Responsibilities/Workflow/Expected output/Quality rules) and structured form editor with round-trip save, scoped per step
-- [ ] 12.5 Implement raw Markdown fallback editor for non-standard step files
-- [ ] 12.6 Implement per-step model/temperature/timeout override fields, falling back to the step's stage, then the workflow's, then the app-wide `app-config.json` defaults
+- [x] 12.1 Build ordered stage/step list view sourced from the selected workflow's `manifest.json`
+- [x] 12.2 Implement reorder (drag/move) of stages, and of steps within a stage, with manifest persistence
+- [x] 12.3 Implement add-stage and add-step (create new `workflows/<workflow-id>/skills/<stage-id>/<step-id>/SKILL.md` + manifest entry) and remove-stage/remove-step (with confirmation warning about existing completed state)
+- [x] 12.4 Implement `SKILL.md` section parser (Role/Mission/Inputs/Responsibilities/Workflow/Expected output/Quality rules) and structured form editor with round-trip save, scoped per step
+- [x] 12.5 Implement raw Markdown fallback editor for non-standard step files
+- [x] 12.6 Implement per-step model/temperature/timeout override fields, falling back to the step's stage, then the workflow's, then the app-wide `app-config.json` defaults
 - [x] 12.7 Expose a save/validation entry point that section 6's chatbot and the canvas (section 13) can call directly, so chatbot-initiated writes, canvas edits, and manual form edits share one save/validation path
 
 ## 13. Workflow canvas (spec: workflow-canvas)
 
-- [ ] 13.1 Build the canvas rendering surface: stage nodes containing their step nodes, connected in execution order, positioned per `layout.json`
-- [ ] 13.2 Implement add/remove/reorder of stages and steps directly on the canvas, persisting structural changes to `manifest.json` via the shared save path (task 12.7)
-- [ ] 13.3 Implement drag-to-reposition, persisting only to `layout.json` (never to `manifest.json`)
-- [ ] 13.4 Implement node selection opening the corresponding step's/stage's detail editor (section 12)
-- [ ] 13.5 Implement the sequential-only constraint: prevent the operator from wiring a step to more than one following step within the same stage, with a message that branching isn't supported in this version
+- [x] 13.1 Build the canvas rendering surface: stage nodes containing their step nodes, connected in execution order, positioned per `layout.json`
+- [x] 13.2 Implement add/remove/reorder of stages and steps directly on the canvas, persisting structural changes to `manifest.json` via the shared save path (task 12.7)
+- [x] 13.3 Implement drag-to-reposition, persisting only to `layout.json` (never to `manifest.json`)
+- [x] 13.4 Implement node selection opening the corresponding step's/stage's detail editor (section 12)
+- [x] 13.5 Implement the sequential-only constraint: prevent the operator from wiring a step to more than one following step within the same stage, with a message that branching isn't supported in this version
 
 ## 14. Output schema editor (spec: output-schema-editor)
 
-- [ ] 14.1 Build the structured schema tree view for the selected workflow's `schema.json`, alongside the existing raw JSON view
-- [ ] 14.2 Implement node-to-step mapping UI, persisting `x-producedBy` on each mapped schema node
-- [ ] 14.3 Implement "create step for this field" from a selected unmapped node, pre-filling the new step's expected output shape and wiring the mapping
-- [ ] 14.4 Implement the non-blocking unmapped-node warning, shown in the editor and before a run starts
-- [ ] 14.5 Extend schema validation (JSON Schema well-formedness) to also check that every `x-producedBy` value references an existing stage/step id, rejecting the save otherwise
-- [ ] 14.6 Wire schema/mapping saves through the shared save/validation path (task 12.7)
+- [x] 14.1 Build the structured schema tree view for the selected workflow's `schema.json`, alongside the existing raw JSON view
+- [x] 14.2 Implement node-to-step mapping UI, persisting `x-producedBy` on each mapped schema node
+- [x] 14.3 Implement "create step for this field" from a selected unmapped node, pre-filling the new step's expected output shape and wiring the mapping
+- [x] 14.4 Implement the non-blocking unmapped-node warning, shown in the editor and before a run starts
+- [x] 14.5 Extend schema validation (JSON Schema well-formedness) to also check that every `x-producedBy` value references an existing stage/step id, rejecting the save otherwise
+- [x] 14.6 Wire schema/mapping saves through the shared save/validation path (task 12.7)
 
 ## 15. Output browser (spec: output-browser)
 
-- [ ] 15.1 Build outputs tree view mirroring source-file structure under the selected workflow's `.analysis-state/<workflow-id>/outputs/`
-- [ ] 15.2 Implement "View output" jump from a completed queue entry to its generated artifacts
-- [ ] 15.3 Implement search-by-name/path-substring across the selected workflow's outputs
-- [ ] 15.4 Implement markdown rendering and JSON pretty-printing for report viewers
-- [ ] 15.5 Implement field-to-step provenance display in the JSON viewer, using the workflow's `schema.json` node-to-step mapping
-- [ ] 15.6 Verify no browsing/editing entry point exists anywhere in the app for any workflow's source root(s) or for another workflow's outputs while a different workflow is selected
+- [x] 15.1 Build outputs tree view mirroring source-file structure under the selected workflow's `.analysis-state/<workflow-id>/outputs/`
+- [x] 15.2 Implement "View output" jump from a completed queue entry to its generated artifacts
+- [x] 15.3 Implement search-by-name/path-substring across the selected workflow's outputs
+- [x] 15.4 Implement markdown rendering and JSON pretty-printing for report viewers
+- [x] 15.5 Implement field-to-step provenance display in the JSON viewer, using the workflow's `schema.json` node-to-step mapping
+- [x] 15.6 Verify no browsing/editing entry point exists anywhere in the app for any workflow's source root(s) or for another workflow's outputs while a different workflow is selected
 
 ## 16. Workflow scheduling (spec: workflow-scheduling)
 
-- [ ] 16.1 Implement a headless/unattended launch mode: a command-line flag identifying a target workflow, which runs it to completion/stop/time-limit with no window shown, then exits
-- [ ] 16.2 Implement single-instance detection (named mutex) and a named-pipe handoff so a headless launch while the app is already open sends the run request to the running instance instead of starting a duplicate process
+- [x] 16.1 Implement a headless/unattended launch mode: a command-line flag identifying a target workflow, which runs it to completion/stop/time-limit with no window shown, then exits
+- [x] 16.2 Implement single-instance detection (named mutex) and a named-pipe handoff so a headless launch while the app is already open sends the run request to the running instance instead of starting a duplicate process
 - [x] 16.3 Implement scheduled-run creation: build a Windows Scheduled Task via the Task Scheduler API with a trigger for the chosen start date/time and recurrence, and an action that launches the app in headless mode targeting the chosen workflow
 - [x] 16.4 Map "max run time" directly to the scheduled task's `ExecutionTimeLimit`
 - [x] 16.5 Map "retry count" / "retry interval" directly to the scheduled task's `RestartCount` / `RestartInterval`
-- [ ] 16.6 Build the scheduling UI: list/create/edit/delete scheduled runs, showing target workflow, next run time, recurrence, max run time, and retry settings, backed by the Task Scheduler API's own success/failure results
+- [x] 16.6 Build the scheduling UI: list/create/edit/delete scheduled runs, showing target workflow, next run time, recurrence, max run time, and retry settings, backed by the Task Scheduler API's own success/failure results
 - [x] 16.7 Scope task creation to the current user's task folder (no elevated/"run whether user is logged on or not" mode) so scheduling doesn't require admin rights by default
-- [ ] 16.8 Record scheduled-run start/completion/outcome the same way a manually started run is recorded, so it appears in the dashboard (task 11.8) and, if applicable, the chatbot action log
+- [x] 16.8 Record scheduled-run start/completion/outcome the same way a manually started run is recorded, so it appears in the dashboard (task 11.8) and, if applicable, the chatbot action log
 
 ## 17. Parity validation and migration sign-off
 

@@ -1,0 +1,86 @@
+<UserControl x:Class="AnalysisPipelineStudio.Views.StageEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <DockPanel Grid.Column="0" Margin="0,0,16,0">
+            <StackPanel DockPanel.Dock="Top">
+                <TextBlock Text="Stages &amp; Steps" FontSize="18" FontWeight="Bold" Margin="0,0,0,4"/>
+                <Border Background="#FFF3CD" Padding="6" Margin="0,0,0,8" Visibility="{Binding Draft.IsDirty, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock Text="Unsaved changes" FontWeight="Bold"/>
+                </Border>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button Content="Save" Command="{Binding Draft.SaveCommand}" Padding="10,3" Margin="0,0,6,0"/>
+                    <Button Content="Discard" Command="{Binding Draft.DiscardCommand}" Padding="10,3"/>
+                </StackPanel>
+                <TextBlock Text="{Binding Draft.ConflictWarning}" Foreground="DarkOrange" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <TextBox Text="{Binding NewStageId, UpdateSourceTrigger=PropertyChanged}" Width="150" Margin="0,0,4,0"/>
+                    <Button Content="+ Stage" Command="{Binding AddStageCommand}" Padding="8,2"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Visibility="{Binding SelectedStage, Converter={StaticResource NullToVisibilityConverter}}">
+                    <TextBox Text="{Binding NewStepId, UpdateSourceTrigger=PropertyChanged}" Width="150" Margin="0,0,4,0"/>
+                    <Button Content="+ Step" Command="{Binding AddStepCommand}" Padding="8,2"/>
+                </StackPanel>
+            </StackPanel>
+
+            <TreeView x:Name="StageTree" ItemsSource="{Binding Draft.Manifest.Stages}" SelectedItemChanged="OnTreeSelectionChanged">
+                <TreeView.ItemTemplate>
+                    <HierarchicalDataTemplate ItemsSource="{Binding Steps}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <Button Content="▲" Padding="4,0" Margin="8,0,0,0"
+                                    Command="{Binding DataContext.MoveStageUpCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
+                            <Button Content="▼" Padding="4,0"
+                                    Command="{Binding DataContext.MoveStageDownCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
+                            <Button Content="✕" Padding="4,0" Foreground="DarkRed"
+                                    Command="{Binding DataContext.RemoveStageCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
+                        </StackPanel>
+                        <HierarchicalDataTemplate.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" Padding="2"/>
+                            </DataTemplate>
+                        </HierarchicalDataTemplate.ItemTemplate>
+                    </HierarchicalDataTemplate>
+                </TreeView.ItemTemplate>
+            </TreeView>
+        </DockPanel>
+
+        <StackPanel Grid.Column="1" Visibility="{Binding SelectedStep, Converter={StaticResource NullToVisibilityConverter}}">
+            <TextBlock Text="{Binding SelectedStep.DisplayName, StringFormat='Step: {0}'}" FontSize="16" FontWeight="Bold" Margin="0,0,0,8"/>
+
+            <CheckBox Content="Edit as raw Markdown" IsChecked="{Binding UseRawEditor}" Margin="0,0,0,8"/>
+
+            <StackPanel Visibility="{Binding UseRawEditor, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBox Text="{Binding RawMarkdown, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap"
+                         FontFamily="Consolas" Height="480" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+            </StackPanel>
+
+            <ScrollViewer Visibility="{Binding UseRawEditor, Converter={StaticResource InverseBoolToVisibilityConverter}}"
+                          Height="480" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="Role"/>
+                    <TextBox Text="{Binding RoleText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="60" Margin="0,2,0,8"/>
+                    <TextBlock Text="Mission"/>
+                    <TextBox Text="{Binding MissionText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="60" Margin="0,2,0,8"/>
+                    <TextBlock Text="Inputs"/>
+                    <TextBox Text="{Binding InputsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="60" Margin="0,2,0,8"/>
+                    <TextBlock Text="Responsibilities"/>
+                    <TextBox Text="{Binding ResponsibilitiesText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="60" Margin="0,2,0,8"/>
+                    <TextBlock Text="Workflow"/>
+                    <TextBox Text="{Binding WorkflowText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="60" Margin="0,2,0,8"/>
+                    <TextBlock Text="Expected output"/>
+                    <TextBox Text="{Binding ExpectedOutputText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="60" Margin="0,2,0,8"/>
+                    <TextBlock Text="Quality rules"/>
+                    <TextBox Text="{Binding QualityRulesText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" Height="60" Margin="0,2,0,8"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Button Content="Save step" Command="{Binding SaveSkillCommand}" HorizontalAlignment="Left" Padding="12,4" Margin="0,8,0,0"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

@@ -88,7 +88,7 @@ public sealed class LegacyMigration
                 Id = stageId,
                 DisplayName = displayName,
                 Order = order,
-                Steps = new List<StepDefinition>
+                Steps = new System.Collections.ObjectModel.ObservableCollection<StepDefinition>
                 {
                     new()
                     {

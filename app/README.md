@@ -39,7 +39,7 @@ Visual Studio's ".NET desktop development" workload, or
 `dotnet workload install` on a machine without VS).
 
 ```powershell
-dotnet build app/AnalysisPipelineStudio.sln
+dotnet build app/AnalysisPipelineStudio.slnx
 dotnet run --project app/AnalysisPipelineStudio
 ```
 

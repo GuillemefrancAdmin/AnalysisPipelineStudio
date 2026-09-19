@@ -22,6 +22,8 @@ public sealed class WorkflowEditorService
 {
     private readonly AppPaths _paths;
 
+    public AppPaths Paths => _paths;
+
     public WorkflowEditorService(AppPaths paths)
     {
         _paths = paths;

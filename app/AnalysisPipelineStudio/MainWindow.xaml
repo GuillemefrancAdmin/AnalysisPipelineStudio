@@ -1,12 +1,47 @@
-﻿<Window x:Class="AnalysisPipelineStudio.MainWindow"
+<Window x:Class="AnalysisPipelineStudio.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:AnalysisPipelineStudio"
-        mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        xmlns:vm="clr-namespace:AnalysisPipelineStudio.ViewModels"
+        xmlns:views="clr-namespace:AnalysisPipelineStudio.Views"
+        Title="Analysis Pipeline Studio" Height="800" Width="1280" WindowStartupLocation="CenterScreen">
 
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:WorkflowCatalogViewModel}"><views:WorkflowCatalogView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DashboardViewModel}"><views:DashboardView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:StageEditorViewModel}"><views:StageEditorView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CanvasViewModel}"><views:CanvasView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SchemaEditorViewModel}"><views:SchemaEditorView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:OutputBrowserViewModel}"><views:OutputBrowserView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SchedulingViewModel}"><views:SchedulingView/></DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="180"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="320"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Left nav -->
+        <StackPanel Grid.Column="0" Background="#F2F2F2">
+            <TextBlock Text="Analysis Pipeline Studio" FontWeight="Bold" Margin="12,16,12,4" TextWrapping="Wrap"/>
+            <ComboBox Margin="12,8" ItemsSource="{Binding CatalogVm.Workflows}" DisplayMemberPath="DisplayName"
+                      SelectedValuePath="Id" SelectedValue="{Binding SelectedWorkflowId}"/>
+            <Button Content="Workflows" Command="{Binding NavigateCommand}" CommandParameter="Catalog" Margin="12,8,12,2" Padding="0,6"/>
+            <Button Content="Dashboard" Command="{Binding NavigateCommand}" CommandParameter="Dashboard" Margin="12,2" Padding="0,6"/>
+            <Button Content="Stages" Command="{Binding NavigateCommand}" CommandParameter="StageEditor" Margin="12,2" Padding="0,6"/>
+            <Button Content="Canvas" Command="{Binding NavigateCommand}" CommandParameter="Canvas" Margin="12,2" Padding="0,6"/>
+            <Button Content="Output Schema" Command="{Binding NavigateCommand}" CommandParameter="SchemaEditor" Margin="12,2" Padding="0,6"/>
+            <Button Content="Outputs" Command="{Binding NavigateCommand}" CommandParameter="OutputBrowser" Margin="12,2" Padding="0,6"/>
+            <Button Content="Scheduling" Command="{Binding NavigateCommand}" CommandParameter="Scheduling" Margin="12,2" Padding="0,6"/>
+        </StackPanel>
+
+        <!-- Main content -->
+        <Border Grid.Column="1" BorderThickness="1,0,1,0" BorderBrush="#DDDDDD">
+            <ContentControl Content="{Binding CurrentView}"/>
+        </Border>
+
+        <!-- Chatbot panel (task 6.1) -->
+        <views:ChatbotPanelView Grid.Column="2" DataContext="{Binding ChatbotVm}"/>
     </Grid>
 </Window>
