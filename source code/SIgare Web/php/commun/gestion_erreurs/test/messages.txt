@@ -1,8 +1,0 @@
-/* Commentaires */
-MSG_ERROR_CHAMP_INVALIDE#Le champ %1 est invalide.
-MSG_ERROR_PRENOM_INVALIDE#Le prénom est invalide.
-
-/* Commentaires */
-MSG_ERROR_VILLE_INVALIDE#La ville est invalide.
-MSG_ERROR_SEXE_INVALIDE#Le sexe est invalide.
-MSG_ALERT_ENRG_SUCCESS#Enregistrer avec succès !!!

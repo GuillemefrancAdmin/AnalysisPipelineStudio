@@ -1,0 +1,16 @@
+{
+  "id": "legacy-source-analysis",
+  "display_name": "Legacy Source Analysis",
+  "description": "9-stage COBOL/4GL/PHP legacy source and business-process analysis pipeline, migrated from the original skills/ + .analysis-state/ layout.",
+  "source_roots": [
+    "source code",
+    "Processus affaires"
+  ],
+  "defaults": {
+    "endpoint": null,
+    "model": null,
+    "temperature": null,
+    "timeout_seconds": null
+  },
+  "created_at": "2026-09-19T18:12:49Z"
+}

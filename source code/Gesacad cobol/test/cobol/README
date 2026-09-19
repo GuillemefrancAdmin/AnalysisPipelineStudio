@@ -1,3 +1,0 @@
-runtestm.c
-
-./build_c.sh runtestm.c testm.so

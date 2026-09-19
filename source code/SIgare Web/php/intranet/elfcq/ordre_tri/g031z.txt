@@ -1,2 +1,0 @@
-cdperm;ASC
-code_prog_elfcq;DESC

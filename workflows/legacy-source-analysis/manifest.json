@@ -1,0 +1,229 @@
+{
+  "stages": [
+    {
+      "id": "sanitizer-context-ingestion-agent",
+      "display_name": "Sanitizer Context Ingestion Agent",
+      "order": 0,
+      "overrides": {
+        "endpoint": null,
+        "model": null,
+        "temperature": null,
+        "timeout_seconds": null
+      },
+      "steps": [
+        {
+          "id": "sanitizer-context-ingestion-agent",
+          "display_name": "Sanitizer Context Ingestion Agent",
+          "order": 0,
+          "skill_path": "skills/sanitizer-context-ingestion-agent/sanitizer-context-ingestion-agent/SKILL.md",
+          "overrides": {
+            "endpoint": null,
+            "model": null,
+            "temperature": null,
+            "timeout_seconds": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "business-domain-extractor",
+      "display_name": "Business Domain Extractor",
+      "order": 1,
+      "overrides": {
+        "endpoint": null,
+        "model": null,
+        "temperature": null,
+        "timeout_seconds": null
+      },
+      "steps": [
+        {
+          "id": "business-domain-extractor",
+          "display_name": "Business Domain Extractor",
+          "order": 0,
+          "skill_path": "skills/business-domain-extractor/business-domain-extractor/SKILL.md",
+          "overrides": {
+            "endpoint": null,
+            "model": null,
+            "temperature": null,
+            "timeout_seconds": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "source-ast-structural-mapper",
+      "display_name": "Source Ast Structural Mapper",
+      "order": 2,
+      "overrides": {
+        "endpoint": null,
+        "model": null,
+        "temperature": null,
+        "timeout_seconds": null
+      },
+      "steps": [
+        {
+          "id": "source-ast-structural-mapper",
+          "display_name": "Source Ast Structural Mapper",
+          "order": 0,
+          "skill_path": "skills/source-ast-structural-mapper/source-ast-structural-mapper/SKILL.md",
+          "overrides": {
+            "endpoint": null,
+            "model": null,
+            "temperature": null,
+            "timeout_seconds": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "business-logic-extractor",
+      "display_name": "Business Logic Extractor",
+      "order": 3,
+      "overrides": {
+        "endpoint": null,
+        "model": null,
+        "temperature": null,
+        "timeout_seconds": null
+      },
+      "steps": [
+        {
+          "id": "business-logic-extractor",
+          "display_name": "Business Logic Extractor",
+          "order": 0,
+          "skill_path": "skills/business-logic-extractor/business-logic-extractor/SKILL.md",
+          "overrides": {
+            "endpoint": null,
+            "model": null,
+            "temperature": null,
+            "timeout_seconds": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "security-compliance-analyst",
+      "display_name": "Security Compliance Analyst",
+      "order": 4,
+      "overrides": {
+        "endpoint": null,
+        "model": null,
+        "temperature": null,
+        "timeout_seconds": null
+      },
+      "steps": [
+        {
+          "id": "security-compliance-analyst",
+          "display_name": "Security Compliance Analyst",
+          "order": 0,
+          "skill_path": "skills/security-compliance-analyst/security-compliance-analyst/SKILL.md",
+          "overrides": {
+            "endpoint": null,
+            "model": null,
+            "temperature": null,
+            "timeout_seconds": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "performance-scalability-analyst",
+      "display_name": "Performance Scalability Analyst",
+      "order": 5,
+      "overrides": {
+        "endpoint": null,
+        "model": null,
+        "temperature": null,
+        "timeout_seconds": null
+      },
+      "steps": [
+        {
+          "id": "performance-scalability-analyst",
+          "display_name": "Performance Scalability Analyst",
+          "order": 0,
+          "skill_path": "skills/performance-scalability-analyst/performance-scalability-analyst/SKILL.md",
+          "overrides": {
+            "endpoint": null,
+            "model": null,
+            "temperature": null,
+            "timeout_seconds": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "test-validation-analyst",
+      "display_name": "Test Validation Analyst",
+      "order": 6,
+      "overrides": {
+        "endpoint": null,
+        "model": null,
+        "temperature": null,
+        "timeout_seconds": null
+      },
+      "steps": [
+        {
+          "id": "test-validation-analyst",
+          "display_name": "Test Validation Analyst",
+          "order": 0,
+          "skill_path": "skills/test-validation-analyst/test-validation-analyst/SKILL.md",
+          "overrides": {
+            "endpoint": null,
+            "model": null,
+            "temperature": null,
+            "timeout_seconds": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "diagram-designer-context-visualizer",
+      "display_name": "Diagram Designer Context Visualizer",
+      "order": 7,
+      "overrides": {
+        "endpoint": null,
+        "model": null,
+        "temperature": null,
+        "timeout_seconds": null
+      },
+      "steps": [
+        {
+          "id": "diagram-designer-context-visualizer",
+          "display_name": "Diagram Designer Context Visualizer",
+          "order": 0,
+          "skill_path": "skills/diagram-designer-context-visualizer/diagram-designer-context-visualizer/SKILL.md",
+          "overrides": {
+            "endpoint": null,
+            "model": null,
+            "temperature": null,
+            "timeout_seconds": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "architecture-spec-writer",
+      "display_name": "Architecture Spec Writer",
+      "order": 8,
+      "overrides": {
+        "endpoint": null,
+        "model": null,
+        "temperature": null,
+        "timeout_seconds": null
+      },
+      "steps": [
+        {
+          "id": "architecture-spec-writer",
+          "display_name": "Architecture Spec Writer",
+          "order": 0,
+          "skill_path": "skills/architecture-spec-writer/architecture-spec-writer/SKILL.md",
+          "overrides": {
+            "endpoint": null,
+            "model": null,
+            "temperature": null,
+            "timeout_seconds": null
+          }
+        }
+      ]
+    }
+  ]
+}
