@@ -78,10 +78,13 @@
                                                     <TextBlock Text="{Binding StepId}" Foreground="#DDD" FontSize="10"/>
                                                 </StackPanel>
                                             </Border>
-                                            <!-- Sequence-order badge (task 13.1): shows this step's position in the whole workflow's execution order -->
+                                            <!-- Sequence-order badge (task 13.1): shows this step's position in the whole workflow's execution order.
+                                                 Sits just inside the node's own corner rather than straddling it, so a node at the
+                                                 canvas's left/top edge (x=0/y=0) never has its badge clipped by the ScrollViewer's
+                                                 viewport, which can't scroll to negative offsets to reveal it. -->
                                             <Border Visibility="{Binding SequenceNumber, Converter={StaticResource NullToVisibilityConverter}}"
                                                     Background="#333" CornerRadius="10" Width="20" Height="20"
-                                                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-10,-10,0,0"
+                                                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,2,0,0"
                                                     IsHitTestVisible="False">
                                                 <TextBlock Text="{Binding SequenceNumber}" Foreground="White" FontSize="11" FontWeight="Bold"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center"/>

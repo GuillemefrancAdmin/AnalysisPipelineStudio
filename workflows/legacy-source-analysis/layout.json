@@ -1,8 +1,8 @@
 {
   "stages": {
     "sanitizer-context-ingestion-agent": {
-      "x": 0,
-      "y": 80
+      "x": 18.39999999999995,
+      "y": 47.20000000000002
     },
     "business-domain-extractor": {
       "x": 270,
@@ -39,8 +39,8 @@
   },
   "steps": {
     "sanitizer-context-ingestion-agent/sanitizer-context-ingestion-agent": {
-      "x": 0,
-      "y": 160
+      "x": 14.399999999999977,
+      "y": 144.8
     },
     "business-domain-extractor/business-domain-extractor": {
       "x": 270,
