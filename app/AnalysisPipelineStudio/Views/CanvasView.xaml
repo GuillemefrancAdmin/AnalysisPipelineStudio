@@ -16,11 +16,11 @@
         </StackPanel>
 
         <TextBlock DockPanel.Dock="Top" Foreground="Gray" FontSize="11" Margin="0,0,0,8"
-                   Text="Ctrl+scroll to zoom. Drag empty canvas space to pan."/>
+                   Text="Scroll to zoom. Middle-mouse-drag to pan."/>
 
         <ScrollViewer x:Name="CanvasScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#FAFAFA"
                       PreviewMouseWheel="OnCanvasPreviewMouseWheel"
-                      PreviewMouseLeftButtonDown="OnCanvasPanStart" MouseMove="OnCanvasPanMove" PreviewMouseLeftButtonUp="OnCanvasPanEnd">
+                      PreviewMouseDown="OnCanvasPanStart" MouseMove="OnCanvasPanMove" PreviewMouseUp="OnCanvasPanEnd">
             <Grid>
                 <Grid.LayoutTransform>
                     <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}"/>

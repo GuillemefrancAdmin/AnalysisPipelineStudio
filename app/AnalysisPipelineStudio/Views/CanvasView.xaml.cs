@@ -17,19 +17,18 @@ public partial class CanvasView : UserControl
         InitializeComponent();
     }
 
-    /// <summary>Ctrl+scroll zooms (mirrors browsers/most diagram tools); plain scroll keeps panning the ScrollViewer normally.</summary>
+    /// <summary>Plain scroll wheel zooms (no modifier needed).</summary>
     private void OnCanvasPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
         if (DataContext is not CanvasViewModel vm) return;
         vm.ZoomBy(e.Delta);
         e.Handled = true;
     }
 
-    /// <summary>Click-drag on empty canvas space pans the viewport, same as standard diagram tools. Clicking a node still starts that node's own drag (Thumb) instead, since OriginalSource there is never the bare Canvas panel.</summary>
+    /// <summary>Middle-mouse-button-drag pans the viewport, same as Blender/CAD-style tools -- works from anywhere (including over a node) since it's a distinct button from the one that drags/selects nodes.</summary>
     private void OnCanvasPanStart(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is not Canvas || sender is not ScrollViewer scrollViewer) return;
+        if (e.ChangedButton != MouseButton.Middle || sender is not ScrollViewer scrollViewer) return;
         _isPanning = true;
         _panStartMouse = e.GetPosition(scrollViewer);
         _panStartOffsetX = scrollViewer.HorizontalOffset;
@@ -48,7 +47,7 @@ public partial class CanvasView : UserControl
 
     private void OnCanvasPanEnd(object sender, MouseButtonEventArgs e)
     {
-        if (!_isPanning || sender is not ScrollViewer scrollViewer) return;
+        if (!_isPanning || e.ChangedButton != MouseButton.Middle || sender is not ScrollViewer scrollViewer) return;
         _isPanning = false;
         scrollViewer.ReleaseMouseCapture();
     }
