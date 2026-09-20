@@ -27,7 +27,12 @@ public partial class CanvasNodeViewModel : ObservableObject
 /// <summary>An arrow (execution order) or grouping line (stage-to-its-steps) drawn between two nodes, kept in sync as either end is dragged.</summary>
 public sealed class ConnectionViewModel : ObservableObject
 {
-    private const double PullBack = 46; // keeps the line/arrowhead from disappearing under the node boxes
+    // Keeps the line/arrowhead from disappearing under the node boxes. Capped
+    // at 40% of the actual node-to-node distance (with a small floor) so a
+    // short hop -- e.g. the ~80px stage-to-step gap -- never has both ends'
+    // pull-back overlap and collapse or invert the visible segment, which is
+    // exactly what happened with a flat 46px pull-back on every connection.
+    private const double MaxPullBack = 46, MinPullBack = 4;
 
     public CanvasNodeViewModel From { get; }
     public CanvasNodeViewModel To { get; }
@@ -62,7 +67,9 @@ public sealed class ConnectionViewModel : ObservableObject
     private double CenterY1 => From.Y + CanvasNodeViewModel.AnchorY;
     private double CenterX2 => To.X + CanvasNodeViewModel.AnchorX;
     private double CenterY2 => To.Y + CanvasNodeViewModel.AnchorY;
+    private double Distance => Math.Sqrt(Math.Pow(CenterX2 - CenterX1, 2) + Math.Pow(CenterY2 - CenterY1, 2));
     private double Angle => Math.Atan2(CenterY2 - CenterY1, CenterX2 - CenterX1);
+    private double PullBack => Math.Clamp(Distance * 0.4, MinPullBack, MaxPullBack);
 
     public double LineStartX => CenterX1 + PullBack * Math.Cos(Angle);
     public double LineStartY => CenterY1 + PullBack * Math.Sin(Angle);
