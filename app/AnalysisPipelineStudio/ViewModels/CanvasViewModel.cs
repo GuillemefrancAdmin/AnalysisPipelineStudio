@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows.Media;
 using AnalysisPipelineStudio.Core.Workflows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -7,14 +8,67 @@ namespace AnalysisPipelineStudio.ViewModels;
 
 public partial class CanvasNodeViewModel : ObservableObject
 {
+    public const double AnchorX = 75;
+    public const double AnchorY = 27;
+
     public required string NodeKey { get; init; } // stage id, or "stageId/stepId" for a step
     public required bool IsStage { get; init; }
     public required string StageId { get; init; }
     public string? StepId { get; init; }
     public required string DisplayName { get; init; }
 
+    /// <summary>1-based position in the workflow's overall step execution order (task 13.1's "connected in execution order" -- null for stage nodes, which aren't executable units themselves).</summary>
+    public int? SequenceNumber { get; init; }
+
     [ObservableProperty] private double x;
     [ObservableProperty] private double y;
+}
+
+/// <summary>An arrow (execution order) or grouping line (stage-to-its-steps) drawn between two nodes, kept in sync as either end is dragged.</summary>
+public sealed class ConnectionViewModel : ObservableObject
+{
+    private const double PullBack = 46; // keeps the line/arrowhead from disappearing under the node boxes
+
+    public CanvasNodeViewModel From { get; }
+    public CanvasNodeViewModel To { get; }
+    public bool IsGrouping { get; }
+
+    public Brush StrokeBrush { get; }
+    public DoubleCollection? DashArray { get; }
+
+    public ConnectionViewModel(CanvasNodeViewModel from, CanvasNodeViewModel to, bool isGrouping)
+    {
+        From = from;
+        To = to;
+        IsGrouping = isGrouping;
+        StrokeBrush = isGrouping ? Brushes.LightGray : Brushes.DimGray;
+        DashArray = isGrouping ? new DoubleCollection { 3, 3 } : null;
+
+        From.PropertyChanged += OnEndpointChanged;
+        To.PropertyChanged += OnEndpointChanged;
+    }
+
+    private void OnEndpointChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(CanvasNodeViewModel.X) or nameof(CanvasNodeViewModel.Y))) return;
+        OnPropertyChanged(nameof(LineStartX));
+        OnPropertyChanged(nameof(LineStartY));
+        OnPropertyChanged(nameof(LineEndX));
+        OnPropertyChanged(nameof(LineEndY));
+        OnPropertyChanged(nameof(ArrowAngle));
+    }
+
+    private double CenterX1 => From.X + CanvasNodeViewModel.AnchorX;
+    private double CenterY1 => From.Y + CanvasNodeViewModel.AnchorY;
+    private double CenterX2 => To.X + CanvasNodeViewModel.AnchorX;
+    private double CenterY2 => To.Y + CanvasNodeViewModel.AnchorY;
+    private double Angle => Math.Atan2(CenterY2 - CenterY1, CenterX2 - CenterX1);
+
+    public double LineStartX => CenterX1 + PullBack * Math.Cos(Angle);
+    public double LineStartY => CenterY1 + PullBack * Math.Sin(Angle);
+    public double LineEndX => CenterX2 - PullBack * Math.Cos(Angle);
+    public double LineEndY => CenterY2 - PullBack * Math.Sin(Angle);
+    public double ArrowAngle => Angle * 180 / Math.PI;
 }
 
 /// <summary>
@@ -23,6 +77,9 @@ public partial class CanvasNodeViewModel : ObservableObject
 /// StageEditorViewModel's commands so add/remove/reorder share one
 /// implementation regardless of whether the operator used the canvas or the
 /// list-based editor; this view model owns node layout and selection.
+/// Numbered arrows chain every step in execution order end-to-end, and a
+/// light dashed line ties each stage to its own steps, so the operator can
+/// read the whole workflow's sequence at a glance.
 /// </summary>
 public partial class CanvasViewModel : ObservableObject
 {
@@ -31,6 +88,7 @@ public partial class CanvasViewModel : ObservableObject
 
     public WorkflowDraftViewModel Draft { get; }
     public ObservableCollection<CanvasNodeViewModel> Nodes { get; } = new();
+    public ObservableCollection<ConnectionViewModel> Connections { get; } = new();
 
     [ObservableProperty] private string? statusMessage;
 
@@ -50,21 +108,47 @@ public partial class CanvasViewModel : ObservableObject
     public void RebuildNodes()
     {
         Nodes.Clear();
-        const double stageSpacingX = 220, stepOffsetY = 70;
+        Connections.Clear();
+        const double stageSpacingX = 220, stepOffsetY = 70, stepSpacingY = 64;
+
+        var sequenceNumbers = Draft.Manifest.AllStepsInOrder()
+            .Select((t, i) => (StageId: t.Stage.Id, StepId: t.Step.Id, Number: i + 1))
+            .ToDictionary(t => (t.StageId, t.StepId), t => t.Number);
+
+        var stageNodes = new Dictionary<string, CanvasNodeViewModel>();
+        var stepNodesInOrder = new List<CanvasNodeViewModel>();
         var order = 0;
+
         foreach (var stage in Draft.Manifest.OrderedStages())
         {
             var pos = Draft.Layout.Stages.GetValueOrDefault(stage.Id) ?? new NodePosition { X = order * stageSpacingX, Y = 80 };
-            Nodes.Add(new CanvasNodeViewModel { NodeKey = stage.Id, IsStage = true, StageId = stage.Id, DisplayName = stage.DisplayName, X = pos.X, Y = pos.Y });
+            var stageNode = new CanvasNodeViewModel { NodeKey = stage.Id, IsStage = true, StageId = stage.Id, DisplayName = stage.DisplayName, X = pos.X, Y = pos.Y };
+            Nodes.Add(stageNode);
+            stageNodes[stage.Id] = stageNode;
 
+            var stepIndex = 0;
             foreach (var step in stage.Steps.OrderBy(s => s.Order))
             {
                 var key = WorkflowLayout.StepKey(stage.Id, step.Id);
-                var stepPos = Draft.Layout.Steps.GetValueOrDefault(key) ?? new NodePosition { X = pos.X, Y = pos.Y + stepOffsetY };
-                Nodes.Add(new CanvasNodeViewModel { NodeKey = key, IsStage = false, StageId = stage.Id, StepId = step.Id, DisplayName = step.DisplayName, X = stepPos.X, Y = stepPos.Y });
+                var defaultPos = new NodePosition { X = pos.X, Y = pos.Y + stepOffsetY + stepIndex * stepSpacingY };
+                var stepPos = Draft.Layout.Steps.GetValueOrDefault(key) ?? defaultPos;
+                var stepNode = new CanvasNodeViewModel
+                {
+                    NodeKey = key, IsStage = false, StageId = stage.Id, StepId = step.Id, DisplayName = step.DisplayName,
+                    X = stepPos.X, Y = stepPos.Y,
+                    SequenceNumber = sequenceNumbers.GetValueOrDefault((stage.Id, step.Id)),
+                };
+                Nodes.Add(stepNode);
+                Connections.Add(new ConnectionViewModel(stageNode, stepNode, isGrouping: true));
+                stepNodesInOrder.Add(stepNode);
+                stepIndex++;
             }
             order++;
         }
+
+        // Task 13.1: chain every step in the workflow's actual execution order with a numbered arrow.
+        for (var i = 0; i < stepNodesInOrder.Count - 1; i++)
+            Connections.Add(new ConnectionViewModel(stepNodesInOrder[i], stepNodesInOrder[i + 1], isGrouping: false));
     }
 
     /// <summary>Drag-to-reposition -- writes only to the layout draft, never manifest.json (task 13.3 / design.md Decision 14).</summary>

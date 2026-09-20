@@ -12,39 +12,75 @@
         </StackPanel>
 
         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#FAFAFA">
-            <ItemsControl ItemsSource="{Binding Nodes}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <Canvas Width="3000" Height="1200" Background="Transparent"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemContainerStyle>
-                    <Style TargetType="ContentPresenter">
-                        <Setter Property="Canvas.Left" Value="{Binding X}"/>
-                        <Setter Property="Canvas.Top" Value="{Binding Y}"/>
-                    </Style>
-                </ItemsControl.ItemContainerStyle>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type vm:CanvasNodeViewModel}">
-                        <Thumb DragDelta="OnNodeDragDelta" Tag="{Binding}">
-                            <Thumb.Template>
-                                <ControlTemplate>
-                                    <Border Background="{Binding IsStage, Converter={StaticResource BoolToColorConverter}}"
-                                            CornerRadius="4" Padding="10,6" MinWidth="140" Cursor="SizeAll"
-                                            MouseRightButtonUp="OnNodeRightClicked">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding DisplayName}" Foreground="White" FontWeight="Bold"
-                                                       TextWrapping="Wrap"
-                                                       MouseLeftButtonUp="OnNodeClicked"/>
-                                            <TextBlock Text="{Binding StepId}" Foreground="#DDD" FontSize="10"/>
-                                        </StackPanel>
-                                    </Border>
-                                </ControlTemplate>
-                            </Thumb.Template>
-                        </Thumb>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <Grid>
+                <!-- Connections layer (grouping lines + numbered execution-order arrows), drawn behind the nodes -->
+                <ItemsControl ItemsSource="{Binding Connections}" IsHitTestVisible="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas Width="3000" Height="1200" Background="Transparent"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:ConnectionViewModel}">
+                            <Canvas>
+                                <Line X1="{Binding LineStartX}" Y1="{Binding LineStartY}" X2="{Binding LineEndX}" Y2="{Binding LineEndY}"
+                                      Stroke="{Binding StrokeBrush}" StrokeThickness="2" StrokeDashArray="{Binding DashArray}"/>
+                                <Polygon Points="0,-5 12,0 0,5" Fill="{Binding StrokeBrush}"
+                                         Canvas.Left="{Binding LineEndX}" Canvas.Top="{Binding LineEndY}">
+                                    <Polygon.RenderTransform>
+                                        <RotateTransform Angle="{Binding ArrowAngle}"/>
+                                    </Polygon.RenderTransform>
+                                </Polygon>
+                            </Canvas>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Nodes layer -->
+                <ItemsControl ItemsSource="{Binding Nodes}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <Canvas Width="3000" Height="1200" Background="Transparent"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="Canvas.Left" Value="{Binding X}"/>
+                            <Setter Property="Canvas.Top" Value="{Binding Y}"/>
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:CanvasNodeViewModel}">
+                            <Thumb DragDelta="OnNodeDragDelta" Tag="{Binding}">
+                                <Thumb.Template>
+                                    <ControlTemplate>
+                                        <Grid>
+                                            <Border Background="{Binding IsStage, Converter={StaticResource BoolToColorConverter}}"
+                                                    CornerRadius="4" Padding="10,6" MinWidth="140" Cursor="SizeAll"
+                                                    MouseRightButtonUp="OnNodeRightClicked">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="White" FontWeight="Bold"
+                                                               TextWrapping="Wrap"
+                                                               MouseLeftButtonUp="OnNodeClicked"/>
+                                                    <TextBlock Text="{Binding StepId}" Foreground="#DDD" FontSize="10"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <!-- Sequence-order badge (task 13.1): shows this step's position in the whole workflow's execution order -->
+                                            <Border Visibility="{Binding SequenceNumber, Converter={StaticResource NullToVisibilityConverter}}"
+                                                    Background="#333" CornerRadius="10" Width="20" Height="20"
+                                                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-10,-10,0,0"
+                                                    IsHitTestVisible="False">
+                                                <TextBlock Text="{Binding SequenceNumber}" Foreground="White" FontSize="11" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
         </ScrollViewer>
     </DockPanel>
 </UserControl>
