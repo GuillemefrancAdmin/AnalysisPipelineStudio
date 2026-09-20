@@ -18,7 +18,8 @@
         <TextBlock DockPanel.Dock="Top" Foreground="Gray" FontSize="11" Margin="0,0,0,8"
                    Text="Scroll to zoom. Middle-mouse-drag to pan."/>
 
-        <ScrollViewer x:Name="CanvasScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#FAFAFA"
+        <Border Background="White" BorderBrush="#DDDDDD" BorderThickness="1">
+        <ScrollViewer x:Name="CanvasScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#FAFAFA" Margin="12"
                       PreviewMouseWheel="OnCanvasPreviewMouseWheel"
                       PreviewMouseDown="OnCanvasPanStart" MouseMove="OnCanvasPanMove" PreviewMouseUp="OnCanvasPanEnd">
             <Grid>
@@ -94,5 +95,6 @@
                 </ItemsControl>
             </Grid>
         </ScrollViewer>
+        </Border>
     </DockPanel>
 </UserControl>
