@@ -22,6 +22,7 @@ public partial class MainViewModel : ObservableObject
     public DashboardViewModel DashboardVm { get; }
     public SchedulingViewModel SchedulingVm { get; }
     public ChatbotViewModel ChatbotVm { get; }
+    public SetupWizardViewModel SettingsVm { get; }
 
     public MainViewModel(PipelineHostedService host)
     {
@@ -38,6 +39,9 @@ public partial class MainViewModel : ObservableObject
         DashboardVm = new DashboardViewModel(host);
         SchedulingVm = new SchedulingViewModel(host);
         ChatbotVm = new ChatbotViewModel(host, editor, actionLog);
+        // Reachable again from Settings to change the LLM connection later (task 5.5) --
+        // same wizard fields/logic, just a no-op completion instead of opening MainWindow.
+        SettingsVm = new SetupWizardViewModel(host.Paths, host.AppConfig, onCompleted: () => { });
 
         currentView = CatalogVm;
         _ = CatalogVm.RefreshAsync();
@@ -54,6 +58,7 @@ public partial class MainViewModel : ObservableObject
         "SchemaEditor" => SchemaEditorVm,
         "OutputBrowser" => OutputBrowserVm,
         "Scheduling" => SchedulingVm,
+        "Settings" => SettingsVm,
         _ => CurrentView,
     };
 

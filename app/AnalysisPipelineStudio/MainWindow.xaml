@@ -13,6 +13,7 @@
         <DataTemplate DataType="{x:Type vm:SchemaEditorViewModel}"><views:SchemaEditorView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:OutputBrowserViewModel}"><views:OutputBrowserView/></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SchedulingViewModel}"><views:SchedulingView/></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SetupWizardViewModel}"><views:SettingsView/></DataTemplate>
     </Window.Resources>
 
     <Grid>
@@ -34,6 +35,8 @@
             <Button Content="Output Schema" Command="{Binding NavigateCommand}" CommandParameter="SchemaEditor" Margin="12,2" Padding="0,6"/>
             <Button Content="Outputs" Command="{Binding NavigateCommand}" CommandParameter="OutputBrowser" Margin="12,2" Padding="0,6"/>
             <Button Content="Scheduling" Command="{Binding NavigateCommand}" CommandParameter="Scheduling" Margin="12,2" Padding="0,6"/>
+            <Separator Margin="12,8"/>
+            <Button Content="Settings" Command="{Binding NavigateCommand}" CommandParameter="Settings" Margin="12,2" Padding="0,6"/>
         </StackPanel>
 
         <!-- Main content -->
