@@ -124,7 +124,11 @@ public partial class CanvasViewModel : ObservableObject
     {
         Nodes.Clear();
         Connections.Clear();
-        const double stageSpacingX = 220, stepOffsetY = 70, stepSpacingY = 64;
+        // Measured against the actual WPF text layout for real stage names (e.g. "Diagram
+        // Designer Context Visualizer" renders ~227px wide at MinWidth=140): 220 put
+        // adjacent stage columns in a confirmed ~7px overlap. 270/80/70 leaves a visible
+        // gap for every real display name in the migrated legacy workflow.
+        const double stageSpacingX = 270, stepOffsetY = 80, stepSpacingY = 70;
 
         var sequenceNumbers = Draft.Manifest.AllStepsInOrder()
             .Select((t, i) => (StageId: t.Stage.Id, StepId: t.Step.Id, Number: i + 1))

@@ -67,7 +67,9 @@ public sealed class LegacyMigration
         var layout = new WorkflowLayout();
         var order = 0;
         var filesMoved = 0;
-        const double layoutSpacingX = 220, layoutY = 80;
+        // Matches CanvasViewModel's spacing constants -- 220/60 measured to overlap
+        // by ~7px against real stage display names (see CanvasViewModel.RebuildNodes).
+        const double layoutSpacingX = 270, layoutY = 80, layoutStepOffsetY = 80;
 
         foreach (var stageId in StageOrder)
         {
@@ -100,7 +102,7 @@ public sealed class LegacyMigration
                 },
             });
             layout.Stages[stageId] = new NodePosition { X = order * layoutSpacingX, Y = layoutY };
-            layout.Steps[WorkflowLayout.StepKey(stageId, stageId)] = new NodePosition { X = order * layoutSpacingX, Y = layoutY + 60 };
+            layout.Steps[WorkflowLayout.StepKey(stageId, stageId)] = new NodePosition { X = order * layoutSpacingX, Y = layoutY + layoutStepOffsetY };
             order++;
         }
 

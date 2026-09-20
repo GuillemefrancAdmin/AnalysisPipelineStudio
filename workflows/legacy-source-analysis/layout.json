@@ -5,74 +5,74 @@
       "y": 80
     },
     "business-domain-extractor": {
-      "x": 220,
+      "x": 270,
       "y": 80
     },
     "source-ast-structural-mapper": {
-      "x": 440,
+      "x": 540,
       "y": 80
     },
     "business-logic-extractor": {
-      "x": 660,
+      "x": 810,
       "y": 80
     },
     "security-compliance-analyst": {
-      "x": 880,
+      "x": 1080,
       "y": 80
     },
     "performance-scalability-analyst": {
-      "x": 1100,
+      "x": 1350,
       "y": 80
     },
     "test-validation-analyst": {
-      "x": 1320,
+      "x": 1620,
       "y": 80
     },
     "diagram-designer-context-visualizer": {
-      "x": 1540,
+      "x": 1890,
       "y": 80
     },
     "architecture-spec-writer": {
-      "x": 1760,
+      "x": 2160,
       "y": 80
     }
   },
   "steps": {
     "sanitizer-context-ingestion-agent/sanitizer-context-ingestion-agent": {
       "x": 0,
-      "y": 140
+      "y": 160
     },
     "business-domain-extractor/business-domain-extractor": {
-      "x": 220,
-      "y": 140
+      "x": 270,
+      "y": 160
     },
     "source-ast-structural-mapper/source-ast-structural-mapper": {
-      "x": 440,
-      "y": 140
+      "x": 540,
+      "y": 160
     },
     "business-logic-extractor/business-logic-extractor": {
-      "x": 660,
-      "y": 140
+      "x": 810,
+      "y": 160
     },
     "security-compliance-analyst/security-compliance-analyst": {
-      "x": 880,
-      "y": 140
+      "x": 1080,
+      "y": 160
     },
     "performance-scalability-analyst/performance-scalability-analyst": {
-      "x": 1100,
-      "y": 140
+      "x": 1350,
+      "y": 160
     },
     "test-validation-analyst/test-validation-analyst": {
-      "x": 1320,
-      "y": 140
+      "x": 1620,
+      "y": 160
     },
     "diagram-designer-context-visualizer/diagram-designer-context-visualizer": {
-      "x": 1540,
-      "y": 140
+      "x": 1890,
+      "y": 160
     },
     "architecture-spec-writer/architecture-spec-writer": {
-      "x": 1760,
-      "y": 140
+      "x": 2160,
+      "y": 160
     }
   }
 }
