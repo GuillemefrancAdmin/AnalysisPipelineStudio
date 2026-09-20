@@ -7,12 +7,24 @@
             <TextBlock Text="Workflow Canvas" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
             <Button Content="+ Stage" Command="{Binding AddStageOnCanvasCommand}" Padding="10,3" Margin="0,0,8,0"/>
             <Button Content="Save" Command="{Binding Draft.SaveCommand}" Padding="10,3" Margin="0,0,8,0"/>
-            <Button Content="Discard" Command="{Binding Draft.DiscardCommand}" Padding="10,3"/>
+            <Button Content="Discard" Command="{Binding Draft.DiscardCommand}" Padding="10,3" Margin="0,0,16,0"/>
+            <Button Content="-" Command="{Binding ZoomOutCommand}" Padding="10,3" Margin="0,0,2,0" FontWeight="Bold"/>
+            <TextBlock Text="{Binding Zoom, StringFormat={}{0:P0}}" VerticalAlignment="Center" Width="48" TextAlignment="Center"/>
+            <Button Content="+" Command="{Binding ZoomInCommand}" Padding="10,3" Margin="2,0,8,0" FontWeight="Bold"/>
+            <Button Content="Reset zoom" Command="{Binding ResetZoomCommand}" Padding="10,3"/>
             <TextBlock Text="{Binding StatusMessage}" Foreground="DarkOrange" VerticalAlignment="Center" Margin="16,0,0,0"/>
         </StackPanel>
 
-        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#FAFAFA">
+        <TextBlock DockPanel.Dock="Top" Foreground="Gray" FontSize="11" Margin="0,0,0,8"
+                   Text="Ctrl+scroll to zoom. Drag empty canvas space to pan."/>
+
+        <ScrollViewer x:Name="CanvasScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#FAFAFA"
+                      PreviewMouseWheel="OnCanvasPreviewMouseWheel"
+                      PreviewMouseLeftButtonDown="OnCanvasPanStart" MouseMove="OnCanvasPanMove" PreviewMouseLeftButtonUp="OnCanvasPanEnd">
             <Grid>
+                <Grid.LayoutTransform>
+                    <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}"/>
+                </Grid.LayoutTransform>
                 <!-- Connections layer (grouping lines + numbered execution-order arrows), drawn behind the nodes -->
                 <ItemsControl ItemsSource="{Binding Connections}" IsHitTestVisible="False">
                     <ItemsControl.ItemsPanel>

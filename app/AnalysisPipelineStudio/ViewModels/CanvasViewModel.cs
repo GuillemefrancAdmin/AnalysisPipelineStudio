@@ -86,11 +86,14 @@ public partial class CanvasViewModel : ObservableObject
     private readonly StageEditorViewModel _stageEditor;
     private readonly MainViewModel _main;
 
+    private const double MinZoom = 0.25, MaxZoom = 2.5, ZoomStep = 0.1;
+
     public WorkflowDraftViewModel Draft { get; }
     public ObservableCollection<CanvasNodeViewModel> Nodes { get; } = new();
     public ObservableCollection<ConnectionViewModel> Connections { get; } = new();
 
     [ObservableProperty] private string? statusMessage;
+    [ObservableProperty] private double zoom = 1.0;
 
     public CanvasViewModel(WorkflowDraftViewModel draft, StageEditorViewModel stageEditor, MainViewModel main)
     {
@@ -98,6 +101,18 @@ public partial class CanvasViewModel : ObservableObject
         _stageEditor = stageEditor;
         _main = main;
     }
+
+    [RelayCommand]
+    private void ZoomIn() => Zoom = Math.Min(MaxZoom, Math.Round(Zoom + ZoomStep, 2));
+
+    [RelayCommand]
+    private void ZoomOut() => Zoom = Math.Max(MinZoom, Math.Round(Zoom - ZoomStep, 2));
+
+    [RelayCommand]
+    private void ResetZoom() => Zoom = 1.0;
+
+    /// <summary>Same clamping as the zoom buttons, driven by the mouse wheel delta so Ctrl+scroll and the toolbar buttons always agree on limits.</summary>
+    public void ZoomBy(int wheelDelta) => Zoom = Math.Clamp(Math.Round(Zoom + Math.Sign(wheelDelta) * ZoomStep, 2), MinZoom, MaxZoom);
 
     public Task OnWorkflowSelectedAsync(string? id)
     {
